@@ -4,7 +4,8 @@
 
 use crate::comun::{
     Panel, PanelPrueba, aplicar, body_text, cambios_del_grupo, elemento, es, es_con, esperar_final,
-    esperar_libre, leer, llamar, ok, partir, post_json, send, sesion, tiempos_rapidos, variante,
+    esperar_libre, leer, llamar, ok, partir, post_json, preparar_ajuste, send, sesion,
+    tiempos_rapidos, variante,
 };
 use axum::http::header;
 use panel::instancia::{self, claves};
@@ -70,18 +71,6 @@ async fn peticion(p: &Panel, tema: &str, cookie: Option<&str>) -> (u16, String, 
 }
 
 // ---------------------------------------------------------------- guardar
-
-/// `preparar_ajuste` del ajuste `ajuste` con los valores legibles `valores`
-/// (`{campo: valor}`): estado y cuerpo.
-async fn preparar_ajuste(p: &Panel, cookie: &str, ajuste: &str, valores: Value) -> (u16, String) {
-    llamar(
-        p,
-        "prepare_setting",
-        json!({ "p": { "ajuste": ajuste, "instancia": null, "borrar": false, "valores": valores } }),
-        Some(cookie),
-    )
-    .await
-}
 
 /// Como [`preparar_ajuste`], exigiendo 200: el resumen (`GrupoVista`).
 async fn resumen(p: &Panel, cookie: &str, ajuste: &str, valores: Value) -> Value {

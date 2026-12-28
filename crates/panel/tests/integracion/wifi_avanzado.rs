@@ -1,6 +1,8 @@
 //! WiFi avanzado: renovación de la clave de grupo, PMF y separación leídos en cada red, y las otras redes de invitados.
 
-use crate::comun::{Panel, PanelPrueba, ajustes_de, aplicar_ajuste, leer, llamar, ok, variante};
+use crate::comun::{
+    Panel, PanelPrueba, ajustes_de, aplicar_ajuste, leer, ok, preparar_ajuste as preparar, variante,
+};
 use serde_json::{Value, json};
 
 /// Campo `campo` del ajuste `ajuste` en la página de la WiFi.
@@ -68,16 +70,6 @@ fn escrituras_wifi(p: &Panel) -> Vec<Vec<(String, String)>> {
         .filter(|(f, _)| f == "cbSetWifiAccPt")
         .map(|(_, ps)| ps)
         .collect()
-}
-
-async fn preparar(p: &Panel, cookie: &str, ajuste: &str, valores: Value) -> (u16, String) {
-    llamar(
-        p,
-        "prepare_setting",
-        json!({ "p": { "ajuste": ajuste, "instancia": null, "borrar": false, "valores": valores } }),
-        Some(cookie),
-    )
-    .await
 }
 
 #[tokio::test]

@@ -5,7 +5,8 @@
 
 use crate::comun::{
     PANEL_PASS, Panel, PanelPrueba, aplicar_ajuste, body_text, cambios_del_grupo, elemento,
-    esperar_final, esperar_hasta, llamar, ok, partir, post_json, registro_global, send,
+    esperar_final, esperar_hasta, llamar, ok, partir, post_json, preparar_ajuste as preparar,
+    registro_global, send,
 };
 use axum::http::header;
 use serde_json::{Value, json};
@@ -59,17 +60,6 @@ pub(crate) async fn llamada(
         .map(|v| v.to_str().unwrap().to_owned())
         .unwrap_or_default();
     (status, cache, body_text(resp).await)
-}
-
-/// Prepara el ajuste con `valores`: estado y cuerpo.
-async fn preparar(p: &Panel, cookie: &str, ajuste: &str, valores: Value) -> (u16, String) {
-    llamar(
-        p,
-        "prepare_setting",
-        json!({ "p": { "ajuste": ajuste, "instancia": null, "borrar": false, "valores": valores } }),
-        Some(cookie),
-    )
-    .await
 }
 
 /// Cambia la clave de la red de 5 GHz a `nueva` desde Ajustes; el id.

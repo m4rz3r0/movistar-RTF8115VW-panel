@@ -5,6 +5,7 @@
 
 use crate::comun::{
     Panel, PanelPrueba, ajustes_de, aplicar_ajuste, cambios_del_grupo, leer, llamar, ok,
+    preparar_ok as preparar,
 };
 use serde_json::{Value, json};
 
@@ -50,7 +51,7 @@ pub(crate) async fn del_pool(p: &Panel, pos: &str, nombre: &str) -> String {
 }
 
 /// Toda escritura del pool lleva el id 0.
-fn solo_el_pool_de_casa(p: &Panel) {
+pub(crate) fn solo_el_pool_de_casa(p: &Panel) {
     for (f, ps) in p.sim.control.writes() {
         if f == "cbSetDhcpv4ServerPool" {
             assert!(
@@ -76,24 +77,6 @@ fn en_la_pagina(pagina: &Value, ajuste: &str, campo: &str) -> Value {
         .find(|c| c["id"] == campo)
         .unwrap_or_else(|| panic!("falta {campo}: {a}"))["valor"]
         .clone()
-}
-
-/// Prepara `valores` en `ajuste` (200) y devuelve el resumen.
-pub(crate) async fn preparar(p: &Panel, cookie: &str, ajuste: &str, valores: Value) -> Value {
-    ok(
-        p,
-        "prepare_setting",
-        json!({ "p": { "ajuste": ajuste, "instancia": null, "borrar": false, "valores": valores } }),
-        cookie,
-    )
-    .await
-}
-
-#[tokio::test]
-async fn las_fixtures_tienen_el_pool_de_casa_en_la_posicion_1() {
-    let (p, _) = PanelPrueba::nuevo().arrancar_con_gestor().await;
-    assert_eq!(del_pool(&p, CASA, "rtm_cfg_dhcpv4_svr_pool_id").await, "0");
-    assert_eq!(del_pool(&p, OTRO, "rtm_cfg_dhcpv4_svr_pool_id").await, "1");
 }
 
 #[tokio::test]

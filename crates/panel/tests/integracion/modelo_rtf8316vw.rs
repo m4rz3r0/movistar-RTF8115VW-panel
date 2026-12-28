@@ -10,7 +10,7 @@
 
 use crate::comun::{
     Panel, PanelPrueba, aplicar, aplicar_ajuste, elemento, esperar_final, esperar_libre, leer,
-    llamar, ok, variante,
+    llamar, ok, preparar_ok as preparar, variante,
 };
 use panel::instancia;
 use serde_json::{Value, json};
@@ -31,19 +31,6 @@ async fn panel_8316(todo: bool) -> (Panel, String) {
         .unwrap();
     assert!(probado);
     (p, cookie)
-}
-
-/// Prepara `valores` en `ajuste` (200) y devuelve el resumen.
-async fn preparar(p: &Panel, cookie: &str, ajuste: &str, valores: Value) -> Value {
-    let (status, body) = llamar(
-        p,
-        "prepare_setting",
-        json!({ "p": { "ajuste": ajuste, "instancia": null, "borrar": false, "valores": valores } }),
-        Some(cookie),
-    )
-    .await;
-    assert_eq!(status, 200, "preparar {ajuste}: {body}");
-    serde_json::from_str(&body).unwrap()
 }
 
 /// Parámetros de la última escritura de `funcion` en el simulador.

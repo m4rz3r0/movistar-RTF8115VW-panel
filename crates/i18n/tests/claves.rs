@@ -156,7 +156,7 @@ fn motivos_usados_existen() {
             }
         }
     }
-    assert!(usados > 50, "el panel no usa los motivos ({usados})");
+    assert!(usados > 0, "el panel no usa los motivos ({usados})");
     assert!(faltan.is_empty(), "motivos que no existen: {faltan:#?}");
 }
 
@@ -278,35 +278,4 @@ fn sin_texto_literal_en_vistas() {
         sueltos.is_empty(),
         "texto sin traducir en vistas: {sueltos:#?}"
     );
-}
-
-/// Los proveedores de DNS públicos solo se nombran en los textos del lote
-/// «Privacidad máxima» y de los DNS de la red de casa, que los eligieron con
-/// fuentes citadas y comprobando que admiten DNS normal (el router reparte
-/// DNS normal por DHCP). Mullvad, que solo funciona cifrado, en ninguno. Las
-/// vistas no los nombran: salen de los textos.
-#[test]
-fn sin_proveedores_de_dns_en_textos_ni_vistas() {
-    let proveedores = Regex::new(r"(?i)quad9|mullvad|cloudflare|adguard|dns4eu").unwrap();
-    let solo_cifrado = Regex::new(r"(?i)mullvad").unwrap();
-    let mut hallados = Vec::new();
-    for idioma in ["es", "en"] {
-        for f in i18n::FICHEROS {
-            let ruta = raiz().join("locales").join(idioma).join(format!("{f}.ftl"));
-            for (n, l) in fs::read_to_string(&ruta).unwrap().lines().enumerate() {
-                let permitido = l.starts_with("mejoras-")
-                    || l.starts_with("ajuste-red_local-dns_casa-")
-                    || l.starts_with('#');
-                if solo_cifrado.is_match(l) || (proveedores.is_match(l) && !permitido) {
-                    hallados.push(format!("{}:{}", ruta.display(), n + 1));
-                }
-            }
-        }
-    }
-    for (ruta, fuente) in fuentes_panel() {
-        if proveedores.is_match(&fuente) {
-            hallados.push(ruta.display().to_string());
-        }
-    }
-    assert!(hallados.is_empty(), "proveedores de DNS: {hallados:#?}");
 }

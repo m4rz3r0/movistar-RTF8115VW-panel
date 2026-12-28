@@ -7,10 +7,11 @@
 //! como al editarlo: el router podría tomar por desmarcada una condición
 //! que no llega.
 
+use crate::comun::preparar_ok as preparar;
 use crate::comun::{
     Panel, PanelPrueba, aplicar_ajuste, campo, esperar_final, fijar, llamar, ok, valores_de,
 };
-use crate::pool_por_id::{CASA, OTRO, pool, preparar};
+use crate::pool_por_id::{CASA, OTRO, pool};
 use serde_json::{Value, json};
 
 const FUNCION: &str = "cbSetDhcpv4ServerPool";

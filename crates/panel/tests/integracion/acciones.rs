@@ -3,7 +3,8 @@
 //! cambio en curso y el panel en solo lectura.
 
 use crate::comun::{
-    Panel, PanelPrueba, aplicar_ajuste, elemento, es, es_con, llamar, ok, partir, tiempos_rapidos,
+    Panel, PanelPrueba, aplicar_ajuste, elemento, es, es_con, llamar, ok, partir, preparar_ajuste,
+    tiempos_rapidos,
 };
 use panel::instancia::{self, claves};
 use serde_json::{Value, json};
@@ -25,17 +26,6 @@ async fn grupo(p: &Panel, cookie: &str, nombre: &str, elementos: &[&str]) -> Val
     let (status, body) = accion(p, cookie, nombre, elementos).await;
     assert_eq!(status, 200, "preparar_accion {nombre}: {body}");
     serde_json::from_str(&body).unwrap()
-}
-
-/// `preparar_ajuste` de `ajuste` con `valores`: estado y cuerpo.
-async fn preparar_ajuste(p: &Panel, cookie: &str, ajuste: &str, valores: Value) -> (u16, String) {
-    llamar(
-        p,
-        "prepare_setting",
-        json!({ "p": { "ajuste": ajuste, "instancia": null, "borrar": false, "valores": valores } }),
-        Some(cookie),
-    )
-    .await
 }
 
 /// Elemento `nombre` del punto de acceso `id` en el simulador.

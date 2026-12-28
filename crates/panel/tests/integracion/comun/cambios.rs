@@ -1,6 +1,6 @@
 //! Gestor de cambios en las pruebas: tiempos cortos, aplicar y esperar.
 
-use super::{PASS, Panel, PanelPrueba, USER, esperar_hasta, esperar_hasta_con, ok};
+use super::{PASS, Panel, PanelPrueba, USER, esperar_hasta, esperar_hasta_con, llamar, ok};
 use panel::changes::{Cambio, CambioError, ChangeManager, ChangeRequest, Estado, Tiempos};
 use serde_json::{Value, json};
 use std::{collections::BTreeMap, sync::Arc, time::Duration};
@@ -202,4 +202,25 @@ impl ConfirmarLigado for Arc<ChangeManager> {
         self.ligar(token, usuario);
         self.confirmar_grupo(token, desmarcados, usuario).await
     }
+}
+
+pub async fn preparar_ajuste(
+    p: &Panel,
+    cookie: &str,
+    ajuste: &str,
+    valores: Value,
+) -> (u16, String) {
+    llamar(
+        p,
+        "prepare_setting",
+        json!({ "p": { "ajuste": ajuste, "instancia": null, "borrar": false, "valores": valores } }),
+        Some(cookie),
+    )
+    .await
+}
+
+pub async fn preparar_ok(p: &Panel, cookie: &str, ajuste: &str, valores: Value) -> Value {
+    let (status, body) = preparar_ajuste(p, cookie, ajuste, valores).await;
+    assert_eq!(status, 200, "preparar {ajuste}: {body}");
+    serde_json::from_str(&body).unwrap()
 }

@@ -4,10 +4,11 @@
 //! si el campo llega, valga lo que valga (el simulador hace lo mismo). Una
 //! condición activa con valor vacío deja sin IP nueva a todos.
 
+use crate::comun::preparar_ok as preparar;
 use crate::comun::{
     Panel, PanelPrueba, aplicar_ajuste, campo, esperar_final, fijar, llamar, ok, valores_de,
 };
-use crate::pool_por_id::{CASA, OTRO, del_pool, pool, preparar};
+use crate::pool_por_id::{CASA, OTRO, del_pool, pool};
 use serde_json::json;
 
 const FUNCION: &str = "cbSetDhcpv4ServerPool";

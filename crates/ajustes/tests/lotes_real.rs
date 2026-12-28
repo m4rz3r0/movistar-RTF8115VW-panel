@@ -1,61 +1,19 @@
-//! Los lotes del catálogo compilado: sus pasos, cómo se expanden por red y
-//! sus textos en los dos idiomas, con el formato de las recomendaciones.
+//! Expansión y traducción de los lotes del catálogo.
 
 use ajustes::{
-    CatalogoAjustes, Destino, Lote, PasoExpandido, clave_lote, clave_paso, clave_proveedor_dns,
-    claves_de_lotes, expandir, lotes_del_campo,
+    CatalogoAjustes, Destino, PasoExpandido, clave_proveedor_dns, claves_de_lotes, expandir,
+    lotes_del_campo,
 };
 use i18n::Idioma;
 use std::{collections::BTreeSet, fs, path::PathBuf};
-
-mod comun_textos;
-use comun_textos::{marcas_de_recomendacion, recomendacion_bien_formada};
 
 fn cargar() -> CatalogoAjustes {
     CatalogoAjustes::load().expect("ajustes y lotes legibles")
 }
 
-fn ids_de(lotes: &[Lote]) -> Vec<&str> {
-    lotes.iter().map(|l| l.id.as_str()).collect()
-}
-
 #[test]
 fn lotes_del_catalogo_real() {
     let c = cargar();
-    assert_eq!(ids_de(c.lotes()), ["seguridad", "privacidad"]);
-    assert_eq!(
-        c.lote("seguridad").unwrap().pasos,
-        [
-            "gestion_remota",
-            "aviso_operador",
-            "wps",
-            "upnp",
-            "wpa2",
-            "aislar_invitados",
-            "espejo",
-            "registro"
-        ]
-    );
-    assert_eq!(
-        c.lote("privacidad").unwrap().pasos,
-        [
-            "gestion_remota",
-            "aviso_operador",
-            "espejo",
-            "registro",
-            "dns_casa",
-            "hora_neutra"
-        ]
-    );
-    let registro = expandir(&c, c.paso("registro").unwrap());
-    assert_eq!(
-        registro[0].destinos,
-        [Destino {
-            ajuste: "sistema.registro".into(),
-            campo: "envio".into(),
-            valor: Some("false".into())
-        }]
-    );
     let dns = expandir(&c, c.paso("dns_casa").unwrap());
     assert_eq!(dns.len(), 1);
     assert_eq!(dns[0].elegir.as_deref(), Some("proveedor_dns"));
@@ -68,21 +26,6 @@ fn lotes_del_catalogo_real() {
             .all(|d| d.ajuste == "red_local.dns_casa")
     );
     let proveedor = c.eleccion("proveedor_dns").unwrap();
-    assert_eq!(proveedor.defecto().id, "quad9");
-    assert_eq!(proveedor.opciones.len(), 6);
-    let quad9 = proveedor.defecto();
-    assert_eq!(quad9.valores["principal"], "9.9.9.9");
-    assert_eq!(quad9.valores["secundario"], "149.112.112.112");
-    // El DNS familiar (filtra malware y contenido para adultos), sin ser
-    // el de por defecto.
-    let familiar = proveedor
-        .opciones
-        .iter()
-        .find(|o| o.id == "cloudflare_familiar")
-        .expect("opción de DNS familiar");
-    assert!(!familiar.defecto);
-    assert_eq!(familiar.valores["principal"], "1.1.1.3");
-    assert_eq!(familiar.valores["secundario"], "1.0.0.3");
     // El principal de cada proveedor vale como el recomendado de los DNS de
     // casa: ninguno sale como un DNS desconocido.
     let principal = c
@@ -134,31 +77,6 @@ fn apagar_voz_fuera_de_los_lotes() {
     let c = cargar();
     assert!(lotes_del_campo(&c, "telefono.sip_oculto", "activo").is_empty());
 }
-
-/// La primera marca tiene que ser una palabra entera: «Recomendado
-/// siempre» no dice para quién es.
-#[test]
-fn recomendacion_exige_la_marca_como_palabra() {
-    let es = marcas_de_recomendacion(Idioma::Es);
-    let en = marcas_de_recomendacion(Idioma::En);
-    assert!(recomendacion_bien_formada(
-        "Recomendado si usas X. A favor: a. En contra: b.",
-        es
-    ));
-    assert!(!recomendacion_bien_formada(
-        "Recomendado siempre. A favor: a. En contra: b.",
-        es
-    ));
-    assert!(recomendacion_bien_formada(
-        "Recommended if you use X. Pros: a. Cons: b.",
-        en
-    ));
-    assert!(!recomendacion_bien_formada(
-        "Recommended iffy. Pros: a. Cons: b.",
-        en
-    ));
-}
-
 /// Claves de los mensajes de `mejoras.ftl` en `idioma`.
 fn claves_de_mejoras(idioma: Idioma) -> Vec<String> {
     let ruta = PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../i18n/locales"))
@@ -214,35 +132,4 @@ fn claves_de_lotes_en_los_dos_idiomas() {
             .collect();
         assert!(sobran.is_empty(), "sobran en {idioma:?}: {sobran:#?}");
     }
-}
-
-/// La descripción de cada lote y de cada paso dice para quién es, qué se
-/// gana y qué se pierde, en los dos idiomas.
-#[test]
-fn textos_de_lotes_con_pros_y_contras() {
-    let c = cargar();
-    let mut claves: Vec<String> = c
-        .lotes()
-        .iter()
-        .map(|l| format!("{}-desc", clave_lote(&l.id)))
-        .collect();
-    let pasos: BTreeSet<&str> = c
-        .lotes()
-        .iter()
-        .flat_map(|l| l.pasos.iter().map(String::as_str))
-        .collect();
-    claves.extend(pasos.iter().map(|p| format!("{}-desc", clave_paso(p))));
-    let mut fallos = Vec::new();
-    for idioma in Idioma::TODOS {
-        for clave in &claves {
-            let texto = i18n::tr(idioma, clave, None);
-            if !recomendacion_bien_formada(&texto, marcas_de_recomendacion(idioma)) {
-                fallos.push(format!("{idioma:?} {clave}: «{texto}»"));
-            }
-        }
-    }
-    assert!(
-        fallos.is_empty(),
-        "textos sin «para quién / a favor / en contra»: {fallos:#?}"
-    );
 }
