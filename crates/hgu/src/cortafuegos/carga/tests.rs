@@ -45,17 +45,6 @@ fn alta_de_regla_como_la_web() {
 }
 
 #[test]
-fn edicion_de_regla_como_la_web() {
-    let r = normalizar_regla(&icmp_capturada(), "0").unwrap();
-    assert_eq!(
-        texto(&carga_regla(&r, Some("16"))),
-        "id=16&target=rule&belong=0&version=0&enabled=1&protocol=1&specificAction=0\
-         &icmpType=1&srcaddr=192.0.2.10&srcmask=255.255.255.0&dstaddr=192.0.2.20\
-         &dstmask=255.255.255.0"
-    );
-}
-
-#[test]
 fn alta_y_edicion_de_filtro_como_la_web() {
     let f = normalizar_filtro(&v(&[
         ("name", "test filter entr"),

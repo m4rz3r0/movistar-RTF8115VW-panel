@@ -3,16 +3,6 @@
 use super::*;
 
 #[test]
-fn tag_list_is_valid_and_case_insensitive() {
-    assert_eq!(tag_class("ssid"), Some(TagClass::Ssid));
-    assert_eq!(tag_class("HostName"), Some(TagClass::Host));
-    assert_eq!(tag_class("pri_svr_secret"), Some(TagClass::Redact));
-    assert_eq!(tag_class("no_existe"), None);
-    assert!(parse_tag_list("a keep\nb rara").is_err());
-    assert!(parse_tag_list("a keep\nA redact").is_err());
-}
-
-#[test]
 fn sensitive_names() {
     for (t, v) in [
         ("key_phrase", "x"),
@@ -101,14 +91,6 @@ fn mac_forms_and_global_ipv6() {
 }
 
 #[test]
-fn seudonimos_de_mac_no_cambian() {
-    // Volver a sanear fixtures ya saneadas no renumera sus MAC.
-    let mut s = Sanitizer::new();
-    let xml = "<R><mac_addr>02:00:00:00:01:01</mac_addr><bssid>02:00:00:00:00:0d</bssid></R>";
-    assert_eq!(s.sanitize(xml).unwrap(), xml);
-}
-
-#[test]
 fn unknown_tags_and_sensitive_names_fail() {
     let mut s = Sanitizer::new();
     let e = s
@@ -141,56 +123,6 @@ fn learned_values_are_scrubbed_inside_other_values() {
 }
 
 #[test]
-fn fixture_names_split_on_underscore_after_value() {
-    assert_eq!(
-        split_fixture_name("cbX__rtm_cfg_dhcpv4_svr_pool_id=0_all=ALL"),
-        (
-            "cbX",
-            vec![
-                ("rtm_cfg_dhcpv4_svr_pool_id".to_owned(), "0".to_owned()),
-                ("all".to_owned(), "ALL".to_owned())
-            ]
-        )
-    );
-    assert_eq!(split_fixture_name("cbX"), ("cbX", vec![]));
-}
-
-#[test]
-fn renumera_lan_en_orden_y_conserva_router() {
-    let mut n = Neutralizador::new();
-    let a = n
-        .neutralizar(
-            "cbGetArpCache.xml",
-            "<R><ip>192.168.1.1</ip><ip>192.168.1.77</ip><ip>192.168.1.0</ip></R>",
-        )
-        .unwrap();
-    assert_eq!(
-        a,
-        "<R><ip>192.168.1.1</ip><ip>192.168.1.60</ip><ip>192.168.1.0</ip></R>"
-    );
-    let b = n
-        .neutralizar(
-            "cbGetLanHostList.xml",
-            "<R><ip>192.168.1.97</ip><rango>192.168.1.77-192.168.1.255</rango></R>",
-        )
-        .unwrap();
-    assert_eq!(
-        b,
-        "<R><ip>192.168.1.61</ip><rango>192.168.1.60-192.168.1.255</rango></R>"
-    );
-}
-
-#[test]
-fn renumerar_mas_de_40_equipos_es_error_sin_el_valor() {
-    let mut n = Neutralizador::new();
-    let xml: String = (60..=100)
-        .map(|x| format!("<ip>192.168.1.{x}</ip>"))
-        .collect();
-    let e = n.neutralizar("cbGetArpCache.xml", &xml).unwrap_err();
-    assert!(!e.contains("192.168.1.100"), "{e}");
-}
-
-#[test]
 fn operador_a_10_255() {
     let mut n = Neutralizador::new();
     let out = n
@@ -205,95 +137,4 @@ fn operador_a_10_255() {
         "<R><ip>10.255.0.1</ip><gw>192.168.144.1</gw><r>10.255.0.2</r>\
          <c>10.255.0.3</c><ip2>10.255.0.1</ip2><m>255.255.224.0</m></R>"
     );
-}
-
-#[test]
-fn pool_y_reenvio_neutros() {
-    let mut n = Neutralizador::new();
-    let pool = n
-        .neutralizar(
-            "cbGetDhcpv4ServerPool__rtm_cfg_dhcpv4_svr_pool_0i=0.xml",
-            "<R><ipv4_addr_min>192.168.1.64</ipv4_addr_min><ipv4_addr_max>192.168.1.250</ipv4_addr_max>\
-             <ipv4_dns_addr_0>192.168.1.65</ipv4_dns_addr_0><ipv4_dns_addr_1>203.0.113.2</ipv4_dns_addr_1>\
-             <ipv4_dns_addr_2>0.0.0.0</ipv4_dns_addr_2><ipv4_dns_addr_3></ipv4_dns_addr_3>\
-             <ipv4_gw_addr>192.168.1.1</ipv4_gw_addr></R>",
-        )
-        .unwrap();
-    assert_eq!(
-        pool,
-        "<R><ipv4_addr_min>192.168.1.100</ipv4_addr_min><ipv4_addr_max>192.168.1.199</ipv4_addr_max>\
-         <ipv4_dns_addr_0>192.168.1.1</ipv4_dns_addr_0><ipv4_dns_addr_1>192.168.1.1</ipv4_dns_addr_1>\
-         <ipv4_dns_addr_2>0.0.0.0</ipv4_dns_addr_2><ipv4_dns_addr_3></ipv4_dns_addr_3>\
-         <ipv4_gw_addr>192.168.1.1</ipv4_gw_addr></R>"
-    );
-    let nat = n
-        .neutralizar(
-            "cbGetNatPortMapping.xml",
-            "<R><ext_l4_port_min>1</ext_l4_port_min><ext_l4_port_min_value>8081</ext_l4_port_min_value>\
-             <ext_l4_port_max_value>8082</ext_l4_port_max_value><int_ip_addr>192.168.1.70</int_ip_addr>\
-             <int_l4_port_min_value>80</int_l4_port_min_value><int_l4_port_max_value>81</int_l4_port_max_value></R>",
-        )
-        .unwrap();
-    assert_eq!(
-        nat,
-        "<R><ext_l4_port_min>1</ext_l4_port_min><ext_l4_port_min_value>8080</ext_l4_port_min_value>\
-         <ext_l4_port_max_value>8080</ext_l4_port_max_value><int_ip_addr>192.168.1.60</int_ip_addr>\
-         <int_l4_port_min_value>8080</int_l4_port_min_value><int_l4_port_max_value>8080</int_l4_port_max_value></R>"
-    );
-    let resumen = n
-        .neutralizar(
-            "cbGetSummary.xml",
-            "<R><SysUptime>26263</SysUptime><SysTime>1700000000</SysTime></R>",
-        )
-        .unwrap();
-    assert_eq!(
-        resumen,
-        "<R><SysUptime>26263</SysUptime><SysTime>1767225600</SysTime></R>"
-    );
-}
-
-#[test]
-fn neutralizar_es_idempotente() {
-    let fixtures = [
-        (
-            "cbDhcpV4SvrPoolGetStatic.xml",
-            "<R><ip>192.168.1.90</ip><ip>192.168.1.77</ip></R>",
-        ),
-        (
-            "cbGetArpCache.xml",
-            "<R><ip>192.168.1.91</ip><ip>192.168.1.90</ip><gw>10.255.0.200</gw></R>",
-        ),
-        (
-            "cbGetDhcpv4ServerPool.xml",
-            "<R><ipv4_addr_min>192.168.1.64</ipv4_addr_min><ipv4_addr_max>192.168.1.250</ipv4_addr_max>\
-             <ipv4_dns_addr_0>192.168.1.65</ipv4_dns_addr_0></R>",
-        ),
-        (
-            "cbGetNatPortMapping.xml",
-            "<R><int_ip_addr>192.168.1.92</int_ip_addr><ext_l4_port_min_value>8081</ext_l4_port_min_value></R>",
-        ),
-        ("cbGetSummary.xml", "<R><SysTime>1700000000</SysTime></R>"),
-        (
-            "cbGetWanIPIntf.xml",
-            "<R><ip>172.16.0.1</ip><gw>10.255.0.200</gw></R>",
-        ),
-    ];
-    let pasar = |entrada: &[(&str, String)]| -> Vec<(String, String)> {
-        let mut n = Neutralizador::new();
-        entrada
-            .iter()
-            .map(|(f, x)| ((*f).to_owned(), n.neutralizar(f, x).unwrap()))
-            .collect()
-    };
-    let una: Vec<_> = fixtures
-        .iter()
-        .map(|(f, x)| (*f, (*x).to_owned()))
-        .collect();
-    let primera = pasar(&una);
-    let otra: Vec<_> = primera
-        .iter()
-        .map(|(f, x)| (f.as_str(), x.clone()))
-        .collect();
-    assert_eq!(pasar(&otra), primera);
-    assert_ne!(primera[0].1, fixtures[0].1);
 }

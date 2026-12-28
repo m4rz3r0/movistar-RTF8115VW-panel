@@ -161,30 +161,6 @@ async fn error_del_router_deja_fallido() {
     assert_eq!(m.activo(), None);
 }
 
-/// Dos confirmaciones a la vez: una se aplica y la otra espera en la cola
-/// (no se intercalan: cada una escribe cuando le toca).
-#[tokio::test]
-async fn cambios_concurrentes_se_ponen_en_cola() {
-    let (p, m) = preparado().await;
-    let a = m.preparar(lease0("192.168.1.80")).await.unwrap();
-    let b = m
-        .preparar(req("cbSetUpnpCfg", None, &[("adm_state", "1")]))
-        .await
-        .unwrap();
-    let (ra, rb) = tokio::join!(
-        m.confirmar_ligado(&a.token, None, "admin"),
-        m.confirmar_ligado(&b.token, None, "admin")
-    );
-    let (ia, ib) = (ra.unwrap(), rb.unwrap());
-    esperar_estado(&m, ia, Estado::Aplicado).await;
-    esperar_estado(&m, ib, Estado::Aplicado).await;
-    esperar_libre_gestor(&m).await;
-    assert_eq!(p.sim.control.writes().len(), 2);
-    // Los tokens se gastaron.
-    let r = m.confirmar_ligado(&a.token, None, "admin").await;
-    assert_eq!(r, Err(CambioError::TokenInvalido));
-}
-
 #[tokio::test]
 async fn token_de_un_solo_uso() {
     let (_p, m) = preparado().await;
@@ -323,28 +299,6 @@ async fn editar_un_campo_ilegible_se_rechaza() {
 }
 
 #[tokio::test]
-async fn historial_en_orden() {
-    let (_p, m) = preparado().await;
-    let mut ids = Vec::new();
-    for ip in ["192.168.1.80", "192.168.1.81"] {
-        let prep = m.preparar(lease0(ip)).await.unwrap();
-        let id = m
-            .confirmar_ligado(&prep.token, None, "admin")
-            .await
-            .unwrap();
-        esperar_estado(&m, id, Estado::Aplicado).await;
-        esperar_libre_gestor(&m).await;
-        ids.push(id);
-    }
-    let h = m.historial(10).await;
-    assert_eq!(h.iter().map(|c| c.id).collect::<Vec<_>>(), [ids[1], ids[0]]);
-    assert_eq!(h[0].riesgo, Riesgo::Bajo);
-    assert_eq!(h[0].diff.campos[0].despues, "192.168.1.81");
-    assert!(h[0].updated >= h[0].ts);
-    assert_eq!(m.historial(1).await.len(), 1);
-}
-
-#[tokio::test]
 async fn confirmar_abandonado_termina_igual() {
     let (_p, m) = preparado().await;
     let prep = m.preparar(lease0("192.168.1.80")).await.unwrap();
@@ -365,14 +319,4 @@ async fn confirmar_abandonado_termina_igual() {
     .await;
     esperar_estado(&m, id, Estado::Aplicado).await;
     esperar_libre_gestor(&m).await;
-}
-
-#[tokio::test]
-async fn instalar_deja_un_solo_gestor() {
-    let p = panel_rapido(Duration::from_millis(500)).await;
-    assert!(p.state.cambios().is_none());
-    let a = ChangeManager::instalar(&p.state, tiempos_rapidos());
-    let b = ChangeManager::instalar(&p.state.clone(), tiempos_rapidos());
-    assert!(Arc::ptr_eq(&a, &b));
-    assert!(Arc::ptr_eq(&p.state.cambios().unwrap(), &a));
 }

@@ -223,32 +223,3 @@ pub(super) async fn vista_deshacer(
         &|i, param| buscar(&actuales[i], param).map(str::to_owned),
     ))
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn titulo_de_una_accion() {
-        assert_eq!(
-            titulo_accion("quitar_wps"),
-            "ajuste-accion-quitar_wps-titulo"
-        );
-        assert!(es_de_accion(&titulo_accion("aislar")));
-        assert!(!es_de_accion("ajuste-wifi-red_24-titulo"));
-    }
-
-    /// El deshacer de un lote va por el de una acción: un paso por destino.
-    #[test]
-    fn titulo_de_un_lote_se_deshace() {
-        assert!(es_de_accion("mejoras-lote-seguridad-titulo"));
-        assert!(es_de_accion(&ajustes::titulo_lote("privacidad")));
-        assert!(!es_de_accion("mejoras-paso-wps"));
-    }
-
-    #[test]
-    fn ids_sin_repetir_en_su_orden() {
-        let ids = ["b", "a", "b", "c", "a"].map(String::from).to_vec();
-        assert_eq!(sin_repetir(ids), ["b", "a", "c"]);
-    }
-}

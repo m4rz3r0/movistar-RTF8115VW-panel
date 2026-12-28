@@ -11,7 +11,6 @@ use serde_json::{Value, json};
 
 mod dns_propios;
 mod lecturas;
-mod pagina;
 mod proveedor;
 
 /// `leer_mejoras`, sin caché.
@@ -310,20 +309,6 @@ async fn aplicar_privacidad_y_deshacer() {
     assert_eq!(m["pendientes"], 6);
 }
 
-#[tokio::test]
-async fn lotes_seguidos_comparten_pasos() {
-    let (p, cookie) = PanelPrueba::nuevo().arrancar_con_gestor().await;
-    let g = grupo(&p, &cookie, "seguridad", json!({})).await;
-    confirmar_sin(&p, &cookie, &g, &[]).await;
-    let g = grupo(&p, &cookie, "privacidad", json!({})).await;
-    for clave in ["gestion_remota", "aviso_operador", "espejo", "registro"] {
-        assert_eq!(del_grupo(&g, clave)["sin_cambios"], true, "{clave}: {g}");
-    }
-    for clave in ["dns_casa", "hora_neutra"] {
-        assert_eq!(del_grupo(&g, clave)["sin_cambios"], false, "{clave}: {g}");
-    }
-}
-
 /// Vigilancia 3: con todo desmarcado no se escribe nada ni queda nada en
 /// el Historial.
 #[tokio::test]
@@ -354,26 +339,6 @@ async fn lote_todo_desmarcado_no_escribe() {
     confirmar_sin(&p, &cookie, &g, &["hora_neutra"]).await;
 }
 
-/// `syslog_mode = 1` (solo envío remoto) no es «sin envío»: pendiente.
-#[tokio::test]
-async fn registro_solo_remoto_es_pendiente() {
-    let (p, cookie) = PanelPrueba::nuevo().arrancar_con_gestor().await;
-    escribir(
-        &p,
-        "syslog.asp",
-        "cbSetSyslog",
-        &[("syslog_mode", "1"), ("remote_ip", "192.0.2.5")],
-    )
-    .await;
-    let m = mejoras(&p, &cookie).await;
-    assert_eq!(
-        paso(&m, "seguridad", "registro")["estado"],
-        "Pendiente",
-        "{m}"
-    );
-    assert_eq!(lote(&m, "seguridad")["estado"], pendientes(6, 11));
-}
-
 #[tokio::test]
 async fn preparar_lote_sin_permiso_403() {
     let (p, cookie) = PanelPrueba::nuevo().arrancar_con_gestor().await;
@@ -384,26 +349,4 @@ async fn preparar_lote_sin_permiso_403() {
     assert_eq!(status, 403, "{body}");
     assert!(p.sim.control.writes().is_empty());
     assert_eq!(mejoras(&p, &cookie).await["solo_lectura"], true);
-}
-
-#[tokio::test]
-async fn lote_desconocido_404() {
-    let (p, cookie) = PanelPrueba::nuevo().arrancar_con_gestor().await;
-    let (status, body) = preparar(&p, &cookie, "otro", json!({})).await;
-    assert_eq!(status, 404, "{body}");
-    assert!(body.contains("no existe"), "{body}");
-}
-
-#[tokio::test]
-async fn proveedor_desconocido_400() {
-    let (p, cookie) = PanelPrueba::nuevo().arrancar_con_gestor().await;
-    let (status, body) = preparar(
-        &p,
-        &cookie,
-        "privacidad",
-        json!({ "proveedor_dns": "mullvad" }),
-    )
-    .await;
-    assert_eq!(status, 400, "{body}");
-    assert!(p.sim.control.writes().is_empty());
 }

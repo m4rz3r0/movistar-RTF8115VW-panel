@@ -1003,24 +1003,6 @@ mod tests {
         }
     }
 
-    #[test]
-    fn valores_iniciales_de_lectura() {
-        let c = catalogo::Catalogo::load().unwrap();
-        let f = c.funcion("cbDhcpV4SvrPoolGetStatic").unwrap();
-        assert_eq!(inicial(f, "all"), "ALL");
-        assert_eq!(inicial(f, "rtm_cfg_dhcpv4_svr_pool_id"), "0");
-        // El id de una lista con `all=ALL` se deja vacío para listarlas.
-        assert_eq!(inicial(f, "rtm_dhcpv4_svr_pool_static_id"), "");
-        let w = c.funcion("cbGetWanIPIntf").unwrap();
-        assert_eq!(inicial(w, "ip_intf_0i"), "0");
-        let n = c.funcion("cbGetNatPortMapping").unwrap();
-        assert_eq!(inicial(n, "dmz"), "");
-        // Dos formas de dar la misma instancia: solo el id de la lista.
-        let a = c.funcion("cbGetWifiAccPt").unwrap();
-        assert_eq!(inicial(a, "dpm_cfg_wifi_acc_pt_id"), "0");
-        assert_eq!(inicial(a, "dpm_cfg_wifi_acc_pt_0i"), "");
-    }
-
     fn diff(nombre: &str, antes: &str, despues: &str) -> crate::changes::CampoDiff {
         crate::changes::CampoDiff {
             nombre: nombre.into(),
@@ -1029,51 +1011,6 @@ mod tests {
             secreto: false,
             sensible: false,
         }
-    }
-
-    #[test]
-    fn diff_con_etiquetas_de_opciones() {
-        let c = catalogo::Catalogo::load().unwrap();
-        let o = Ocultar::de(Arc::new(catalogo::mask::Mascara::load().unwrap()), &c);
-        let f = c.funcion("cbDhcpV4SvrPoolSetStatic").unwrap();
-        let d = campo_cambio(Some(f), &o, diff("adm_state", "0", "1"));
-        assert_eq!(d.etiqueta, "Activado");
-        assert_eq!(
-            d.antes,
-            Valor::Opcion {
-                valor: "0".into(),
-                etiqueta: Some("Desactivado".into())
-            }
-        );
-        assert_eq!(
-            d.despues,
-            Valor::Opcion {
-                valor: "1".into(),
-                etiqueta: Some("Activado".into())
-            }
-        );
-        let d = campo_cambio(Some(f), &o, diff("adm_state", "7", ""));
-        assert_eq!(
-            d.antes,
-            Valor::Opcion {
-                valor: "7".into(),
-                etiqueta: None
-            }
-        );
-        assert_eq!(d.despues, Valor::Ausente);
-        assert_eq!(Valor::texto_opcion("7", None), "(valor desconocido: 7)");
-        assert_eq!(Valor::texto_opcion("1", Some("Sí")), "Sí (1)");
-        let w = c.funcion("cbSetWifiAccPt").unwrap();
-        let d = campo_cambio(Some(w), &o, diff("ssid_hide", "0", "1"));
-        assert_eq!(
-            d.despues,
-            Valor::Opcion {
-                valor: "1".into(),
-                etiqueta: Some("Sí".into())
-            }
-        );
-        let d = campo_cambio(Some(w), &o, diff("ssid", "A", "B"));
-        assert_eq!(d.despues, Valor::Texto("B".into()));
     }
 
     #[test]

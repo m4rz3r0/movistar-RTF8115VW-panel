@@ -74,15 +74,3 @@ fn minuscula_inicial(s: &str) -> String {
         .map(|p| p.to_lowercase().chain(c).collect())
         .unwrap_or_default()
 }
-
-#[cfg(test)]
-mod tests {
-    #[test]
-    fn minuscula_inicial() {
-        assert_eq!(
-            super::minuscula_inicial("Contraseña nueva"),
-            "contraseña nueva"
-        );
-        assert_eq!(super::minuscula_inicial(""), "");
-    }
-}

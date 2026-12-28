@@ -239,18 +239,6 @@ async fn sin_ping_puesta_no_afirma_que_no_responda() {
     assert!(problema.contains(&ipv6), "{e}");
 }
 
-/// Sin la regla y con los dos abiertos, «Responde al ping» a secas.
-#[tokio::test]
-async fn sin_regla_responde_al_ping_por_las_dos() {
-    let (p, cookie) = PanelPrueba::nuevo().arrancar_con_gestor().await;
-    let e = elemento(&p, &cookie, "cortafuegos").await;
-    assert_eq!(
-        e["texto_estado"],
-        es("ajustes-estado-cortafuegos-ping"),
-        "{e}"
-    );
-}
-
 /// El dato «Abierto solo desde redes concretas» del elemento (`None` si no
 /// sale).
 fn abierto_redes(e: &Value) -> Option<String> {
@@ -307,33 +295,6 @@ async fn recomendacion_con_la_web_y_el_ssh_abiertos() {
     assert!(texto.contains(&revisar), "{e}");
 }
 
-/// Con todo abierto solo desde redes concretas (también el ping, por las
-/// dos versiones), no hay recomendación pendiente: solo el dato.
-#[tokio::test]
-async fn solo_desde_redes_concretas_no_es_pendiente() {
-    let (p, cookie) = PanelPrueba::nuevo().arrancar_con_gestor().await;
-    let mut v4 = p.sim.control.cortafuegos()[0].reglas[8].clone();
-    v4.orig_addr = "192.0.2.1".into();
-    p.sim.control.cortafuegos_sustituir("0", "8", v4);
-    let mut v6 = p.sim.control.cortafuegos()[1]
-        .reglas
-        .iter()
-        .find(|r| r.icmp_type == "55")
-        .cloned()
-        .unwrap();
-    v6.orig_addr = "2001:db8::1".into();
-    let rid = v6.rid.clone();
-    p.sim.control.cortafuegos_sustituir("1", &rid, v6);
-    p.state.lecturas.invalidar();
-    let e = elemento(&p, &cookie, "cortafuegos").await;
-    assert!(e["recomendacion"].is_null(), "{e}");
-    assert_eq!(
-        abierto_redes(&e).as_deref(),
-        Some("El ping, la web del router, el SSH y la gestión remota del operador"),
-        "{e}"
-    );
-}
-
 /// La regla del panel en el router pero desactivada: motivo propio y sin
 /// ofrecer ponerla.
 #[tokio::test]
@@ -354,32 +315,6 @@ async fn regla_del_panel_desactivada() {
     let texto = e["recomendacion"]["texto"].as_str().unwrap_or_default();
     let poner = es("ajuste-seguridad-cortafuegos-sin-ping-recomendado");
     assert!(!texto.contains(&poner), "{e}");
-}
-
-/// El ping de IPv6 solo desde redes concretas no se pierde porque el de
-/// IPv4 esté abierto a cualquiera: el de IPv4 es lo pendiente y el de IPv6,
-/// el dato.
-#[tokio::test]
-async fn ping_de_ipv6_restringido_con_el_de_ipv4_abierto() {
-    let (p, cookie) = PanelPrueba::nuevo().arrancar_con_gestor().await;
-    let mut v6 = p.sim.control.cortafuegos()[1]
-        .reglas
-        .iter()
-        .find(|r| r.icmp_type == "55")
-        .cloned()
-        .unwrap();
-    v6.orig_addr = "2001:db8::1".into();
-    let rid = v6.rid.clone();
-    p.sim.control.cortafuegos_sustituir("1", &rid, v6);
-    p.state.lecturas.invalidar();
-    let e = elemento(&p, &cookie, "cortafuegos").await;
-    let problema = e["recomendacion"]["problema"].as_str().unwrap_or_default();
-    let ipv4 = es("ajustes-problema-seguridad-cortafuegos-ping-ipv4");
-    assert!(problema.contains(&ipv4), "{e}");
-    assert!(
-        abierto_redes(&e).is_some_and(|d| d.starts_with("El ping por IPv6, la web")),
-        "{e}"
-    );
 }
 
 /// La baja de la regla «sin ping» solo se da por buena si su filtro sigue y

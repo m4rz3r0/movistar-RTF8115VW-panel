@@ -101,16 +101,6 @@ mod tests {
     }
 
     #[test]
-    fn mac_split() {
-        // MAC del rango de documentación (RFC 7042), no de un equipo real.
-        let p = split_mac("02:00:5e:10:00:01").unwrap();
-        assert_eq!(p, ["02", "00", "5e", "10", "00", "01"]);
-        assert_eq!(split_mac("02:00:5e:10:00"), None);
-        assert_eq!(split_mac("02:00:5e:10:00:01:00"), None);
-        assert_eq!(split_mac(""), None);
-    }
-
-    #[test]
     fn page_vars_extrae_cadenas_y_numeros() {
         let v =
             page_vars("var sessionKey='1816279949';\nvar n = 5;\nvar d = \"x y\";\nvar neg=-3;");

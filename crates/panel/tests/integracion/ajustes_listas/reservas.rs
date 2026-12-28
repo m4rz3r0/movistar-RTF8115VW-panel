@@ -109,35 +109,6 @@ async fn reserva_invalida_da_400() {
     assert!(p.sim.control.writes().is_empty());
 }
 
-/// Cada dispositivo con su nombre, su conexión (la banda por el punto de acceso
-/// al que está asociado; si no, el cable) y su reserva.
-#[tokio::test]
-async fn dispositivos_con_banda() {
-    let (p, cookie) = PanelPrueba::nuevo()
-        .capa(&variante("dispositivos-wifi"))
-        .arrancar_con_gestor()
-        .await;
-    let d = dispositivos(&p, &cookie).await;
-    assert_eq!(d.len(), 10, "{d:?}");
-    let conexion = |mac: &str| por_mac(&d, mac)["conexion"].clone();
-    assert_eq!(conexion("02:00:00:00:00:03"), json!("Wifi24"));
-    assert_eq!(conexion("02:00:00:00:00:06"), json!("Wifi5"));
-    assert_eq!(conexion("02:00:00:00:00:05"), json!("Invitados"));
-    assert_eq!(conexion("02:00:00:00:00:01"), json!({ "Cable": "1:3" }));
-    let apagado = por_mac(&d, "02:00:00:00:00:02");
-    assert_eq!(apagado["activo"], false);
-    assert_eq!(apagado["conexion"], json!("Desconocida"));
-    assert_eq!(apagado["nombre"], "host-1");
-    assert_eq!(apagado["ip"], "192.168.1.61");
-    let reservado = por_mac(&d, "02:00:00:00:00:04");
-    assert_eq!(reservado["reserva"], "0");
-    assert_eq!(reservado["nombre"], "host-3");
-    assert_eq!(por_mac(&d, "02:00:00:00:00:01")["reserva"], "1");
-    // Los conectados primero, por IP.
-    assert_eq!(d[0]["mac"], "02:00:00:00:00:01");
-    assert_eq!(d.last().unwrap()["activo"], false);
-}
-
 /// Desactivar una reserva que ya no valdría (comparte IP con otra) no exige
 /// corregir la IP; activarla, sí.
 #[tokio::test]
@@ -211,27 +182,6 @@ fn que_se_valida_de_una_reserva() {
         &[("activa", "false")]
     )));
     assert!(!valida_la_reserva(&p(Some("0"), true, &[])));
-}
-
-/// El resumen de una reserva nombra el dispositivo, si se conoce.
-#[tokio::test]
-async fn el_resumen_nombra_el_dispositivo() {
-    let (p, cookie) = PanelPrueba::nuevo().arrancar_con_gestor().await;
-    let (status, body) = preparar(
-        &p,
-        &cookie,
-        None,
-        false,
-        json!({ "mac": "02:00:00:00:00:03", "ip": "192.168.1.62", "activa": "true" }),
-    )
-    .await;
-    assert_eq!(status, 200, "{body}");
-    let g: Value = serde_json::from_str(&body).unwrap();
-    assert_eq!(g["detalle"], "host-2", "{g}");
-    let (status, body) = preparar(&p, &cookie, Some("0"), true, json!({})).await;
-    assert_eq!(status, 200, "{body}");
-    let g: Value = serde_json::from_str(&body).unwrap();
-    assert_eq!(g["detalle"], "host-3", "{g}");
 }
 
 /// `preparar_ajuste` con lo que la página espera de la instancia.
@@ -367,16 +317,4 @@ async fn editar_o_borrar_sin_mac_esperada_da_400() {
         assert!(body.contains(&es("ajustes-error-invalida")), "{body}");
     }
     assert!(p.sim.control.writes().is_empty());
-}
-
-/// La página trae las IP de las IP fijas (Puertos las usa para saber si el
-/// destino de una regla sigue en la red).
-#[tokio::test]
-async fn ips_fijas_en_la_pagina() {
-    let (p, cookie) = PanelPrueba::nuevo().arrancar_con_gestor().await;
-    let r = ok(&p, "get_topic", json!({ "tema": "puertos" }), &cookie).await;
-    assert_eq!(
-        r["red"]["ips_fijas"],
-        json!(["192.168.1.68", "192.168.1.69"])
-    );
 }

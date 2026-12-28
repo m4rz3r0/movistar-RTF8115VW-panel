@@ -206,12 +206,6 @@ lee = "mac"
 tipo = "mac"
 "#;
 
-pub(crate) const EXCLUIDAS: &str = r#"
-[[excluida]]
-funcion = "te_x.wl"
-motivo = "duplicado de la web básica de wifi.red"
-"#;
-
 pub(crate) fn funciones() -> Catalogo {
     Catalogo::from_toml(FUNCIONES).expect("catálogo sintético válido")
 }

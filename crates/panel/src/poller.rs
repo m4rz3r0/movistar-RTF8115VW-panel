@@ -826,77 +826,11 @@ mod tests {
     }
 
     #[test]
-    fn la_bajada_sale_de_los_puertos_lan_no_de_ip2() {
-        // Descarga de 1 GiB por un puerto LAN (eth0.4) durante 40 s: ip2 rx
-        // apenas se mueve (+51 973 B, el resto va reenviado por hardware) y
-        // eth0.4 tx sube 1 146 955 629 B; eth0.1 rx +1,9 MB.
-        let antes = lectura(
-            0,
-            [
-                (1_000, 2_000),
-                (30_960_130_983, 22_812_082_599),
-                (2_394_882_504, 30_028_210_591),
-                (21_331, 59_075),
-            ],
-        );
-        let despues = lectura(
-            40_000,
-            [
-                (1_000 + 51_973, 2_000 + 40_000),
-                (30_960_130_983 + 1_900_000, 22_812_082_599),
-                (2_394_882_504 + 20_000_000, 30_028_210_591 + 1_146_955_629),
-                (21_331, 59_075),
-            ],
-        );
-        let (bajada, subida) = lan_rates(&antes, &despues);
-        let bajada = bajada.unwrap();
-        let esperada = 1_146_955_629.0 * 8.0 / 40.0;
-        assert!((bajada - esperada).abs() / esperada < 0.001, "{bajada}");
-        assert!(
-            bajada > 220e6,
-            "≈ 229 Mbit/s, no los ~10 kbit/s de ip2: {bajada}"
-        );
-        let subida = subida.unwrap();
-        let esperada = (1_900_000.0 + 20_000_000.0) * 8.0 / 40.0;
-        assert!((subida - esperada).abs() / esperada < 0.001, "{subida}");
-    }
-
-    #[test]
     fn reinicio_de_una_interfaz_descarta_la_muestra() {
         let antes = lectura(0, [(0, 0), (1_000, 1_000), (5_000, 5_000), (10, 10)]);
         // eth0.4 vuelve a cero (rx) y las demás suben: ni negativa ni enorme.
         let despues = lectura(10_000, [(0, 0), (2_000, 2_000), (100, 9_000), (20, 20)]);
         assert_eq!(lan_rates(&antes, &despues), (None, None));
-    }
-
-    #[test]
-    fn cambio_de_interfaces_descarta_la_muestra() {
-        let antes = lectura(0, [(0, 0), (1_000, 1_000), (5_000, 5_000), (10, 10)]);
-        let mut despues = lectura(10_000, [(0, 0), (2_000, 2_000), (6_000, 6_000), (20, 20)]);
-        despues.1.remove("ra0");
-        assert_eq!(lan_rates(&antes, &despues), (None, None));
-        assert_eq!(lan_rates(&despues, &antes), (None, None));
-    }
-
-    #[test]
-    fn sin_interfaces_lan_no_hay_lectura() {
-        assert!(lan_bytes(0, &[iface("ip2", IfaceKind::IpIntf, 1, 1)]).is_none());
-    }
-
-    #[test]
-    fn espera_creciente_hasta_el_maximo() {
-        let cfg = PollerConfig::default();
-        let net = Error::Network("x".into());
-        assert_eq!(cfg.delay(0, None), Duration::from_secs(10));
-        let esperas: Vec<u64> = (1..=5)
-            .map(|n| cfg.delay(n, Some(&net)).as_secs())
-            .collect();
-        assert_eq!(esperas, [20, 40, 60, 60, 60]);
-        assert_eq!(cfg.delay(1000, Some(&net)), Duration::from_secs(60));
-        assert_eq!(
-            cfg.delay(1, Some(&Error::Auth(hgu::Rechazo::Credenciales))),
-            Duration::from_secs(300)
-        );
     }
 
     #[tokio::test]

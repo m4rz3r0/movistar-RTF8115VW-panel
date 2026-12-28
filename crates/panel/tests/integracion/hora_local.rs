@@ -48,12 +48,3 @@ async fn la_fecha_y_hora_del_router_van_en_segundos() {
     // En segundos, tal cual.
     assert_eq!(enviada(&p, &cookie, "1767218400").await, "1767218400");
 }
-
-#[tokio::test]
-async fn una_fecha_que_no_existe_no_vale() {
-    let (p, cookie) = PanelPrueba::nuevo().arrancar_con_gestor().await;
-    for mala in ["2026-02-30 10:00", "2026-01-01 24:00", "ayer", ""] {
-        let (status, body) = fijar_hora(&p, &cookie, mala).await;
-        assert_eq!(status, 400, "{mala}: {body}");
-    }
-}

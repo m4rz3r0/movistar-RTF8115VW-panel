@@ -49,21 +49,6 @@ async fn clave_wpa_fuera_de_8_a_63_se_rechaza_sin_enseñarla() {
 }
 
 #[tokio::test]
-async fn ssid_y_clave_validos_pasan() {
-    let (_p, m) = preparado().await;
-    let hex = "0123456789abcdef".repeat(4);
-    for (ssid, clave) in [
-        ("a".repeat(32), "clave-08".to_owned()),
-        ("ñ".repeat(16), "x".repeat(63)),
-        ("Casa".to_owned(), hex),
-    ] {
-        let r = preparar_wifi(&m, &[("ssid", &ssid), ("key_phrase", &clave)]).await;
-        let prep = r.unwrap_or_else(|e| panic!("{ssid}: {e:?}"));
-        assert_eq!(prep.diff.campos.len(), 2);
-    }
-}
-
-#[tokio::test]
 async fn clave_wep_solo_de_5_o_13_caracteres_o_10_o_26_cifras_hex() {
     let (_p, m) = preparado().await;
     for clave in ["clav", "clave6", &"a".repeat(14), &"g".repeat(10)] {

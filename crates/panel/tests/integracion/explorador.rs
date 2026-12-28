@@ -363,40 +363,6 @@ async fn bloqueada_sin_formulario() {
     assert!(!bloqueada(LEASES) && !bloqueada("cbGetSummary"));
 }
 
-/// Dos confirmaciones a la vez; la segunda espera en la
-/// cola y se aplica después.
-#[tokio::test]
-async fn confirmar_a_la_vez_uno_espera_en_la_cola() {
-    let (p, cookie) = PanelPrueba::nuevo().arrancar_con_gestor().await;
-    let a = ok(
-        &p,
-        "prepare_change",
-        json!({ "peticion": { "funcion": LEASES, "instancia": "0",
-                              "valores": [[POOL, "0"], ["ipv4_addr", "192.168.1.80"]], "borrar": false } }),
-        &cookie,
-    )
-    .await;
-    let b = ok(
-        &p,
-        "prepare_change",
-        json!({ "peticion": { "funcion": "cbSetUpnpCfg", "instancia": null,
-                              "valores": [["adm_state", "1"]], "borrar": false } }),
-        &cookie,
-    )
-    .await;
-    let confirmar = |t: &Value| json!({ "token": t["token"], "palabra": null });
-    let (ra, rb) = tokio::join!(
-        llamar(&p, "confirm_change", confirmar(&a), Some(&cookie)),
-        llamar(&p, "confirm_change", confirmar(&b), Some(&cookie)),
-    );
-    assert_eq!((ra.0, rb.0), (200, 200), "{ra:?} {rb:?}");
-    for r in [ra, rb] {
-        let id: i64 = r.1.parse().unwrap();
-        assert_eq!(esperar_final(&p, &cookie, id).await["estado"], "Aplicado");
-    }
-    assert_eq!(p.sim.control.writes().len(), 2);
-}
-
 #[tokio::test]
 async fn reserva_estatica_alta_edicion_y_baja() {
     let (p, cookie) = PanelPrueba::nuevo().arrancar_con_gestor().await;

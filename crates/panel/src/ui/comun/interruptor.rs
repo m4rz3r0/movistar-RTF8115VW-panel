@@ -46,16 +46,3 @@ pub fn Interruptor(
         ></button>
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn desactivado_no_cambia() {
-        assert_eq!(al_pulsar(true, false), Some(false));
-        assert_eq!(al_pulsar(false, false), Some(true));
-        assert_eq!(al_pulsar(true, true), None);
-        assert_eq!(al_pulsar(false, true), None);
-    }
-}

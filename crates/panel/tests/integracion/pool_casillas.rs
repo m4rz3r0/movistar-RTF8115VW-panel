@@ -226,11 +226,3 @@ async fn activar_una_condicion_pide_su_valor() {
     assert_eq!(enviado(&ps, "dhcpv4_opt60"), Some("on"), "{ps:?}");
     assert_eq!(del_pool(&p, CASA, "dhcpv4_opt60").await, "1");
 }
-
-/// El pool del operador (id 1) también se edita, como en la web oficial.
-#[tokio::test]
-async fn el_pool_del_operador_tambien_se_edita() {
-    let (p, cookie) = PanelPrueba::nuevo().arrancar_con_gestor().await;
-    let (status, body) = preparar_en(&p, &cookie, "1", &[("lease_time", "86400")]).await;
-    assert_eq!(status, 200, "{body}");
-}

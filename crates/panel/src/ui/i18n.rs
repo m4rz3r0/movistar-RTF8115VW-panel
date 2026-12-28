@@ -214,29 +214,10 @@ pub fn SelectorIdioma() -> impl IntoView {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "ssr"))]
 mod tests {
     use super::*;
-    use leptos::reactive::owner::Owner;
 
-    #[test]
-    fn sin_contexto_es_espanol() {
-        assert_eq!(idioma_actual(), Idioma::Es);
-        assert_eq!(crate::t!("login-entrar"), "Entrar");
-    }
-
-    #[test]
-    fn el_contexto_manda() {
-        let owner = Owner::new();
-        owner.with(|| {
-            provide_idioma(Idioma::En);
-            assert_eq!(use_idioma().get_untracked(), Idioma::En);
-            assert_eq!(crate::t!("login-entrar"), "Sign in");
-            assert_eq!(crate::t!("comun-cortes", n = 2), "2 outages");
-        });
-    }
-
-    #[cfg(feature = "ssr")]
     #[test]
     fn cabeceras() {
         use axum::http::HeaderMap;

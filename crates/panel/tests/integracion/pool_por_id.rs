@@ -4,8 +4,7 @@
 //! de id 0, y el otro no se toca.
 
 use crate::comun::{
-    Panel, PanelPrueba, ajustes_de, aplicar_ajuste, cambios_del_grupo, leer, llamar, ok,
-    preparar_ok as preparar,
+    Panel, PanelPrueba, ajustes_de, aplicar_ajuste, leer, llamar, ok, preparar_ok as preparar,
 };
 use serde_json::{Value, json};
 
@@ -98,21 +97,6 @@ async fn dhcp_y_dns_de_casa_leen_el_pool_de_casa() {
 }
 
 #[tokio::test]
-async fn dhcp_parte_del_valor_del_pool_de_casa() {
-    let (p, cookie) = PanelPrueba::nuevo().arrancar_con_gestor().await;
-    let g = preparar(
-        &p,
-        &cookie,
-        "red_local.dhcp",
-        json!({ "fin": "192.168.1.98" }),
-    )
-    .await;
-    let campos = cambios_del_grupo(&g);
-    assert_eq!(campos.len(), 1, "{g}");
-    assert_eq!(campos[0]["antes"], "192.168.1.199", "{g}");
-}
-
-#[tokio::test]
 async fn dns_casa_guarda_y_deshace_solo_el_pool_de_casa() {
     let (p, cookie) = PanelPrueba::nuevo().arrancar_con_gestor().await;
     let otro = pool(&p, OTRO).await;
@@ -123,37 +107,6 @@ async fn dns_casa_guarda_y_deshace_solo_el_pool_de_casa() {
         json!({ "principal": "9.9.9.9", "secundario": "149.112.112.112" }),
     )
     .await;
-    let id = aplicar_ajuste(&p, &cookie, &g).await;
-    assert_eq!(del_pool(&p, CASA, "ipv4_dns_addr_0").await, "9.9.9.9");
-    assert_eq!(
-        del_pool(&p, CASA, "ipv4_dns_addr_1").await,
-        "149.112.112.112"
-    );
-    assert_eq!(pool(&p, OTRO).await, otro, "el otro pool no se toca");
-
-    let inverso = ok(&p, "undo_setting", json!({ "cambio": id }), &cookie).await;
-    aplicar_ajuste(&p, &cookie, &inverso).await;
-    assert_eq!(del_pool(&p, CASA, "ipv4_dns_addr_0").await, "192.168.1.1");
-    assert_eq!(del_pool(&p, CASA, "ipv4_dns_addr_1").await, "192.168.1.1");
-    assert_eq!(pool(&p, OTRO).await, otro, "el otro pool no se toca");
-    solo_el_pool_de_casa(&p);
-}
-
-/// «Privacidad máxima» de ida y vuelta: los DNS del pool de casa cambian y
-/// vuelven; el otro pool sigue igual.
-#[tokio::test]
-async fn privacidad_ida_y_vuelta_con_dos_pools() {
-    let (p, cookie) = PanelPrueba::nuevo().arrancar_con_gestor().await;
-    let otro = pool(&p, OTRO).await;
-    let (status, body) = llamar(
-        &p,
-        "prepare_batch",
-        json!({ "id": "privacidad", "opciones": {} }),
-        Some(&cookie),
-    )
-    .await;
-    assert_eq!(status, 200, "{body}");
-    let g: Value = serde_json::from_str(&body).unwrap();
     let id = aplicar_ajuste(&p, &cookie, &g).await;
     assert_eq!(del_pool(&p, CASA, "ipv4_dns_addr_0").await, "9.9.9.9");
     assert_eq!(

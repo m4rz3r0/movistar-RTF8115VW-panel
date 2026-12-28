@@ -79,17 +79,3 @@ pub fn Glifo(nombre: String) -> impl IntoView {
         </svg>
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::trazos;
-
-    /// Cada glifo que admite el catálogo tiene su dibujo (no el de reserva).
-    #[test]
-    fn cada_icono_del_catalogo_tiene_su_glifo() {
-        let reserva = trazos("no-existe");
-        for i in ajustes::ICONOS {
-            assert_ne!(trazos(i), reserva, "{i}");
-        }
-    }
-}

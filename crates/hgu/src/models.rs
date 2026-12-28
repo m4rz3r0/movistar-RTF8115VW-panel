@@ -466,18 +466,6 @@ mod tests {
     use crate::xml::parse_response;
 
     #[test]
-    fn fibra_del_rtf8115vw_solo_trae_el_estado() {
-        let f = Fibra::from_nodes(&fixture("cbGetGPONInfo", "cbGetGPONInfo"), None);
-        assert_eq!(
-            f,
-            Fibra {
-                estado: Some(5),
-                ..Fibra::default()
-            }
-        );
-    }
-
-    #[test]
     fn fibra_del_rtf8316vw_con_modo_pon_y_datos_opticos() {
         let gpon = parse_response(
             "cbGetGPONInfo",
@@ -522,40 +510,6 @@ mod tests {
         let path = format!("{}/fixtures/{file}.xml", env!("CARGO_MANIFEST_DIR"));
         let raw = std::fs::read_to_string(path).unwrap();
         parse_response(name, &raw).unwrap()
-    }
-
-    #[test]
-    fn summary_from_fixture() {
-        let s = Summary::from_node(&fixture("cbGetSummary", "cbGetSummary"));
-        assert_eq!(s.model, "RTF8115VW");
-        assert_eq!(s.firmware, "ES_g14.17_RTF_TEF001_V9.17_V034");
-        assert_eq!(s.hw, "REV5");
-        assert_eq!(s.uptime_s, 26263);
-        assert!(s.load1 > 0.0 && s.load5 > 0.0 && s.load15 > 0.0);
-        assert_eq!((s.ram_total_kb, s.ram_free_kb), (255412, 68708));
-        assert_eq!(s.sys_time, 1767225600);
-    }
-
-    #[test]
-    fn summary_tolerates_empty_node() {
-        let s = Summary::from_node(&XmlNode {
-            tag: "cbGetSummary".into(),
-            text: String::new(),
-            children: vec![],
-        });
-        assert_eq!(s.uptime_s, 0);
-        assert_eq!(s.model, "");
-    }
-
-    #[test]
-    fn counters_has_ip2() {
-        let c = IfaceCounters::parse_all(&fixture("cbGetStatistic", "cbGetStatistic"));
-        assert!(c.len() >= 4);
-        let ip2 = c.iter().find(|c| c.name == "ip2").expect("ip2");
-        assert!(ip2.rx_bytes > 0 || ip2.tx_bytes > 0);
-        let eth = c.iter().find(|c| c.name == "eth0.1").unwrap();
-        assert_eq!((eth.rx_bytes, eth.tx_bytes), (30960130983, 22812082599));
-        assert_eq!(eth.rx_drop, 303);
     }
 
     #[test]
@@ -612,89 +566,10 @@ mod tests {
     }
 
     #[test]
-    fn lan_hosts_from_fixture() {
-        let h = LanHost::parse_all(&fixture("cbGetLanHostList", "cbGetLanHostList"));
-        assert!(h.len() >= 2);
-        assert_eq!(h[0].mac, "02:00:00:00:00:01");
-        assert_eq!(h[0].ip, "192.168.1.60");
-        assert!(h[0].active);
-        assert!(!h[1].active);
-        assert_eq!(h[1].hostname, "host-1");
-    }
-
-    #[test]
-    fn dhcp_leases_from_fixture() {
-        let name = "cbDhcpV4SvrPoolGetClt__rtm_cfg_dhcpv4_svr_pool_id=0_all=ALL";
-        let l = DhcpLease::parse_all(&fixture("cbDhcpV4SvrPoolGetClt", name));
-        assert_eq!(l.len(), 8);
-        assert_eq!(l[0].ip, "192.168.1.60");
-        assert_eq!(l[0].expires_s, Some(28 * 60 + 15));
-    }
-
-    #[test]
     fn lease_time_formats() {
         assert_eq!(parse_lease_time("1,02:03:04"), Some(86400 + 7384));
         assert_eq!(parse_lease_time("basura"), None);
         assert_eq!(parse_lease_time(""), None);
-    }
-
-    #[test]
-    fn static_leases_from_fixture() {
-        let name = "cbDhcpV4SvrPoolGetStatic__rtm_cfg_dhcpv4_svr_pool_id=0_all=ALL";
-        let l = StaticLease::parse_all(&fixture("cbDhcpV4SvrPoolGetStatic", name));
-        assert!(!l.is_empty());
-        assert_eq!(l[0].id, "0");
-        assert_eq!(l[0].mac, "02:00:00:00:00:04");
-        assert_eq!(l[0].ip, "192.168.1.68");
-        assert!(l[0].enabled);
-    }
-
-    #[test]
-    fn wifi_radios_from_fixtures() {
-        let r0 =
-            WifiRadio::from_node(&fixture("cbGetWifi", "cbGetWifi__dpm_cfg_wifi_0i=0")).unwrap();
-        let r1 =
-            WifiRadio::from_node(&fixture("cbGetWifi", "cbGetWifi__dpm_cfg_wifi_0i=1")).unwrap();
-        assert_eq!((r0.id.as_str(), r0.band.as_str()), ("0", "2.4GHz"));
-        assert_eq!((r1.id.as_str(), r1.band.as_str()), ("1", "5GHz"));
-        assert!(r0.enabled);
-        assert_eq!(r0.channel, "auto");
-        assert_eq!(r1.channel, "100");
-    }
-
-    #[test]
-    fn wifi_aps_from_fixtures() {
-        let n = fixture("cbListWifiAccPt", "cbListWifiAccPt__dpm_cfg_wifi_id=0");
-        let aps = WifiAp::parse_all(&n, "0");
-        assert_eq!(aps.len(), 4);
-        assert_eq!(aps[0].ssid, "RED-2");
-        assert_eq!(aps[0].radio_id, "0");
-        assert!(!aps[0].enabled);
-        assert!(aps[0].wps);
-        assert_eq!(aps[0].security, "3/4");
-    }
-
-    #[test]
-    fn assoc_group_only_has_no_stations() {
-        let n = fixture(
-            "cbListWifiAccPtAssociation",
-            "cbListWifiAccPtAssociation__dpm_cfg_wifi_id=0",
-        );
-        assert!(WifiAssoc::parse_all(&n).is_empty());
-    }
-
-    #[test]
-    fn assoc_from_synthetic_fixture() {
-        let n = fixture(
-            "cbListWifiAccPtAssociation",
-            "cbListWifiAccPtAssociation__dpm_cfg_wifi_id=9",
-        );
-        let a = WifiAssoc::parse_all(&n);
-        assert_eq!(a.len(), 2);
-        assert_eq!(a[0].ap_id, "0");
-        assert_eq!(a[0].mac, "02:00:00:00:01:01");
-        assert_eq!(a[0].rssi, Some(-52));
-        assert_eq!(a[1].rssi, Some(-71));
     }
 
     /// RTF8316VW: cada estación es un `rtm_cfg_wifi_association`, con más

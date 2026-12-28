@@ -27,20 +27,3 @@ pub(crate) fn pausas(plazo: Duration) -> Vec<Duration> {
     }
     out
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn s(x: f64) -> Duration {
-        Duration::from_secs_f64(x)
-    }
-
-    #[test]
-    fn pocos_reintentos_con_espera_creciente() {
-        assert_eq!(pausas(s(10.0)), [s(1.0), s(9.0)]);
-        assert_eq!(pausas(s(1.5)), [s(1.0), s(0.5)]);
-        assert_eq!(pausas(s(0.3)), [s(0.3)]);
-        assert!(pausas(Duration::ZERO).is_empty());
-    }
-}

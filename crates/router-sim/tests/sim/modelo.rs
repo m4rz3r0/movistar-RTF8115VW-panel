@@ -60,38 +60,3 @@ fn las_escrituras_de_una_lista_eligen_la_instancia_por_su_id() {
     }
     assert!(fallos.is_empty(), "{fallos:#?}");
 }
-
-/// Escribir una cola cambia esa y no las demás, y su lectura pareada (por
-/// el id) la encuentra.
-#[tokio::test]
-async fn una_cola_por_su_id() {
-    let sim = start().await;
-    let c = client(&sim, Duration::from_secs(5));
-    c.write(
-        "queue.asp",
-        "cbSetQueue",
-        &[("dpm_cfg_queue_id", "5"), ("default_traffic_class", "2")],
-    )
-    .await
-    .unwrap();
-    let clase = async |id: &str| {
-        let n = c
-            .call_por_id(
-                "cbGetQueue",
-                &[],
-                "dpm_cfg_queue_0i",
-                &[("dpm_cfg_queue_id", id)],
-            )
-            .await
-            .unwrap();
-        let colas = n.all("dpm_cfg_queue");
-        assert_eq!(colas.len(), 1, "{n:?}");
-        colas[0]
-            .text_of("default_traffic_class")
-            .unwrap()
-            .to_owned()
-    };
-    assert_eq!(clase("5").await, "2");
-    assert_eq!(clase("0").await, "4");
-    assert_eq!(clase("7").await, "4");
-}

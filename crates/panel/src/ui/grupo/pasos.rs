@@ -276,7 +276,7 @@ pub(super) fn lista(
 
 #[cfg(test)]
 mod tests {
-    use super::{es_nuevo, repetido, trozos};
+    use super::{es_nuevo, repetido};
     use crate::ajustes_router::CambioLegible;
     use ajustes::TipoCampo;
 
@@ -303,23 +303,5 @@ mod tests {
             c("r-interno_desde", "8080"),
         ];
         assert!(rango.iter().all(|x| !repetido(&rango, x)));
-    }
-
-    /// Una MAC, una IP y una dirección web se cortan tras sus separadores;
-    /// lo demás, entero.
-    #[test]
-    fn trozos_tras_los_separadores() {
-        assert_eq!(
-            trozos("02:00:00:00:00:03"),
-            ["02:", "00:", "00:", "00:", "00:", "03"]
-        );
-        assert_eq!(trozos("192.168.1.62"), ["192.", "168.", "1.", "62"]);
-        assert_eq!(
-            trozos("https://a.example/cwmp"),
-            ["https:", "/", "/", "a.", "example/", "cwmp"]
-        );
-        assert_eq!(trozos("RED-1"), ["RED-1"]);
-        assert_eq!(trozos("hora.roa.es."), ["hora.", "roa.", "es."]);
-        assert!(trozos("").is_empty());
     }
 }

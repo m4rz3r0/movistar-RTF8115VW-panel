@@ -162,9 +162,8 @@ pub struct ChangeManager {
     listo: watch::Sender<bool>,
     /// `reanudar_pendientes` ya empezó (solo se hace una vez).
     reanudando: std::sync::atomic::AtomicBool,
-    /// Interruptores de la validación real de este gestor
-    /// ([`ChangeManager::desactivadas`]; ver `interruptores.rs`).
-    interruptores: interruptores::Interruptores,
+    /// Contra router-sim, todo permitido ([`ChangeManager::desactivadas`]).
+    todo_habilitado: bool,
     /// Por dónde llega el panel al router, y cuándo se averiguó
     /// ([`ChangeManager::enlace`]).
     enlace: Mutex<Option<(Instant, Enlace)>>,
@@ -200,7 +199,7 @@ impl ChangeManager {
             tarea: Mutex::new(None),
             listo: watch::Sender::new(false),
             reanudando: std::sync::atomic::AtomicBool::new(false),
-            interruptores: interruptores::Interruptores::new(state.cfg.todo_habilitado()),
+            todo_habilitado: state.cfg.todo_habilitado(),
             enlace: Mutex::new(None),
             siempre: std::sync::atomic::AtomicBool::new(false),
             vigilancia: Mutex::new(None),

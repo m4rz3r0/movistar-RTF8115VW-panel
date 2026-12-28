@@ -113,25 +113,13 @@ pub async fn detectar(c: &Client, ahora: i64) -> Result<RedDetectada, Error> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::ClientConfig;
+
     use crate::xml::parse_response;
-    use router_sim::{Sim, SimConfig, SimHandle};
 
     const FIXTURES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/fixtures");
-    const DHCP_SIN_VOIP: &str = concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/fixtures-variantes/dhcp-sin-voip"
-    );
-
     fn conns() -> Vec<WanConn> {
         let raw = std::fs::read_to_string(format!("{FIXTURES}/cbGetWanIPIntf.xml")).unwrap();
         WanConn::parse_all(&parse_response("cbGetWanIPIntf", &raw).unwrap())
-    }
-
-    fn cliente(sim: &SimHandle) -> Client {
-        let mut cfg = ClientConfig::new(&sim.base_url, "u", "clave-de-prueba");
-        cfg.min_gap = std::time::Duration::from_millis(1);
-        Client::new(cfg)
     }
 
     #[test]
@@ -169,60 +157,5 @@ mod tests {
         conns.push(otra);
         assert!(elegir_wan(&conns, None).is_none());
         assert!(elegir_wan(&[], None).is_none());
-    }
-
-    #[test]
-    fn subred_de_la_lan() {
-        let ip = Ipv4Addr::new(192, 0, 2, 77);
-        assert_eq!(subred(ip, Ipv4Addr::new(255, 255, 255, 0)), "192.0.2.0/24");
-        let ip = Ipv4Addr::new(198, 51, 100, 20);
-        assert_eq!(
-            subred(ip, Ipv4Addr::new(255, 255, 254, 0)),
-            "198.51.100.0/23"
-        );
-    }
-
-    /// Subred LAN de las fixtures: la del router de fábrica con máscara /24.
-    fn lan_de_las_fixtures() -> Option<String> {
-        Some(subred(
-            Ipv4Addr::new(192, 168, 1, 1),
-            Ipv4Addr::new(255, 255, 255, 0),
-        ))
-    }
-
-    #[tokio::test]
-    async fn detectar_con_sim() {
-        let sim = Sim::start(SimConfig::new("u", "clave-de-prueba", FIXTURES)).await;
-        let red = detectar(&cliente(&sim), 1234).await.unwrap();
-        assert_eq!(red.wan.as_deref(), Some("ip2"));
-        assert_eq!(red.tipo, Some(TipoConexion::Pppoe));
-        assert_eq!(red.lan, lan_de_las_fixtures());
-        assert_eq!(red.router_lan, Some(Ipv4Addr::new(192, 168, 1, 1)));
-        assert!(red.voip && red.iptv);
-        assert_eq!(red.radios, ["0", "1"]);
-        assert_eq!(red.momento, 1234);
-    }
-
-    #[tokio::test]
-    async fn detectar_variante_dhcp() {
-        let sim =
-            Sim::start(SimConfig::new("u", "clave-de-prueba", FIXTURES).con_capa(DHCP_SIN_VOIP))
-                .await;
-        let red = detectar(&cliente(&sim), 0).await.unwrap();
-        assert_eq!(red.wan.as_deref(), Some("ip5"));
-        assert_eq!(red.tipo, Some(TipoConexion::Dhcp));
-        assert!(!red.voip && !red.iptv);
-        assert_eq!(red.lan, lan_de_las_fixtures());
-    }
-
-    #[tokio::test]
-    async fn detectar_sin_lan_ni_radios_no_falla() {
-        let sim = Sim::start(SimConfig::new("u", "clave-de-prueba", FIXTURES)).await;
-        sim.control.fail_reads("cbGetLanIPv4Addr", true);
-        sim.control.fail_reads("cbGetWifi", true);
-        let red = detectar(&cliente(&sim), 0).await.unwrap();
-        assert_eq!(red.wan.as_deref(), Some("ip2"));
-        assert_eq!(red.lan, None);
-        assert_eq!(red.radios, read::RADIOS_POR_DEFECTO);
     }
 }

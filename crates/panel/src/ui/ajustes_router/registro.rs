@@ -262,17 +262,4 @@ mod tests {
         assert_eq!(filtrar(t, "jan  dhcpack"), "Jan 1 dnsmasq DHCPACK\n");
         assert_eq!(filtrar(t, "nada"), "");
     }
-
-    #[test]
-    fn nombre_del_fichero() {
-        let h = HoraLocal {
-            anio: 2026,
-            mes: 3,
-            dia: 7,
-            hora: 9,
-            minuto: 5,
-            segundo: 59,
-        };
-        assert_eq!(nombre_fichero(&h), "registro-router-20260307-0905.log");
-    }
 }

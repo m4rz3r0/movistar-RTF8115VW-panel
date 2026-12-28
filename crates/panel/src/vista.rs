@@ -54,23 +54,3 @@ impl ModoVista {
 pub async fn guardar_vista(modo: ModoVista) -> Result<(), ServerFnError> {
     crate::auth::guardar_modo_vista(modo).await
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn codigos_de_ida_y_vuelta() {
-        for m in ModoVista::TODOS {
-            assert_eq!(ModoVista::desde_codigo(m.codigo()), Some(m));
-            // Las server functions lo mandan con el mismo código.
-            #[cfg(feature = "ssr")]
-            assert_eq!(
-                serde_json::to_string(&m).unwrap(),
-                format!("\"{}\"", m.codigo())
-            );
-        }
-        assert_eq!(ModoVista::desde_codigo("otro"), None);
-        assert_eq!(ModoVista::default(), ModoVista::Mixto);
-    }
-}

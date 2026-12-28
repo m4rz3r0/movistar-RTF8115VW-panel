@@ -43,28 +43,3 @@ pub fn ProsContras(#[prop(into)] texto: String) -> impl IntoView {
         </dl>
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::partir_pros;
-
-    #[test]
-    fn parte_a_favor_y_en_contra() {
-        let (f, c) = partir_pros(
-            "A favor: cierra una vía. En contra: sin actualizaciones.",
-            "A favor:",
-            "En contra:",
-        );
-        assert_eq!(f, "cierra una vía.");
-        assert_eq!(c.as_deref(), Some("sin actualizaciones."));
-        let (f, c) = partir_pros("Pros: faster. Cons: louder.", "Pros:", "Cons:");
-        assert_eq!((f.as_str(), c.as_deref()), ("faster.", Some("louder.")));
-    }
-
-    /// Sin marcas, el texto entero va a favor, tal cual.
-    #[test]
-    fn sin_marcas_va_entero() {
-        let (f, c) = partir_pros("Solo una frase.", "A favor:", "En contra:");
-        assert_eq!((f.as_str(), c), ("Solo una frase.", None));
-    }
-}

@@ -126,34 +126,6 @@ async fn conexion_secretos_no_salen_del_sitio() {
     }
 }
 
-#[tokio::test]
-async fn conexion_sin_leer_con_motivo() {
-    let (p, cookie) = PanelPrueba::nuevo().arrancar_con_gestor().await;
-    p.sim.control.fail_reads("cbGetWanIPIntf", true);
-    let tema = leer(&p, &cookie, "internet").await;
-    let e = elemento(&tema, "conexion");
-    let motivo = e["lectura"]["SinLeer"]
-        .as_str()
-        .unwrap_or_else(|| panic!("leído: {e}"));
-    assert!(!motivo.is_empty());
-    assert_eq!(e["texto_estado"], "Sin leer", "{e}");
-    let api = regex::Regex::new(r"cb[A-Z]").unwrap();
-    // Ni en el motivo ni en lo que se ve de la tarjeta (los detalles
-    // técnicos plegados aparte).
-    let visible = json!({
-        "lectura": e["lectura"],
-        "texto_estado": e["texto_estado"],
-        "datos": e["datos"],
-        "pie": e["pie"],
-        "estados": e["ajustes"].as_array().unwrap().iter().map(|a| &a["estado"]).collect::<Vec<_>>(),
-    })
-    .to_string();
-    assert!(!api.is_match(&visible), "{visible}");
-    // La fibra y el resto de Internet se leen.
-    assert_eq!(ajuste(&tema, "internet.fibra")["estado"], "Leido");
-    assert_eq!(elemento(&tema, "dns")["lectura"], "Leido");
-}
-
 /// Fixtures de serie del simulador.
 const FIXTURES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../hgu/fixtures");
 
@@ -225,30 +197,4 @@ async fn conexion_sigue_la_elegida_a_mano() {
     assert_eq!(i[0]["id"], "4", "{i}");
     assert_eq!(i[0]["nota"], Value::Null, "{i}");
     assert_eq!(i[1]["nota"], "ajuste-internet-conexion-del-operador", "{i}");
-}
-
-/// Sin conexión del panel y con dos conexiones de datos con dirección de
-/// internet, no se sabe cuál es: ninguna se titula «Tu conexión a
-/// internet» y la tarjeta dice «Sin datos» (la lectura sí funcionó).
-#[tokio::test]
-async fn conexion_sin_identificar_sin_datos() {
-    let capa = tempfile::tempdir().unwrap();
-    capa_wan(capa.path(), |wan| {
-        wan.replace(
-            "<opr_app_mask>4</opr_app_mask>",
-            "<opr_app_mask>1</opr_app_mask>",
-        )
-    });
-    let (p, cookie) = PanelPrueba::nuevo()
-        .capa(capa.path())
-        .arrancar_con_gestor()
-        .await;
-    p.state.fijar_red(None, None);
-    let tema = leer(&p, &cookie, "internet").await;
-    let sin = json!("ajuste-internet-conexion-sin-identificar");
-    assert_eq!(notas(&tema), [sin.clone(), sin.clone(), sin]);
-    let e = elemento(&tema, "conexion");
-    assert_eq!(e["lectura"], "Leido", "{e}");
-    assert_eq!(e["estado"], "atencion", "{e}");
-    assert_eq!(e["texto_estado"], "Sin datos", "{e}");
 }

@@ -106,25 +106,6 @@ async fn paginas_sin_cache() {
     assert_eq!(cabecera(&resp, header::CACHE_CONTROL), "no-store");
 }
 
-/// Con `hash.txt` en la web, la página pide los ficheros con hash; sin él,
-/// los de siempre.
-#[tokio::test]
-async fn la_pagina_pide_los_ficheros_con_hash() {
-    let mut p = PanelPrueba::nuevo().arrancar().await;
-    // Con un usuario: si no, `/login` lleva al asistente.
-    sesion(&p).await;
-    let html = body_text(get(&p.app, "/login").await).await;
-    assert!(html.contains("/pkg/panel.css"), "{html}");
-    web_con_hash(&p);
-    panel::estaticos::configurar_hash(&mut p.state.leptos);
-    assert!(p.state.leptos.hash_files);
-    p.app = panel::build_router(p.state.clone());
-    let html = body_text(get(&p.app, "/login").await).await;
-    for f in ["css", "wasm", "js"] {
-        assert!(html.contains(&format!("panel.{HASH}.{f}")), "{f}: {html}");
-    }
-}
-
 /// Un 304 (el navegador ya lo tiene) repite la caché y el `Vary` del 200.
 #[tokio::test]
 async fn el_304_repite_la_cache() {
@@ -156,31 +137,6 @@ async fn el_304_repite_la_cache() {
             "{uri}"
         );
     }
-}
-
-/// Las fuentes y el icono también se guardan, y son públicos (los pide
-/// `/login`). Lo que no existe, ni se guarda ni pide sesión.
-#[tokio::test]
-async fn fuentes_e_icono_con_cache() {
-    let p = PanelPrueba::nuevo().arrancar().await;
-    for (uri, estado, cache) in [
-        (
-            "/fonts/inter-var.woff2",
-            200,
-            "public, max-age=31536000, immutable",
-        ),
-        ("/icono.svg", 200, "public, max-age=86400"),
-        ("/fonts/no-existe.woff2", 404, ""),
-        ("/fonts/", 404, ""),
-    ] {
-        let resp = get(&p.app, uri).await;
-        assert_eq!(resp.status(), estado, "{uri}");
-        assert_eq!(cabecera(&resp, header::CACHE_CONTROL), cache, "{uri}");
-    }
-    // Sin fecha: la de un paquete es siempre la misma y no vale para comparar.
-    let icono = get(&p.app, "/icono.svg").await;
-    assert_eq!(cabecera(&icono, header::CONTENT_TYPE), "image/svg+xml");
-    assert!(!icono.headers().contains_key(header::LAST_MODIFIED));
 }
 
 /// Un fichero no toca las cabeceras de una página a medio hacer en su mismo

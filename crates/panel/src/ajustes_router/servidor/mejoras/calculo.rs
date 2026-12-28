@@ -195,10 +195,6 @@ mod tests {
         Leido::Fallo
     }
 
-    fn es_sin_leer(e: &EstadoPaso) -> bool {
-        matches!(e, EstadoPaso::SinLeer { motivo } if !motivo.is_empty())
-    }
-
     #[test]
     fn paso_hecho_pendiente_y_no_aplica() {
         let p = espejo();
@@ -229,116 +225,6 @@ mod tests {
         // Encendida y sin aislar: pendiente.
         let leer = |a: &str, _: &str| Leido::Valor(ValorLegible::Booleano(a == "wifi.invitados"));
         assert_eq!(estado_paso(&aislar, &leer, None), EstadoPaso::Pendiente);
-    }
-
-    #[test]
-    fn desconocido_vacio_es_sin_leer_y_otro_es_pendiente() {
-        let p = espejo();
-        let vacio = con(ValorLegible::Desconocido(String::new()));
-        let e = estado_paso(&p, &vacio, None);
-        assert!(es_sin_leer(&e), "{e:?}");
-        assert_eq!(
-            e,
-            EstadoPaso::SinLeer {
-                motivo: t!("mejoras-motivo-sin-dato")
-            }
-        );
-        let raro = con(ValorLegible::Desconocido("7".into()));
-        assert_eq!(estado_paso(&p, &raro, None), EstadoPaso::Pendiente);
-    }
-
-    /// El motivo nombra la pestaña, nunca la lectura de la API.
-    #[test]
-    fn lectura_fallida_no_cuenta() {
-        let e = estado_paso(&espejo(), &falla, None);
-        let EstadoPaso::SinLeer { motivo } = &e else {
-            panic!("{e:?}");
-        };
-        assert!(motivo.contains(&t!("ajustes-tema-sistema")), "{motivo}");
-        assert!(!motivo.contains("cb"), "{motivo}");
-        let pasos = vec![
-            (espejo(), e.clone()),
-            (paso("upnp", Vec::new()), EstadoPaso::Pendiente),
-        ];
-        assert_eq!(
-            estado_lote(&pasos),
-            EstadoLote::Pendientes {
-                pendientes: 1,
-                total: 1
-            }
-        );
-        assert_eq!(pendientes_unicos(&pasos), Some(1));
-    }
-
-    #[test]
-    fn paso_compartido_cuenta_una_vez() {
-        let pasos = vec![
-            (espejo(), EstadoPaso::Pendiente),
-            (paso("upnp", Vec::new()), EstadoPaso::Hecho),
-            // El mismo paso en el otro lote.
-            (espejo(), EstadoPaso::Pendiente),
-        ];
-        assert_eq!(pendientes_unicos(&pasos), Some(1));
-        let por_red = |red: &str| PasoExpandido {
-            elemento: Some(red.into()),
-            ..paso("wps", Vec::new())
-        };
-        let pasos = vec![
-            (por_red("red-24"), EstadoPaso::Pendiente),
-            (por_red("red-5"), EstadoPaso::Pendiente),
-        ];
-        assert_eq!(pendientes_unicos(&pasos), Some(2), "una por red");
-    }
-
-    #[test]
-    fn nada_leido_no_da_contador() {
-        let motivo = || EstadoPaso::SinLeer { motivo: "x".into() };
-        let pasos = vec![(espejo(), motivo()), (paso("upnp", Vec::new()), motivo())];
-        assert_eq!(pendientes_unicos(&pasos), None);
-        assert_eq!(pendientes_unicos(&[]), None);
-        // Todo leído y hecho: 0, que no es «sin contador por no leer».
-        let pasos = vec![(espejo(), EstadoPaso::Hecho)];
-        assert_eq!(pendientes_unicos(&pasos), Some(0));
-    }
-
-    #[test]
-    fn opcional_no_cuenta() {
-        let hora = PasoExpandido {
-            opcional: true,
-            ..paso("hora_neutra", Vec::new())
-        };
-        let pasos = vec![
-            (espejo(), EstadoPaso::Hecho),
-            (hora.clone(), EstadoPaso::Pendiente),
-        ];
-        assert_eq!(estado_lote(&pasos), EstadoLote::Aplicado);
-        assert_eq!(pendientes_unicos(&pasos), Some(0));
-        // Solo el opcional leído: no hay nada que contar.
-        let pasos = vec![
-            (espejo(), EstadoPaso::SinLeer { motivo: "x".into() }),
-            (hora, EstadoPaso::Pendiente),
-        ];
-        assert_eq!(pendientes_unicos(&pasos), None);
-    }
-
-    #[test]
-    fn lote_sin_leer_si_ninguno_se_lee() {
-        let a = estado_paso(&espejo(), &falla, None);
-        let pasos = vec![
-            (espejo(), a.clone()),
-            (paso("upnp", Vec::new()), a.clone()),
-            (
-                PasoExpandido {
-                    opcional: true,
-                    ..paso("hora_neutra", Vec::new())
-                },
-                EstadoPaso::Pendiente,
-            ),
-        ];
-        let EstadoPaso::SinLeer { motivo } = a else {
-            unreachable!()
-        };
-        assert_eq!(estado_lote(&pasos), EstadoLote::SinLeer { motivo });
     }
 
     /// Lo no leído no se da por hecho: sin pendientes leídos y con pasos

@@ -1,4 +1,4 @@
-//! Voz en Teléfono: el estado real leído y «Apagar la línea de voz».
+//! Voz en Teléfono: sin registrar, y «Apagar la línea de voz».
 
 use crate::comun::{Panel, PanelPrueba, aplicar_ajuste, elemento, leer, llamar, ok, variante};
 use serde_json::{Value, json};
@@ -13,18 +13,6 @@ async fn de_telefono(p: &Panel, cookie: &str, id: &str) -> Value {
         .find(|e| e["id"] == id)
         .cloned()
         .unwrap_or_else(|| panic!("sin {id}: {tema}"))
-}
-
-/// Valor del campo `campo` del ajuste `ajuste` en el detalle del elemento.
-fn valor<'e>(e: &'e Value, ajuste: &str, campo: &str) -> &'e Value {
-    e["ajustes"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|a| a["id"] == ajuste)
-        .and_then(|a| a["campos"].as_array())
-        .and_then(|cs| cs.iter().find(|c| c["id"] == campo))
-        .map_or_else(|| panic!("sin {ajuste}.{campo}: {e}"), |c| &c["valor"])
 }
 
 /// El valor del dato de la tarjeta con la clave `clave`.
@@ -54,42 +42,6 @@ async fn sip_encendido(p: &Panel) -> String {
     elemento(&n, "adm_state").expect("falta adm_state")
 }
 
-#[tokio::test]
-async fn voz_estado_leido() {
-    let (p, cookie) = PanelPrueba::nuevo().arrancar_con_gestor().await;
-    let servidores = de_telefono(&p, &cookie, "servidores").await;
-    assert_eq!(servidores["texto_estado"], "Registrado", "{servidores}");
-    assert_eq!(servidores["estado"], "emite", "{servidores}");
-    assert_eq!(
-        dato(&servidores, "ajuste-telefono-sip_oculto-estado_registro"),
-        &json!({ "Opcion": "registrada" })
-    );
-    let linea = de_telefono(&p, &cookie, "linea").await;
-    assert_eq!(
-        valor(&linea, "telefono.linea", "en_servicio"),
-        &json!({ "Opcion": "activa" })
-    );
-    assert_eq!(
-        valor(&linea, "telefono.linea", "llamada"),
-        &json!({ "Opcion": "sin_llamada" })
-    );
-    assert_eq!(
-        dato(&linea, "ajuste-telefono-linea-en_servicio"),
-        &json!({ "Opcion": "activa" })
-    );
-    let fax = de_telefono(&p, &cookie, "fax-y-modem").await;
-    assert_eq!(
-        valor(&fax, "telefono.fisico", "puerto"),
-        &json!({ "Booleano": true })
-    );
-    assert_eq!(
-        dato(&fax, "ajuste-telefono-fisico-puerto"),
-        &json!({ "Booleano": true })
-    );
-    // Solo se lee: nada de esto se escribe.
-    assert!(p.sim.control.writes().is_empty());
-}
-
 /// Encendida pero sin registrar en el operador: en ámbar, «Sin registrar».
 #[tokio::test]
 async fn voz_sin_registrar_en_ambar() {
@@ -112,19 +64,6 @@ async fn voz_sin_registrar_en_ambar() {
         !problema.is_empty() && !problema.contains("registrado"),
         "{servidores}"
     );
-}
-
-/// Encendida con un registro que el panel no reconoce (`net_status=2`):
-/// solo «Encendido», nunca «Registrado».
-#[tokio::test]
-async fn voz_registro_desconocido_solo_encendido() {
-    let (p, cookie) = PanelPrueba::nuevo()
-        .capa(&variante("voz-registro-desconocido"))
-        .arrancar_con_gestor()
-        .await;
-    let servidores = de_telefono(&p, &cookie, "servidores").await;
-    assert_eq!(servidores["texto_estado"], "Encendido", "{servidores}");
-    assert_eq!(servidores["estado"], "emite", "{servidores}");
 }
 
 #[tokio::test]

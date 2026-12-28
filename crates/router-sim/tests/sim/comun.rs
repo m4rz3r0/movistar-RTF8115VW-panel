@@ -46,34 +46,6 @@ pub(crate) fn leaves(raw: &str) -> Vec<(String, String)> {
         .collect()
 }
 
-pub(crate) fn leases(n: &XmlNode) -> Vec<(String, String, String)> {
-    n.all("rtm_dhcpv4_svr_pool_static")
-        .into_iter()
-        .map(|e| {
-            (
-                e.text_of("rtm_dhcpv4_svr_pool_static_id")
-                    .unwrap()
-                    .to_owned(),
-                e.text_of("mac_addr").unwrap().to_owned(),
-                e.text_of("ipv4_addr").unwrap().to_owned(),
-            )
-        })
-        .collect()
-}
-
-pub(crate) const LIST_STATIC: &[(&str, &str)] =
-    &[("rtm_cfg_dhcpv4_svr_pool_id", "0"), ("all", "ALL")];
-
-pub(crate) fn add_static(mac: &'static str, ip: &'static str) -> [(&'static str, &'static str); 5] {
-    [
-        ("adm_state", "1"),
-        ("mac_addr", mac),
-        ("ipv4_addr", ip),
-        ("rtm_dhcpv4_svr_pool_static_id", "-1"),
-        ("rtm_cfg_dhcpv4_svr_pool_id", "0"),
-    ]
-}
-
 // ------------------------------------------------ escritura genérica
 
 /// Valor del primer nodo con hijo `campo` en `n` (o en sus descendientes).

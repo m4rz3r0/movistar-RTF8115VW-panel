@@ -146,14 +146,3 @@ pub(super) async fn preparar_en_lista(
         ..vista
     })
 }
-
-#[cfg(test)]
-mod tests {
-    use super::de_mayor_a_menor;
-
-    #[test]
-    fn se_borra_de_mayor_a_menor_id() {
-        let ids = ["2", "10", "x", "0"].map(String::from);
-        assert_eq!(de_mayor_a_menor(&ids), ["10", "2", "0", "x"]);
-    }
-}

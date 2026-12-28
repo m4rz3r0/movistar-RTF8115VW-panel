@@ -8,7 +8,7 @@ use sqlx::{
 use std::{borrow::Cow, path::Path, time::Duration};
 
 /// Las migraciones de `migrations/`, incrustadas: nombre del fichero y SQL.
-/// Una nueva se añade aquí (la prueba `migraciones_todas` lo comprueba).
+/// Una nueva se añade aquí (la prueba `igual_que_las_de_la_carpeta` lo comprueba).
 macro_rules! migraciones {
     ($($fichero:literal),* $(,)?) => {
         const MIGRACIONES: &[(&str, &str)] =
@@ -88,20 +88,6 @@ pub async fn open(path: &Path) -> Result<SqlitePool, sqlx::Error> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    /// Cada fichero de `migrations/` está en [`MIGRACIONES`], en orden.
-    #[test]
-    fn migraciones_todas() {
-        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("migrations");
-        let mut ficheros: Vec<String> = std::fs::read_dir(dir)
-            .unwrap()
-            .map(|e| e.unwrap().file_name().into_string().unwrap())
-            .filter(|f| f.ends_with(".sql"))
-            .collect();
-        ficheros.sort();
-        let incrustadas: Vec<&str> = MIGRACIONES.iter().map(|(f, _)| *f).collect();
-        assert_eq!(ficheros, incrustadas);
-    }
 
     /// Lo mismo que leería `sqlx` de la carpeta (como hacía `migrate!`):
     /// versión, descripción, tipo, suma y `no_tx`. Si no, una base ya

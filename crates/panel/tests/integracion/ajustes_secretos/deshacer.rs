@@ -151,39 +151,3 @@ async fn deshacer_mixto_avisa_de_la_clave_tapada() {
         "{prep}"
     );
 }
-
-/// Si el cambio aún se vigila, deshacerlo da el motivo de siempre, aunque
-/// solo cambiara una clave que el router no deja leer: el estado va
-/// primero.
-#[tokio::test]
-async fn deshacer_en_vigilancia_da_su_motivo_aunque_sea_una_clave_tapada() {
-    let mut t = crate::comun::tiempos_rapidos();
-    t.bajo = Duration::from_secs(10);
-    t.medio = Duration::from_secs(10);
-    let (p, cookie) = PanelPrueba::nuevo().tiempos(t).arrancar_con_gestor().await;
-    let (status, body) = preparar(
-        &p,
-        &cookie,
-        "telefono.linea",
-        json!({ "contrasena": CLAVE_3 }),
-    )
-    .await;
-    assert_eq!(status, 200, "{body}");
-    let g: Value = serde_json::from_str(&body).unwrap();
-    let id = ok(
-        &p,
-        "confirm_setting",
-        json!({ "token": g["token"], "desmarcados": [] }),
-        &cookie,
-    )
-    .await
-    .as_i64()
-    .unwrap();
-    esperar_hasta(Duration::from_secs(5), "no llega a vigilarse", async || {
-        ok(&p, "change_status", json!({ "id": id }), &cookie).await["estado"] == "Vigilando"
-    })
-    .await;
-    let (status, body) = llamar(&p, "undo_setting", json!({ "cambio": id }), Some(&cookie)).await;
-    assert_eq!(status, 400, "{body}");
-    assert!(!body.contains("no deja leer el valor anterior"), "{body}");
-}

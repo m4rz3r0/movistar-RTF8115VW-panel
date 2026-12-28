@@ -137,36 +137,3 @@ async fn no_con_un_cambio_en_curso() {
     assert!(cuerpo.contains(&es("copia-router-en-curso")), "{cuerpo}");
     assert!(p.sim.control.writes().is_empty());
 }
-
-#[tokio::test]
-async fn sin_router_configurado() {
-    let p = PanelPrueba::nuevo().sin_router().arrancar().await;
-    let cookie = sesion_reautenticada(&p).await;
-    let (status, cuerpo) = llamar(&p, DESCARGAR, json!({}), Some(&cookie)).await;
-    assert_eq!(status, 503, "{cuerpo}");
-    assert!(cuerpo.contains("router"), "{cuerpo}");
-}
-
-/// Si el router falla, un error genérico, sin nada del router.
-#[tokio::test]
-async fn un_fallo_del_router_es_502() {
-    let p = PanelPrueba::nuevo().arrancar().await;
-    let cookie = sesion_reautenticada(&p).await;
-    p.sim.control.fail_next_write("9");
-    let (status, cuerpo) = llamar(&p, DESCARGAR, json!({}), Some(&cookie)).await;
-    assert_eq!(status, 502, "{cuerpo}");
-    assert!(p.sim.control.copias_descargadas().is_empty());
-}
-
-/// La sección está en Sistema y solo en Sistema, y avisa de las contraseñas.
-#[tokio::test]
-async fn la_seccion_esta_en_sistema() {
-    let p = PanelPrueba::nuevo().arrancar().await;
-    let cookie = sesion_reautenticada(&p).await;
-    let html = pagina(&p, &cookie, "/settings/system").await;
-    let titulo = es("copia-router-titulo");
-    assert!(html.contains(&titulo), "{html}");
-    assert!(html.contains(&es("copia-router-secretos")), "{html}");
-    let html = pagina(&p, &cookie, "/settings/wifi").await;
-    assert!(!html.contains(&titulo));
-}

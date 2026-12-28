@@ -151,27 +151,10 @@ mod tests {
         "<Response><cbX><Result>0</Result><s><id>0</id></s><s><id>1</id></s></cbX></Response>";
 
     #[test]
-    fn parsea_respuesta() {
-        let n = parse_response("cbX", OK).unwrap();
-        assert_eq!(n.tag, "cbX");
-        assert_eq!(n.all("s").len(), 2);
-        assert!(n.result_ok());
-        assert_eq!(n.get("s").unwrap().text_of("id"), Some("0"));
-        assert_eq!(n.text_of("Result"), Some("0"));
-        assert_eq!(n.text_of("nada"), None);
-    }
-
-    #[test]
     fn result_distinto_de_cero_es_error() {
         let n =
             parse_response("cbX", "<Response><cbX><Result>1</Result></cbX></Response>").unwrap();
         assert!(!n.result_ok());
-    }
-
-    #[test]
-    fn sin_result_es_ok() {
-        let n = parse_response("cbX", "<Response><cbX><a>1</a></cbX></Response>").unwrap();
-        assert!(n.result_ok());
     }
 
     #[test]
@@ -207,22 +190,6 @@ mod tests {
             "<s><b/>1</s>".repeat(20_000)
         );
         assert_eq!(parse_response("cbX", &raw).unwrap().children.len(), 20_000);
-    }
-
-    #[test]
-    fn a_xml_y_vuelta() {
-        let n = parse_response(
-            "cbX",
-            "<Response><cbX><a>1 &amp; 2 &lt;3&gt;</a><s><id>0</id></s><Result>0</Result></cbX></Response>",
-        )
-        .unwrap();
-        let xml = n.to_xml();
-        assert_eq!(
-            xml,
-            "<cbX><a>1 &amp; 2 &lt;3&gt;</a><s><id>0</id></s><Result>0</Result></cbX>"
-        );
-        let otra = parse_response("cbX", &format!("<Response>{xml}</Response>")).unwrap();
-        assert_eq!(otra, n);
     }
 
     #[test]

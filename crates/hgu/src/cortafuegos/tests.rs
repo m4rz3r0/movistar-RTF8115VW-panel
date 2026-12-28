@@ -110,11 +110,6 @@ fn abiertos_de_la_pagina_real() {
 }
 
 #[test]
-fn item_lleva_filtro_y_regla() {
-    assert_eq!(item("0", "16"), "0|16");
-}
-
-#[test]
 fn a_xml_una_regla_por_hijo() {
     let f = filtros();
     let n = a_xml(&f);

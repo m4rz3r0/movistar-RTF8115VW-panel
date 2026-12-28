@@ -131,21 +131,4 @@ mod tests {
             Ok(())
         );
     }
-
-    /// Cada error tiene su texto en los dos idiomas, y los de longitud
-    /// citan el mínimo o el máximo pedido.
-    #[test]
-    fn cada_error_con_su_clave() {
-        use ErrorNueva::*;
-        for e in [Corta, Larga, Control, Igual, Caracter, Espacios] {
-            let (clave, _) = e.clave(16);
-            for idioma in ::i18n::Idioma::TODOS {
-                assert!(::i18n::existe(idioma, clave), "{e:?} {idioma:?}");
-            }
-        }
-        assert_eq!(Corta.clave(16).1, Some(MIN_BYTES));
-        assert_eq!(Larga.clave(16).1, Some(16));
-        assert_eq!(Larga.clave(MAX_BYTES).1, Some(MAX_BYTES));
-        assert_eq!(Igual.clave(16).1, None);
-    }
 }

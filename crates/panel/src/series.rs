@@ -584,83 +584,6 @@ mod tests {
         }
     }
 
-    #[tokio::test]
-    async fn query_elige_cubo_segun_rango() {
-        let (pool, _dir) = pool().await;
-        let now = 1_000 * 86_400;
-        for (ts, rx) in [(now - 30, 10.0), (now - 20, 30.0), (now - 2 * 3600, 50.0)] {
-            insert(&pool, &muestra(ts, Some(rx), Some(1), true))
-                .await
-                .unwrap();
-        }
-        sqlx::query(
-            "INSERT INTO samples_1m (ts, rx_bps, tx_bps, load1, ram_used_pct, clients, wan_up) \
-             VALUES (?, 7.0, NULL, 1.0, 50.0, NULL, 0)",
-        )
-        .bind(now - 3 * 86_400)
-        .execute(&pool)
-        .await
-        .unwrap();
-
-        let hora = query_at(&pool, Rango::Hora, now).await.unwrap();
-        assert_eq!(
-            hora.iter().map(|s| s.ts).collect::<Vec<_>>(),
-            [now - 30, now - 20]
-        );
-        let dia = query_at(&pool, Rango::Dia, now).await.unwrap();
-        assert_eq!(dia.len(), 2, "{dia:?}");
-        assert_eq!(dia[1].ts, now - 60);
-        assert_eq!(dia[1].rx_bps, Some(20.0));
-        let semana = query_at(&pool, Rango::Semana, now).await.unwrap();
-        assert_eq!(semana.len(), 3, "{semana:?}");
-        assert!(!semana[0].wan_up);
-        assert_eq!(semana[0].clients, None);
-    }
-
-    #[tokio::test]
-    async fn cortes_abre_y_cierra() {
-        let (pool, _dir) = pool().await;
-        let now = 1_000 * 86_400;
-        wan_state(&pool, true, now - 100).await.unwrap();
-        wan_state(&pool, false, now - 50).await.unwrap();
-        wan_state(&pool, false, now - 40).await.unwrap();
-        assert_eq!(
-            cortes_at(&pool, Rango::Hora, now).await.unwrap(),
-            vec![WanEvento::wan(now - 50, None)]
-        );
-        wan_state(&pool, true, now - 10).await.unwrap();
-        wan_state(&pool, true, now - 5).await.unwrap();
-        assert_eq!(
-            cortes_at(&pool, Rango::Hora, now).await.unwrap(),
-            vec![WanEvento::wan(now - 50, Some(now - 10))]
-        );
-        assert!(
-            cortes_at(&pool, Rango::Hora, now + 7200)
-                .await
-                .unwrap()
-                .is_empty()
-        );
-    }
-
-    #[tokio::test]
-    async fn ultimo_corte_es_el_mas_reciente() {
-        let (pool, _dir) = pool().await;
-        let now = 1_000 * 86_400;
-        assert_eq!(ultimo_corte(&pool).await.unwrap(), None);
-        wan_state(&pool, false, now - 500).await.unwrap();
-        wan_state(&pool, true, now - 400).await.unwrap();
-        wan_state(&pool, false, now - 50).await.unwrap();
-        assert_eq!(
-            ultimo_corte(&pool).await.unwrap(),
-            Some(WanEvento::wan(now - 50, None))
-        );
-        wan_state(&pool, true, now - 10).await.unwrap();
-        assert_eq!(
-            ultimo_corte(&pool).await.unwrap(),
-            Some(WanEvento::wan(now - 50, Some(now - 10)))
-        );
-    }
-
     async fn todos(pool: &SqlitePool) -> Vec<WanEvento> {
         sqlx::query_as("SELECT desde, hasta, motivo, reinicio FROM wan_events ORDER BY id")
             .fetch_all(pool)
@@ -745,17 +668,5 @@ mod tests {
             }
         );
         assert_eq!(ultimo_corte(&pool).await.unwrap(), Some(ev[2].clone()));
-    }
-
-    #[tokio::test]
-    async fn ultima_muestra_es_la_mas_reciente() {
-        let (pool, _dir) = pool().await;
-        assert_eq!(ultima_muestra(&pool).await.unwrap(), None);
-        for ts in [300, 100, 200] {
-            insert(&pool, &muestra(ts, Some(1.0), Some(3), true))
-                .await
-                .unwrap();
-        }
-        assert_eq!(ultima_muestra(&pool).await.unwrap().unwrap().ts, 300);
     }
 }

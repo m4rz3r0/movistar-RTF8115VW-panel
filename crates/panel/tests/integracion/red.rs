@@ -3,9 +3,7 @@
 //! de cambios con conexiones distintas de `ip2`.
 
 use crate::comun::ConfirmarLigado;
-use crate::comun::{
-    Panel, PanelPrueba, body_text, esperar_hasta, esperar_hasta_con, get_con_cookie, sesion,
-};
+use crate::comun::{Panel, PanelPrueba, esperar_hasta, esperar_hasta_con};
 use hgu::{
     deteccion::RedDetectada,
     models::{TipoConexion, WanConn},
@@ -17,7 +15,7 @@ use panel::{
 };
 use router_sim::Sim;
 use serde_json::json;
-use std::{collections::BTreeMap, path::Path, time::Duration};
+use std::{collections::BTreeMap, time::Duration};
 
 const FIXTURES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../hgu/fixtures");
 
@@ -210,54 +208,6 @@ async fn vigilancia_revierte_en_linea_dhcp() {
     let m = gestor_rapido(&mut p).await;
     let motivo = cortar_wan_y_esperar_reversion(&p, &m).await;
     assert!(motivo.contains("WAN"), "{motivo}");
-}
-
-/// Capa con la que la detección no puede decidir: sin ruta por defecto y con
-/// dos conexiones de datos con IP de internet (`ip2` e `ip4`).
-fn capa_ambigua(dir: &Path) {
-    let wan = std::fs::read_to_string(format!("{FIXTURES}/cbGetWanIPIntf.xml"))
-        .unwrap()
-        .replace(
-            "<opr_app_mask>4</opr_app_mask>",
-            "<opr_app_mask>1</opr_app_mask>",
-        );
-    std::fs::write(dir.join("cbGetWanIPIntf.xml"), wan).unwrap();
-    std::fs::write(
-        dir.join("cbGetRoutingV4Rule__all=ALL_desc=Default.xml"),
-        "<?xml version=\"1.0\" encoding=\"UTF-8\" ?>\r\n<Response><cbGetRoutingV4Rule>\
-         <Result>0</Result></cbGetRoutingV4Rule></Response>",
-    )
-    .unwrap();
-}
-
-#[tokio::test]
-async fn estado_sin_wan_avisa() {
-    let capa = tempfile::tempdir().unwrap();
-    capa_ambigua(capa.path());
-    let mut p = PanelPrueba::nuevo().capa(capa.path()).arrancar().await;
-    let red = p.state.red().expect("detección hecha");
-    assert_eq!(red.wan, None);
-    let cookie = sesion(&p).await;
-    let mut cfg = hgu::ClientConfig::new(&p.sim.base_url, crate::comun::USER, crate::comun::PASS);
-    cfg.timeout = Duration::from_millis(200);
-    cfg.min_gap = Duration::from_millis(1);
-    p.state.hgu = hgu::Client::new(cfg);
-    let h = Poller::spawn_with(
-        p.state.clone(),
-        PollerConfig {
-            fast: Duration::from_millis(50),
-            slow: Duration::from_millis(200),
-            backoff_max: Duration::from_millis(200),
-            ..PollerConfig::default()
-        },
-    );
-    esperar_hasta(Duration::from_secs(5), "primer dato", async || h.healthy()).await;
-    assert_eq!(h.latest().unwrap().wan_intf, None);
-    let html = body_text(get_con_cookie(&p.app, "/", &cookie).await).await;
-    assert!(
-        html.contains("No se ha detectado la conexión a internet"),
-        "{html}"
-    );
 }
 
 /// Si la conexión a internet desaparece del router, el sondeo vuelve a

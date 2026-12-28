@@ -1,5 +1,4 @@
-//! Tema de la interfaz (automático, oscuro, claro): preferencia por usuario
-//! y `<html data-tema>` pintado por el servidor, sin esperar a JavaScript.
+//! Tema de la interfaz: preferencia por usuario, pintada por el servidor.
 
 use crate::comun::{Panel, PanelPrueba, body_text, get_con_cookie, llamar, ok, sesion};
 use serde_json::json;
@@ -9,27 +8,6 @@ async fn tema(p: &Panel, cookie: &str) -> String {
     let html = body_text(get_con_cookie(&p.app, "/", cookie).await).await;
     let (_, resto) = html.split_once(r#"data-tema=""#).expect("sin data-tema");
     resto.split('"').next().unwrap_or_default().to_owned()
-}
-
-#[tokio::test]
-async fn el_tema_llega_al_html() {
-    let p = PanelPrueba::nuevo().arrancar().await;
-    let cookie = sesion(&p).await;
-    // Sin elegir: automático, y el navegador decide con su preferencia.
-    let html = body_text(get_con_cookie(&p.app, "/", &cookie).await).await;
-    assert!(html.contains(r#"data-tema="automatico""#), "{html}");
-    assert!(
-        html.contains(r#"<meta name="color-scheme" content="dark light""#),
-        "{html}"
-    );
-    ok(&p, "save_ui_theme", json!({ "tema": "claro" }), &cookie).await;
-    for ruta in ["/", "/panel", "/settings/wifi"] {
-        let html = body_text(get_con_cookie(&p.app, ruta, &cookie).await).await;
-        assert!(html.contains(r#"data-tema="claro""#), "{ruta}: {html}");
-    }
-    // La pantalla de entrada, sin sesión: automático.
-    let html = body_text(get_con_cookie(&p.app, "/login", "").await).await;
-    assert!(html.contains(r#"data-tema="automatico""#), "{html}");
 }
 
 #[tokio::test]

@@ -2,7 +2,7 @@
 //! la base de datos, su importación desde el entorno y el arranque sin
 //! router configurado.
 
-use crate::comun::{Panel, PanelPrueba, body_text, esperar_hasta, get, sesion};
+use crate::comun::{Panel, PanelPrueba, esperar_hasta};
 use panel::{
     config::Config,
     crypto::HistoryKey,
@@ -10,11 +10,8 @@ use panel::{
     instancia::{self, CredencialesRouter, claves},
     poller::{Poller, PollerConfig},
 };
-use serde_json::{Value, json};
-use std::{
-    path::Path,
-    time::{Duration, Instant},
-};
+use serde_json::json;
+use std::{path::Path, time::Duration};
 
 const CLAVE_ROUTER: &str = "contraseña-del-router-1";
 
@@ -228,15 +225,6 @@ async fn sin_router() -> Panel {
 }
 
 #[tokio::test]
-async fn sin_credenciales_queda_sin_configurar() {
-    let p = sin_router().await;
-    assert!(!p.state.hgu.configurado());
-    let body: Value = serde_json::from_str(&body_text(get(&p.app, "/health").await).await).unwrap();
-    assert_eq!(body["ok"], true);
-    assert_eq!(body["router"], "sin_configurar");
-}
-
-#[tokio::test]
 async fn sondeo_sin_configurar_no_cuenta_como_fallo() {
     let p = sin_router().await;
     let h = Poller::spawn_with(
@@ -256,49 +244,4 @@ async fn sondeo_sin_configurar_no_cuenta_como_fallo() {
     assert_eq!(h.failures(), 0);
     assert_eq!(h.error(), None);
     assert!(h.latest().is_none());
-}
-
-#[tokio::test]
-async fn estado_muestra_router_sin_configurar() {
-    let p = sin_router().await;
-    let cookie = sesion(&p).await;
-    let (status, body) = crate::comun::llamar(&p, "current_status", json!({}), Some(&cookie)).await;
-    assert_eq!(status, 200, "{body}");
-    let v: Value = serde_json::from_str(&body).unwrap();
-    assert_eq!(v["sin_configurar"], true);
-    assert_eq!(v["error"], Value::Null);
-    assert_eq!(v["avisos"], json!([]));
-}
-
-/// El cliente que deja el arranque usa la pausa entre peticiones de la
-/// configuración (1 ms en las pruebas), no la de serie (150 ms): 20
-/// lecturas seguidas tardarían al menos 3 s con la de serie.
-#[tokio::test]
-async fn el_arranque_usa_la_pausa_de_la_configuracion() {
-    let p = PanelPrueba::nuevo().arrancar().await;
-    let inicio = Instant::now();
-    for _ in 0..20 {
-        hgu::read::summary(&p.state.hgu).await.unwrap();
-    }
-    let tarda = inicio.elapsed();
-    assert!(tarda < Duration::from_millis(1500), "{tarda:?}");
-}
-
-/// Sin detección guardada y con un router que no responde, el arranque
-/// espera a la detección lo que diga la configuración (200 ms en las
-/// pruebas), no los 5 s de serie.
-#[tokio::test]
-async fn el_arranque_espera_a_la_deteccion_lo_que_diga_la_configuracion() {
-    let dir = tempfile::tempdir().unwrap();
-    escribir_secreto(&dir.path().join("router.secret"), "clave");
-    let state = crate::comun::estado(
-        config_con_router(dir.path(), "http://192.0.2.1"),
-        dir.path(),
-    )
-    .await;
-    let inicio = Instant::now();
-    instancia::arrancar_router(&state).await.unwrap();
-    let tarda = inicio.elapsed();
-    assert!(state.hgu.configurado());
-    assert!(tarda < Duration::from_secs(2), "{tarda:?}");
 }

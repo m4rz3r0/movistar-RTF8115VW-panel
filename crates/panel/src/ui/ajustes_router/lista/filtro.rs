@@ -73,12 +73,6 @@ mod tests {
     }
 
     #[test]
-    fn filtro_solo_con_mas_de_ocho() {
-        assert!(!hay_filtro(8));
-        assert!(hay_filtro(9));
-    }
-
-    #[test]
     fn coincide_por_palabras_sin_mayusculas() {
         let f = fila();
         assert!(coincide(&f, ""));

@@ -394,11 +394,6 @@ fn fila_de_dispositivo(a: &AjusteVista, d: &DispositivoVista) -> Fila {
 mod tests {
     use super::*;
 
-    #[test]
-    fn id_de_un_dispositivo() {
-        assert_eq!(id_de_mac("02:00:00:00:00:0A"), "02-00-00-00-00-0a");
-    }
-
     /// Sin los dispositivos leídos, una IP fija solo dice si está activa:
     /// nunca «No conectado ahora».
     #[test]

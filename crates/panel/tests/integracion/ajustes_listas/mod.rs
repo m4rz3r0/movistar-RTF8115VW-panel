@@ -7,9 +7,7 @@ use crate::comun::{
     Panel, PanelPrueba, aplicar_ajuste, es, es_con, es_hasta, esperar_libre, llamar, ok, pagina,
     sesion, variante,
 };
-use panel::ajustes_router::{
-    DispositivoVista, ErrorRegla, Protocolo, ReglaPuertos, destino_inexistente, validar_regla,
-};
+use panel::ajustes_router::{ErrorRegla, Protocolo, ReglaPuertos, validar_regla};
 use panel::ajustes_router::{ErrorReserva, validar_reserva};
 use panel::ajustes_router::{PeticionAjuste, valida_la_reserva};
 use serde_json::{Value, json};

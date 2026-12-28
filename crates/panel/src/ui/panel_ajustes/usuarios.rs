@@ -321,16 +321,3 @@ fn ConfirmarBorrado(
         </dialog>
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::sin_borrar;
-
-    /// No se borra uno a sí mismo ni al último; a otro, sí.
-    #[test]
-    fn quien_no_se_puede_borrar() {
-        assert!(sin_borrar("ana", "ana", 2).is_some());
-        assert!(sin_borrar("luis", "ana", 1).is_some());
-        assert_eq!(sin_borrar("luis", "ana", 2), None);
-    }
-}

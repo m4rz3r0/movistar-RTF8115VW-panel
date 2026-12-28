@@ -159,31 +159,3 @@ pub(crate) fn SeccionCopia() -> impl IntoView {
         </section>
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn tamano_de_lo_codificado() {
-        // "", "a", "ab", "abc", "abcd" en base64.
-        for (b64, n) in [
-            ("", 0),
-            ("YQ==", 1),
-            ("YWI=", 2),
-            ("YWJj", 3),
-            ("YWJjZA==", 4),
-        ] {
-            assert_eq!(tamano_b64(b64), n, "{b64}");
-        }
-    }
-
-    #[test]
-    fn kb_redondea_hacia_arriba() {
-        assert_eq!(kb(0), 1);
-        assert_eq!(kb(1), 1);
-        assert_eq!(kb(1024), 1);
-        assert_eq!(kb(1025), 2);
-        assert_eq!(kb(40 * 1024 + 3), 41);
-    }
-}

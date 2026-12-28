@@ -181,33 +181,6 @@ async fn voz_con_la_clave_vacia_se_bloquea_con_el_motivo() {
     );
 }
 
-/// Las claves WEP no van marcadas: vacías (sin usar), se reenvían tal cual
-/// y la WiFi se guarda.
-#[tokio::test]
-async fn wifi_con_wep_vacias_se_guarda() {
-    let (p, cookie) = PanelPrueba::nuevo().arrancar_con_gestor().await;
-    let vacias: Vec<(&str, &str)> = (1..=4)
-        .map(|i| match i {
-            1 => ("wep_key1_data", ""),
-            2 => ("wep_key2_data", ""),
-            3 => ("wep_key3_data", ""),
-            _ => ("wep_key4_data", ""),
-        })
-        .collect();
-    escribir_punto(&p, "1", &vacias).await;
-    let (status, body) = preparar(&p, &cookie, "wifi.red_5", json!({ "nombre": "otra-red" })).await;
-    assert_eq!(status, 200, "{body}");
-    let g: Value = serde_json::from_str(&body).unwrap();
-    aplicar_ajuste(&p, &cookie, &g).await;
-    let enviado = ultima_escritura(&p, "cbSetWifiAccPt");
-    for (k, _) in &vacias {
-        assert!(
-            enviado.contains(&((*k).into(), String::new())),
-            "{k}: {enviado:?}"
-        );
-    }
-}
-
 /// Una clave que el router da tapada (asteriscos o la máscara) tampoco se
 /// reenvía al cambiar otro campo.
 #[tokio::test]

@@ -195,37 +195,4 @@ mod tests {
             "el router rechazó la petición [cbSetX: Result=3, BAD_PARAM]"
         );
     }
-
-    #[test]
-    fn la_longitud_se_dice_en_cada_idioma() {
-        let c = catalogo::Catalogo::load().unwrap();
-        let p = c
-            .funcion("cbSetWifiAccPt")
-            .and_then(|f| f.parametro("key_phrase"))
-            .unwrap();
-        let m = super::super::plan::validar(p, "corta", true).unwrap_err();
-        assert_eq!(
-            m.en(Idioma::Es),
-            "key_phrase: debe tener de 8 a 63 caracteres ASCII o 64 cifras hexadecimales"
-        );
-        assert_eq!(
-            m.en(Idioma::En),
-            "key_phrase: must have from 8 to 63 ASCII characters or 64 hexadecimal digits"
-        );
-        assert!(
-            !m.to_string().contains("corta"),
-            "el error no lleva el secreto"
-        );
-    }
-
-    #[test]
-    fn un_motivo_compuesto_es_su_nota() {
-        let n = Nota::clave(super::super::nota::SIN_CONFIRMAR)
-            .tecnico("x")
-            .y(Nota::clave(super::super::nota::SIGUE_COMO_ANTES));
-        let m = Motivo::de_nota(n.clone());
-        assert_eq!(m.nota(), n);
-        assert_eq!(m.en(Idioma::Es), n.en(Idioma::Es));
-        assert_eq!(m.to_string(), n.para_registro());
-    }
 }

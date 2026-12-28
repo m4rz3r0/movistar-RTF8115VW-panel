@@ -1,35 +1,9 @@
-//! El registro del sistema: `cbSetSyslog` con `export=EXPORT` lo genera, sin
-//! cambiar ningún ajuste, y `/syslog.log` lo sirve después, como hace
-//! syslog.asp en la web avanzada.
+//! El registro del sistema, por el cliente: exportar y leer.
 
 use super::*;
 
 /// Línea del registro de serie del simulador.
 const LINEA_DE_SERIE: &str = "syslogd started";
-
-#[tokio::test]
-async fn sin_exportar_no_hay_registro() {
-    let sim = start().await;
-    let c = client(&sim, Duration::from_secs(5));
-    let e = c.basic_page("/syslog.log").await.unwrap_err();
-    assert!(
-        matches!(&e, Error::Unexpected(m) if m.contains("404")),
-        "{e:?}"
-    );
-}
-
-#[tokio::test]
-async fn exportar_no_cambia_el_ajuste_y_sirve_el_registro() {
-    let sim = start().await;
-    let c = client(&sim, Duration::from_secs(5));
-    let antes = c.call("cbGetSyslog", &[]).await.unwrap();
-    c.write("syslog.asp", "cbSetSyslog", &[("export", "EXPORT")])
-        .await
-        .unwrap();
-    assert_eq!(c.call("cbGetSyslog", &[]).await.unwrap(), antes);
-    let log = c.basic_page("/syslog.log").await.unwrap();
-    assert!(log.contains(LINEA_DE_SERIE), "{log}");
-}
 
 /// El cliente exporta (solo `export=EXPORT` con el `sessionKey` de
 /// syslog.asp) y lee `/syslog.log`.

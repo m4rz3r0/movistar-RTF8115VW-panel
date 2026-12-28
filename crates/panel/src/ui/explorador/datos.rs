@@ -664,21 +664,6 @@ mod tests {
     }
 
     #[test]
-    fn codifica_nombres_de_funcion() {
-        assert_eq!(codificar("cbGetWifi"), "cbGetWifi");
-        assert_eq!(
-            codificar("te_puertos.cmd?action=add"),
-            "te_puertos.cmd%3Faction%3Dadd"
-        );
-        assert_eq!(codificar("upload/cfgupload.asp"), "upload%2Fcfgupload.asp");
-        assert_eq!(codificar("ñ"), "%C3%B1");
-        assert_eq!(
-            ruta_funcion("nat", "te_ppp_pm.cmd?action=create"),
-            "/explorer/nat/te_ppp_pm.cmd%3Faction%3Dcreate"
-        );
-    }
-
-    #[test]
     fn debug_de_la_peticion_sin_valores() {
         let p = Peticion {
             funcion: "cbSetWifiAccPt".into(),

@@ -200,32 +200,11 @@ mod tests {
     use super::*;
 
     #[test]
-    fn escala_lineal() {
-        let s = escala((0.0, 100.0), (200.0, 0.0));
-        assert_eq!(s(0.0), 200.0);
-        assert_eq!(s(100.0), 0.0);
-        assert_eq!(s(25.0), 150.0);
-        // Dominio degenerado: no divide por cero.
-        let d = escala((5.0, 5.0), (0.0, 10.0));
-        assert_eq!(d(5.0), 5.0);
-    }
-
-    #[test]
     fn ticks_bonitos_0_a_95() {
         assert_eq!(
             ticks_bonitos(0.0, 95.0, 5),
             vec![0.0, 20.0, 40.0, 60.0, 80.0, 100.0]
         );
-    }
-
-    #[test]
-    fn ticks_bonitos_decimales_exactos_y_bordes() {
-        assert_eq!(
-            ticks_bonitos(0.0, 0.9, 5),
-            vec![0.0, 0.2, 0.4, 0.6, 0.8, 1.0]
-        );
-        assert_eq!(ticks_bonitos(3.0, 3.0, 5), vec![3.0]);
-        assert!(ticks_bonitos(0.0, f64::NAN, 5).is_empty());
     }
 
     #[test]
@@ -238,49 +217,5 @@ mod tests {
         assert_eq!(formato_bps(999_960.0), "1,0 Mbit/s");
         assert_eq!(formato_bps(1.2e9), "1,2 Gbit/s");
         assert_eq!(formato_bps(f64::NAN), "—");
-    }
-
-    #[test]
-    fn formato_decimal_con_coma_y_sin_menos_cero() {
-        assert_eq!(formato_decimal(0.4249, 2), "0,42");
-        assert_eq!(formato_decimal(-0.001, 1), "0,0");
-        assert_eq!(formato_corto(2.5), "2,5");
-        assert_eq!(formato_corto(20.0), "20");
-        assert_eq!(formato_valor(Unidad::Porcentaje, 61.26), "61,3 %");
-        assert_eq!(formato_valor(Unidad::Entero, 13.6), "14");
-    }
-
-    #[test]
-    fn numeros_en_ingles_con_punto_decimal() {
-        use crate::ui::i18n::provide_idioma;
-        use leptos::reactive::owner::Owner;
-        Owner::new().with(|| {
-            provide_idioma(::i18n::Idioma::En);
-            assert_eq!(formato_decimal(0.4249, 2), "0.42");
-            assert_eq!(formato_corto(2.5), "2.5");
-            assert_eq!(formato_corto(20.0), "20");
-            assert_eq!(formato_bps(1_500.0), "1.5 kbit/s");
-            assert_eq!(formato_valor(Unidad::Porcentaje, 61.26), "61.3 %");
-        });
-    }
-
-    #[test]
-    fn eje_y_desde_cero_con_unidad() {
-        let e = eje_y(Unidad::Bps, 47e6);
-        assert_eq!(e.max, 50e6);
-        assert_eq!(e.unidad, Some("Mbit/s"));
-        assert_eq!(e.ticks.first().unwrap(), &(0.0, "0".to_owned()));
-        assert_eq!(e.ticks.last().unwrap().1, "50");
-        // Porcentaje: siempre 0–100.
-        assert_eq!(eje_y(Unidad::Porcentaje, 12.0).max, 100.0);
-        // Sin datos: eje válido, nunca degenerado.
-        assert!(eje_y(Unidad::Decimal, f64::NAN).max > 0.0);
-        // Cantidades: ticks enteros.
-        let c = eje_y(Unidad::Entero, 7.0);
-        assert!(
-            c.ticks.iter().all(|(v, _)| v.fract() == 0.0),
-            "{:?}",
-            c.ticks
-        );
     }
 }

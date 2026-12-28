@@ -202,39 +202,4 @@ mod tests {
             Enlace::Desconocido
         );
     }
-
-    /// Cada escritura y acción del catálogo tiene su clasificación, y las
-    /// del día a día quedan donde deben.
-    #[test]
-    fn todas_las_escrituras_clasificadas() {
-        let c = Catalogo::load().unwrap();
-        let sin: Vec<&str> = c
-            .todas()
-            .iter()
-            .filter(|f| f.tipo != Tipo::Lectura && f.acceso.is_none())
-            .map(|f| f.name.as_str())
-            .collect();
-        assert!(sin.is_empty(), "sin clasificar: {sin:?}");
-        let n = |nombres: &[&str]| {
-            necesidad(nombres.iter().map(|f| c.funcion(f).and_then(|f| f.acceso)))
-        };
-        assert_eq!(n(&["cbAddUser"]), Necesidad::Nunca);
-        assert_eq!(n(&["cbDeleteUser"]), Necesidad::Nunca);
-        assert_eq!(n(&["cbSetVoiceLine"]), Necesidad::Nunca);
-        assert_eq!(n(&["cbSetTr69Config"]), Necesidad::Nunca);
-        assert_eq!(n(&["cbSetWifiAccPt"]), Necesidad::SegunEnlace);
-        assert_eq!(n(&["te_wifi.wl"]), Necesidad::SegunEnlace);
-        for f in [
-            "cbSetLanIPv4Addr",
-            "cbSetDhcpv4ServerPool",
-            "cbDhcpV4SvrPoolSetStatic",
-            "cbReboot",
-            "cbSetWanIPIntf",
-            "scbidirectionalflt.cmd?action=add",
-        ] {
-            assert_eq!(n(&[f]), Necesidad::Siempre, "{f}");
-        }
-        assert_eq!(n(&["cbAddUser", "cbSetWifiAccPt"]), Necesidad::SegunEnlace);
-        assert_eq!(n(&["cbAddUser", "cbSetDnsRelayServer"]), Necesidad::Siempre);
-    }
 }

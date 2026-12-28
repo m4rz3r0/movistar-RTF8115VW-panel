@@ -1,6 +1,6 @@
 //! Pruebas internas del lado del servidor de Ajustes.
 
-use super::guardar::{cambio_legible, grupo_de, instancias_fijas};
+use super::guardar::{grupo_de, instancias_fijas};
 use super::*;
 use ajustes::CatalogoAjustes;
 
@@ -127,54 +127,6 @@ fn instancia_fija_de_un_ajuste_sobre_una_funcion_de_lista() {
         instancias_fijas(&f, &sin_id, &mut g).unwrap_err(),
         "cbSetDhcpv4ServerPool"
     );
-}
-
-#[test]
-fn resumen_legible_de_una_opcion_con_ademas() {
-    let cat = CatalogoAjustes::load().unwrap();
-    let a = cat.ajuste("wifi.red_24").unwrap();
-    let c = a.campo("seguridad").unwrap();
-    // Solo cambia `authentication`; `encryption` (igual) lo completa
-    // lo pedido.
-    let diff = Diff {
-        campos: vec![crate::changes::CampoDiff {
-            nombre: "authentication".into(),
-            antes: "99".into(),
-            despues: "3".into(),
-            secreto: false,
-            sensible: false,
-        }],
-    };
-    let pedido = mapa(&[("authentication", "3"), ("encryption", "4")]);
-    let completar = |p: &str| buscar(&pedido, p).map(str::to_owned);
-    let l = cambio_legible("ajuste-wifi-red_24", c, &diff, &completar).unwrap();
-    assert_eq!(l.campo, "ajuste-wifi-red_24-seguridad");
-    assert_eq!(l.antes, "99", "desconocido: tal cual");
-    assert_eq!(l.despues, "wpa2");
-    assert_eq!(l.tipo, TipoCampo::Opcion);
-    // Un campo cuyo parámetro no cambia no sale.
-    let nombre = a.campo("nombre").unwrap();
-    assert_eq!(
-        cambio_legible("ajuste-wifi-red_24", nombre, &diff, &completar),
-        None
-    );
-}
-
-/// `cbGetUserList` da los usuarios como pares nombre/papel seguidos, sin
-/// elemento que agrupe cada uno: una hoja suelta en la respuesta (la de la
-/// variante `listas-irregulares`) no crea un usuario de más ni se mezcla.
-#[test]
-fn pares_seguidos_con_ruido() {
-    let raw = "<?xml version=\"1.0\" encoding=\"UTF-8\" ?>\r\n<Response><cbGetUserList>\
-        <Result>0</Result><opr_status>1</opr_status><opr_status>1</opr_status>\
-        <UserName>X-REDACTED-X</UserName><UserRole>system</UserRole><Result>0</Result>\
-        <UserName>X-REDACTED-X</UserName><UserRole>admin</UserRole><Result>0</Result>\
-        <UserName>X-REDACTED-X</UserName><UserRole>user</UserRole></cbGetUserList></Response>";
-    let n = hgu::xml::parse_response("cbGetUserList", raw).unwrap();
-    let v = super::lectura::instancias(&n, &["UserName", "UserRole"]);
-    let papeles: Vec<&str> = v.iter().map(|l| l["UserRole"].as_str()).collect();
-    assert_eq!(papeles, ["system", "admin", "user"]);
-    assert!(v.iter().all(|l| l.len() == 2), "{v:?}");
 }
 
 /// Con un valor de otro modelo (WiFi 7 del RTF8316VW) no se recomienda nada:

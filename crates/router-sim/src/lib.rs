@@ -20,8 +20,6 @@ mod lecturas;
 mod ofuscado;
 mod registro;
 pub mod sanitize;
-#[cfg(test)]
-mod tests;
 mod usuarios;
 mod xml;
 

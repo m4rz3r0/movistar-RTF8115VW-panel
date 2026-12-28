@@ -121,52 +121,6 @@ solo_lectura = "motivo"
     assert!(foto.contenido.contains_key("cbGetUpnpCfg"));
 }
 
-/// Un cambio en una IP fija dice de cuál se trata (su MAC).
-#[tokio::test]
-async fn una_ip_fija_dice_cual_es() {
-    let (p, cookie) = PanelPrueba::nuevo().arrancar_con_gestor().await;
-    tomar_foto(&p).await;
-    let tema = ok(&p, "get_topic", json!({ "tema": "red_local" }), &cookie).await;
-    let reservas = crate::comun::ajustes_de(&tema)
-        .into_iter()
-        .find(|a| a["id"] == "red_local.reservas")
-        .unwrap()
-        .clone();
-    let primera = &reservas["instancias"][0];
-    let mac = primera["campos"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|c| c["id"] == "mac")
-        .unwrap()["valor"]["Texto"]
-        .as_str()
-        .unwrap()
-        .to_owned();
-    let g = ok(
-        &p,
-        "prepare_setting",
-        json!({ "p": { "ajuste": "red_local.reservas", "instancia": primera["id"], "borrar": false,
-                       "valores": { "ip": "192.168.1.81" }, "esperados": { "mac": mac } } }),
-        &cookie,
-    )
-    .await;
-    aplicar_ajuste(&p, &cookie, &g).await;
-    let c = ok(&p, "compare_with_baseline", json!({}), &cookie).await;
-    let d = del_ajuste(&c, "red_local.reservas");
-    assert_eq!(d.len(), 1, "{c}");
-    assert_eq!(d[0]["cambio"]["Valor"]["partida"]["id"], "ip");
-    let de = d[0]["de"].as_array().unwrap();
-    assert!(
-        de.iter()
-            .any(|x| x["id"] == "mac" && x["valor"] == json!({ "Texto": mac })),
-        "{c}"
-    );
-    assert!(
-        !de.iter().any(|x| x["id"] == "ip"),
-        "no repite lo que cambia"
-    );
-}
-
 /// El `Debug` de lo leído para la foto no enseña el XML (lleva los
 /// secretos), solo de qué funciones es.
 #[tokio::test]

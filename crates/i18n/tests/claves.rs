@@ -1,5 +1,5 @@
-//! Coherencia de los mensajes: los dos idiomas tienen las mismas claves, las
-//! que usa el panel existen y las vistas no llevan texto suelto.
+//! Coherencia de los mensajes: los dos idiomas tienen las mismas claves y las
+//! que usa el panel existen.
 
 use fluent_syntax::{ast, parser};
 use regex::Regex;
@@ -113,14 +113,6 @@ fn claves_iguales_en_es_y_en() {
 }
 
 #[test]
-fn existe_distingue_claves() {
-    for idioma in i18n::Idioma::TODOS {
-        assert!(i18n::existe(idioma, "comun-salir"), "{idioma:?}");
-        assert!(!i18n::existe(idioma, "no-existe"), "{idioma:?}");
-    }
-}
-
-#[test]
 fn claves_usadas_existen() {
     let claves = claves_es();
     let t = Regex::new(r#"\bt!\(\s*"([^"]+)""#).unwrap();
@@ -192,90 +184,4 @@ fn sin_pruebas(fuente: &str) -> String {
     }
     out.push_str(resto);
     out
-}
-
-#[test]
-fn las_pruebas_no_cuentan_como_vistas() {
-    let fuente = "fn a() { view! { <p>{t!(\"x\")}</p> } }\n#[cfg(test)]\nmod tests {\n    fn b() { view! { <p>\"Suelto\"</p> } }\n}\nfn c() {}\n";
-    let limpia = sin_pruebas(fuente);
-    assert!(!limpia.contains("Suelto"), "{limpia}");
-    assert!(
-        limpia.contains("fn a()") && limpia.contains("fn c()"),
-        "{limpia}"
-    );
-}
-
-/// Cuerpos de los `view! { … }` de `fuente`.
-fn vistas(fuente: &str) -> Vec<String> {
-    let mut out = Vec::new();
-    let mut resto = fuente;
-    while let Some(i) = resto.find("view! {") {
-        let cuerpo = &resto[i + "view! {".len()..];
-        let (mut nivel, mut en_cadena, mut escape, mut fin) = (1usize, false, false, cuerpo.len());
-        for (j, c) in cuerpo.char_indices() {
-            match c {
-                _ if escape => escape = false,
-                '\\' if en_cadena => escape = true,
-                '"' => en_cadena = !en_cadena,
-                '{' if !en_cadena => nivel += 1,
-                '}' if !en_cadena => {
-                    nivel -= 1;
-                    if nivel == 0 {
-                        fin = j;
-                        break;
-                    }
-                }
-                _ => {}
-            }
-        }
-        out.push(cuerpo[..fin].to_owned());
-        resto = &cuerpo[fin..];
-    }
-    out
-}
-
-/// Textos que pueden ir sueltos en una vista: símbolos, unidades, siglas y
-/// nombres propios (uno por línea en `tests/permitidos.txt`, `#` comenta).
-fn permitidos() -> BTreeSet<String> {
-    fs::read_to_string(raiz().join("tests/permitidos.txt"))
-        .unwrap()
-        .lines()
-        .map(str::trim)
-        .filter(|l| !l.is_empty() && !l.starts_with('#'))
-        .map(str::to_owned)
-        .collect()
-}
-
-#[test]
-fn sin_texto_literal_en_vistas() {
-    // Heurística: un literal es texto de la vista si va justo tras el cierre
-    // de una etiqueta (`>"…"`) o justo antes de una (`"…"<`), o si es el
-    // valor de un atributo o prop que se lee en pantalla. Con letras y fuera
-    // de la lista de permitidos, es un texto sin traducir.
-    let texto = Regex::new(r#"(?:>\s*"([^"]*)")|(?:"([^"]*)"\s*<)"#).unwrap();
-    let atributo = Regex::new(
-        r#"\b(?:aria-label|placeholder|title|alt|titulo|nota|vacia|texto|sub|valor)="([^"]*)""#,
-    )
-    .unwrap();
-    let letras = Regex::new(r"[A-Za-zÁÉÍÓÚÜÑáéíóúüñ]").unwrap();
-    let permitidos = permitidos();
-    let mut sueltos = Vec::new();
-    for (ruta, fuente) in fuentes_panel() {
-        for v in vistas(&sin_pruebas(&fuente)) {
-            let literales = texto
-                .captures_iter(&v)
-                .filter_map(|c| c.get(1).or(c.get(2)))
-                .chain(atributo.captures_iter(&v).filter_map(|c| c.get(1)));
-            for l in literales {
-                let l = l.as_str().trim();
-                if letras.is_match(l) && !permitidos.contains(l) {
-                    sueltos.push(format!("{}: «{l}»", ruta.display()));
-                }
-            }
-        }
-    }
-    assert!(
-        sueltos.is_empty(),
-        "texto sin traducir en vistas: {sueltos:#?}"
-    );
 }

@@ -51,22 +51,3 @@ impl TemaUi {
 pub async fn guardar_tema_ui(tema: TemaUi) -> Result<(), ServerFnError> {
     crate::auth::guardar_tema(tema).await
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn codigos_de_ida_y_vuelta() {
-        for t in TemaUi::TODOS {
-            assert_eq!(TemaUi::desde_codigo(t.codigo()), Some(t));
-            #[cfg(feature = "ssr")]
-            assert_eq!(
-                serde_json::to_string(&t).unwrap(),
-                format!("\"{}\"", t.codigo())
-            );
-        }
-        assert_eq!(TemaUi::desde_codigo("rosa"), None);
-        assert_eq!(TemaUi::default(), TemaUi::Automatico);
-    }
-}

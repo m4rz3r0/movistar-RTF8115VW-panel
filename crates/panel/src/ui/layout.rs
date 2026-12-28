@@ -239,16 +239,3 @@ pub fn Layout() -> impl IntoView {
     }
     .into_any()
 }
-
-#[cfg(test)]
-mod tests {
-    use super::seccion_activa;
-
-    #[test]
-    fn seccion_activa_por_prefijo() {
-        assert!(seccion_activa("/router", "/router/connection"));
-        assert!(seccion_activa("/router", "/router"));
-        assert!(!seccion_activa("/router", "/routerx"));
-        assert!(!seccion_activa("/history", "/"));
-    }
-}

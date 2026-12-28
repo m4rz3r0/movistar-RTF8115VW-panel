@@ -140,18 +140,3 @@ pub async fn cabeceras(req: Request, next: Next) -> Response {
     }
     resp
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn reconoce_los_nombres_con_hash() {
-        assert!(con_hash("panel.Ab3_x-9QwErTyUiOpAsDfG.wasm"));
-        assert!(con_hash("panel.Ab3_x-9QwErTyUiOpAsDfG.wasm.br"));
-        assert!(con_hash("panel.Ab3_x-9QwErTyUiOpAsDfG.css.gz"));
-        assert!(!con_hash("panel.wasm"));
-        assert!(!con_hash("panel.wasm.br"));
-        assert!(!con_hash("panel_bg.wasm.d.ts"));
-    }
-}

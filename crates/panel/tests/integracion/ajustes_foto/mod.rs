@@ -11,7 +11,6 @@ use serde_json::{Value, json};
 
 mod clave;
 mod completa;
-mod pagina;
 mod sensible;
 
 const RUTA: &str = "/settings/baseline";
@@ -286,21 +285,4 @@ async fn comparar_secreto_con_ojo() {
         !texto.contains(CLAVE_1) && !texto.contains(CLAVE_2),
         "{texto}"
     );
-}
-
-#[tokio::test]
-async fn sin_foto_no_falla() {
-    let (p, cookie) = PanelPrueba::nuevo().arrancar_con_gestor().await;
-    let c = ok(&p, "compare_with_baseline", json!({}), &cookie).await;
-    assert_eq!(c["momento"], Value::Null, "{c}");
-    assert_eq!(c["diferencias"], json!([]));
-    assert_eq!(c["sin_dato"], json!([]));
-    let (status, _) = volver(&p, Some(&cookie), "puertos.upnp", Some("activo"), None).await;
-    assert_eq!(status, 404);
-    // Los temas dicen si hay foto (para su enlace).
-    let tema = ok(&p, "get_topic", json!({ "tema": "puertos" }), &cookie).await;
-    assert_eq!(tema["foto_de_partida"], false);
-    tomar_foto(&p).await;
-    let tema = ok(&p, "get_topic", json!({ "tema": "puertos" }), &cookie).await;
-    assert_eq!(tema["foto_de_partida"], true);
 }

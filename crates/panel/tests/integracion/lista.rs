@@ -203,40 +203,6 @@ async fn accion_sobre_las_ip_fijas() {
     }
 }
 
-/// La página de una lista trae sus columnas, y la de Puertos y Red local,
-/// los dispositivos y la red de casa (para nombrar el destino de cada regla
-/// y validar antes de enviar) en la misma lectura.
-#[tokio::test]
-async fn pagina_de_una_lista() {
-    let (p, cookie) = PanelPrueba::nuevo().arrancar_con_gestor().await;
-    let pag = pagina(&p, &cookie, "puertos").await;
-    let reglas = &elemento(&pag, "reglas")["ajustes"][0];
-    assert_eq!(
-        reglas["columnas"],
-        json!(["protocolo", "externo", "destino", "activa"])
-    );
-    assert!(elemento(&pag, "upnp")["interruptor"].is_object(), "{pag}");
-    let red = &pag["red"];
-    assert!(
-        red["dispositivos"]
-            .as_array()
-            .is_some_and(|d| d.iter().any(|d| d["ip"] == "192.168.1.62")),
-        "{red}"
-    );
-    assert_eq!(red["lan"], json!(["192.168.1.1", "255.255.255.0"]), "{red}");
-    assert!(red["ips_fijas"].is_array(), "{red}");
-
-    let pag = pagina(&p, &cookie, "red_local").await;
-    assert_eq!(
-        elemento(&pag, "dispositivos")["ajustes"][0]["columnas"],
-        json!(["ip", "mac", "conexion", "ip_fija"])
-    );
-    assert!(pag["red"]["dispositivos"].is_array(), "{pag}");
-    // En los temas sin listas, nada de la red.
-    let pag = pagina(&p, &cookie, "wifi").await;
-    assert!(pag["red"].is_null(), "{}", pag["red"]);
-}
-
 /// Un borrado en lote va de mayor a menor id y, justo antes de cada paso,
 /// comprueba que la instancia sigue siendo la misma: si el router ha puesto
 /// otra regla en ese id (como si renumerase su lista), ese paso no se

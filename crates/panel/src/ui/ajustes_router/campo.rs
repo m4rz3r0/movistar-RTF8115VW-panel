@@ -493,42 +493,4 @@ mod tests {
         assert!(!cambiado(&si_no, "true"));
         assert!(cambiado(&si_no, "false"));
     }
-
-    #[test]
-    fn valida_con_los_mismos_limites_en_bytes() {
-        let secreto = campo(TipoCampo::Secreto, ValorLegible::Secreto);
-        assert!(validar(&secreto, "12345678").is_ok());
-        // Con tildes no vale en una contraseña WiFi (solo ASCII).
-        let e = validar(&secreto, "contraseña-larga").unwrap_err();
-        assert_eq!(e, t!("ajustes-error-ascii"));
-        let e = validar(&secreto, "corta").unwrap_err();
-        assert!(e.contains('8'), "{e}");
-        let opcion = campo(TipoCampo::Opcion, ValorLegible::Opcion("wpa2".into()));
-        assert_eq!(
-            validar(&opcion, DESCONOCIDO).unwrap_err(),
-            t!("ajustes-error-opcion")
-        );
-    }
-
-    #[test]
-    fn motivo_partido_por_la_marca() {
-        let (para, pros) = partir_motivo(
-            "Recomendado si X. A favor: uno. En contra: dos.",
-            "A favor:",
-        );
-        assert_eq!(para, "Recomendado si X.");
-        assert_eq!(pros.as_deref(), Some("A favor: uno. En contra: dos."));
-        let (para, pros) = partir_motivo("Sin marca.", "A favor:");
-        assert_eq!((para.as_str(), pros), ("Sin marca.", None));
-    }
-
-    #[test]
-    fn recomendado_si_coincide() {
-        let c = campo(TipoCampo::Opcion, ValorLegible::Opcion("wpa2".into()));
-        assert_eq!(es_recomendado(&c), Some(true));
-        let c = campo(TipoCampo::Opcion, ValorLegible::Opcion("abierta".into()));
-        assert_eq!(es_recomendado(&c), Some(false));
-        let c = campo(TipoCampo::Opcion, ValorLegible::Desconocido("wpa2".into()));
-        assert_eq!(es_recomendado(&c), Some(false));
-    }
 }

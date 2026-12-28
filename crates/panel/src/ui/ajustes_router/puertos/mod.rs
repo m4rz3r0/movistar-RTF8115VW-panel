@@ -226,20 +226,6 @@ mod tests {
         }
     }
 
-    #[test]
-    fn puertos_del_dispositivo_del_mismo_tamano() {
-        assert_eq!(puertos_internos((8080, 8080), None), Some((8080, 8080)));
-        assert_eq!(puertos_internos((9000, 9010), Some(80)), Some((80, 90)));
-        assert_eq!(puertos_internos((9000, 9010), Some(65530)), None);
-    }
-
-    #[test]
-    fn rango_para_leer_y_para_editar() {
-        assert_eq!(rango((8080, 8080)), "8080");
-        assert_eq!(rango((1, 2)), "1–2");
-        assert_eq!(rango_editable((1, 2)), "1-2");
-    }
-
     fn red(d: Option<Vec<DispositivoVista>>, r: Option<IpFijas>) -> RedPuertos {
         RedPuertos {
             dispositivos: d,

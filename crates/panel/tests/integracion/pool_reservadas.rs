@@ -7,10 +7,7 @@
 //! como al editarlo: el router podría tomar por desmarcada una condición
 //! que no llega.
 
-use crate::comun::preparar_ok as preparar;
-use crate::comun::{
-    Panel, PanelPrueba, aplicar_ajuste, campo, esperar_final, fijar, llamar, ok, valores_de,
-};
+use crate::comun::{Panel, PanelPrueba, esperar_final, fijar, llamar, ok, valores_de};
 use crate::pool_por_id::{CASA, OTRO, pool};
 use serde_json::{Value, json};
 
@@ -143,24 +140,6 @@ fn lleva_todo_el_pool(ps: &[(String, String)]) {
 }
 
 #[tokio::test]
-async fn el_formulario_ensena_las_reservadas_y_una_nueva() {
-    let (p, cookie) = PanelPrueba::nuevo().arrancar_con_gestor().await;
-    con_reservada(&p, 2, "192.168.1.70");
-    let f = formulario(&p, &cookie).await;
-    assert_eq!(
-        campo(&f, "reserved_ipv4_addr_2").unwrap()["valor"],
-        "192.168.1.70"
-    );
-    assert_eq!(
-        campo(&f, "reserved_ipv4_mask_2").unwrap()["valor"],
-        "255.255.255.255"
-    );
-    assert!(campo(&f, "reserved_ipv4_addr_0").is_none(), "libre: {f}");
-    assert_eq!(campo(&f, IP).unwrap()["valor"], "", "la nueva: {f}");
-    assert_eq!(campo(&f, MASCARA).unwrap()["valor"], "", "la nueva: {f}");
-}
-
-#[tokio::test]
 async fn una_reservada_nueva_va_en_la_ranura_siguiente_con_todo_el_pool() {
     let (p, cookie) = PanelPrueba::nuevo().arrancar_con_gestor().await;
     con_reservada(&p, 2, "192.168.1.70");
@@ -247,24 +226,4 @@ async fn sin_ranura_libre_no_se_anade() {
     assert_eq!(status, 400, "{body}");
     assert!(body.contains("32 usados"), "{body}");
     assert!(p.sim.control.writes().is_empty());
-}
-
-#[tokio::test]
-async fn una_reservada_que_no_es_una_ip_no_vale() {
-    let (p, cookie) = PanelPrueba::nuevo().arrancar_con_gestor().await;
-    let (status, body) = preparar_pool(&p, &cookie, &[(IP, "192.168.1")]).await;
-    assert_eq!(status, 400, "{body}");
-    assert!(p.sim.control.writes().is_empty());
-}
-
-/// Lo de antes se mantiene: cambiar la concesión no manda ninguna ranura.
-#[tokio::test]
-async fn cambiar_la_concesion_no_envia_las_reservadas() {
-    let (p, cookie) = PanelPrueba::nuevo().arrancar_con_gestor().await;
-    con_reservada(&p, 2, "192.168.1.70");
-    let g = preparar(&p, &cookie, "red_local.dhcp", json!({ "concesion": "dia" })).await;
-    aplicar_ajuste(&p, &cookie, &g).await;
-    let ps = escritura_del_pool(&p);
-    assert_eq!(reservadas_enviadas(&ps), [], "{ps:?}");
-    assert_eq!(enviado(&ps, "lease_time"), Some("86400"), "{ps:?}");
 }

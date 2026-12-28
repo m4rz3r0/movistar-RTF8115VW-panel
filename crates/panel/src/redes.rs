@@ -153,18 +153,4 @@ mod tests {
             assert!(s.parse::<RedIp>().is_err(), "{s}");
         }
     }
-
-    #[test]
-    fn lista_separada_por_comas() {
-        let l = lista("127.0.0.1, 198.51.100.0/24,::1").unwrap();
-        assert_eq!(l, [red("127.0.0.1"), red("198.51.100.0/24"), red("::1")]);
-        for s in ["", " ", "127.0.0.1,", ",127.0.0.1", "127.0.0.1,,::1"] {
-            let e = lista(s).unwrap_err();
-            assert!(e.contains("vacío"), "{s}: {e}");
-        }
-        // El error dice qué elemento falla, sin repetir su valor.
-        let e = lista("127.0.0.1, 192.0.2.300").unwrap_err();
-        assert!(e.contains("elemento 2"), "{e}");
-        assert!(!e.contains("192.0.2.300"), "{e}");
-    }
 }

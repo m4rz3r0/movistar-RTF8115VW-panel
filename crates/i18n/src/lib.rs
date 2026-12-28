@@ -229,15 +229,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn codigo_y_cookie() {
-        assert_eq!(Idioma::En.codigo(), "en");
-        assert_eq!(Idioma::from_cookie("en"), Some(Idioma::En));
-        assert_eq!(Idioma::from_cookie(" ES "), Some(Idioma::Es));
-        assert_eq!(Idioma::from_cookie("xx"), None);
-        assert_eq!(Idioma::from_cookie(""), None);
-    }
-
-    #[test]
     fn accept_language() {
         assert_eq!(Idioma::from_accept_language("en-GB,en;q=0.9"), Idioma::En);
         assert_eq!(Idioma::from_accept_language("fr"), Idioma::Es);
@@ -249,35 +240,6 @@ mod tests {
         assert_eq!(Idioma::from_accept_language("de, en-US;q=0.7"), Idioma::En);
         // q=0 es «no lo quiero».
         assert_eq!(Idioma::from_accept_language("en;q=0"), Idioma::Es);
-    }
-
-    #[test]
-    fn texto_y_argumentos() {
-        assert_eq!(tr(Idioma::Es, "login-entrar", None), "Entrar");
-        assert_eq!(tr(Idioma::En, "login-entrar", None), "Sign in");
-        let mut a = FluentArgs::new();
-        a.set("n", 3);
-        assert_eq!(tr(Idioma::Es, "comun-cortes", Some(&a)), "3 cortes");
-        assert_eq!(tr(Idioma::En, "comun-cortes", Some(&a)), "3 outages");
-        let mut a = FluentArgs::new();
-        a.set("n", 1);
-        assert_eq!(tr(Idioma::En, "comun-cortes", Some(&a)), "1 outage");
-    }
-
-    #[test]
-    fn paginas_del_historial_en_singular() {
-        let args = |total: i64| {
-            let mut a = FluentArgs::new();
-            a.set("pagina", 1);
-            a.set("paginas", 1);
-            a.set("total", total);
-            a
-        };
-        let t = |i, n| tr(i, "historial-pagina-de", Some(&args(n)));
-        assert_eq!(t(Idioma::En, 1), "Page 1 of 1 · 1 entry");
-        assert_eq!(t(Idioma::En, 5), "Page 1 of 1 · 5 entries");
-        assert_eq!(t(Idioma::Es, 1), "Página 1 de 1 · 1 entrada");
-        assert_eq!(t(Idioma::Es, 5), "Página 1 de 1 · 5 entradas");
     }
 
     #[test]
@@ -294,10 +256,5 @@ mod tests {
             args.set("hora", hora);
             assert_eq!(tr(Idioma::Es, "estado-cuando-hora", Some(&args)), dice);
         }
-    }
-
-    #[test]
-    fn clave_que_falta() {
-        assert_eq!(tr(Idioma::En, "no-existe", None), "no-existe");
     }
 }

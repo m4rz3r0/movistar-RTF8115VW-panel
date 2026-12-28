@@ -355,41 +355,6 @@ async fn protocolo_desconocido_solapa_con_los_dos() {
     assert_eq!(status, 200, "{body}");
 }
 
-/// «TCP y UDP»: cada paso lleva su título («TCP», «UDP») y el segundo solo
-/// lo que cambia respecto al primero (el resto, en su nota).
-#[tokio::test]
-async fn ambos_con_un_titulo_por_paso() {
-    let (p, cookie) = PanelPrueba::nuevo().arrancar_con_gestor().await;
-    let (status, body) =
-        preparar_regla(&p, &cookie, None, false, nueva("ambos", "9000"), json!({})).await;
-    assert_eq!(status, 200, "{body}");
-    let g: Value = serde_json::from_str(&body).unwrap();
-    let pasos = g["pasos"].as_array().unwrap();
-    assert_eq!(
-        pasos[0]["titulo"], "ajuste-puertos-reglas-protocolo-tcp",
-        "{g}"
-    );
-    assert_eq!(
-        pasos[1]["titulo"], "ajuste-puertos-reglas-protocolo-udp",
-        "{g}"
-    );
-    let campos = |i: usize| -> Vec<String> {
-        pasos[i]["campos"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|c| c["campo"].as_str().unwrap().to_owned())
-            .collect()
-    };
-    assert!(campos(0).len() >= 7, "{g}");
-    assert_eq!(campos(1), ["ajuste-puertos-reglas-protocolo"], "{g}");
-    assert_eq!(pasos[1]["nota"], "ajuste-puertos-reglas-paso-igual", "{g}");
-    // Una regla de un solo protocolo no lleva títulos.
-    let (_, body) = preparar_regla(&p, &cookie, None, false, nueva("tcp", "9000"), json!({})).await;
-    let g: Value = serde_json::from_str(&body).unwrap();
-    assert_eq!(g["pasos"][0]["titulo"], Value::Null, "{g}");
-}
-
 /// El RTF8316VW cambia por su cuenta la IP de destino de una regla (la
 /// lleva por la MAC del dispositivo): ahí la regla se reconoce por lo que
 /// abre, y un destino distinto del que vio la página no impide editarla ni

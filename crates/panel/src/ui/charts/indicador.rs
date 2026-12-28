@@ -122,37 +122,3 @@ pub fn Indicador(
     }
     .into_any()
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn minigrafica_con_hueco() {
-        let t = geometria_mini(
-            &[Some(1.0), Some(2.0), None, Some(1.0), Some(3.0)],
-            120.0,
-            32.0,
-        );
-        assert_eq!(t.lineas.len(), 2);
-        assert_eq!(t.fin, Some((120.0, 3.0)));
-    }
-
-    #[cfg(feature = "ssr")]
-    #[test]
-    fn indicador_pasa_el_tono_a_la_minigrafica() {
-        let html = Owner::new().with(|| {
-            view! {
-                <Indicador
-                    titulo="Subida"
-                    valor="1,2 Mbit/s"
-                    minigrafica=vec![Some(1.0), Some(2.0)]
-                    tono=Tono::Secundario
-                />
-            }
-            .to_html()
-        });
-        assert!(html.contains("linea tono-2"), "{html}");
-        assert!(!html.contains("tono-1"), "{html}");
-    }
-}

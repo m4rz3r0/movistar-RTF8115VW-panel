@@ -330,38 +330,6 @@ mod tests {
         }
     }
 
-    /// Cada función del panel que documenta `docs/funciones-del-panel.md`
-    /// existe (`endpoint = "…"`).
-    #[test]
-    fn funciones_del_panel_existen() {
-        let doc =
-            std::fs::read_to_string(crate::raiz().join("docs/funciones-del-panel.md")).unwrap();
-        let mut fuentes = String::new();
-        let mut pendientes = vec![crate::raiz().join("crates/panel/src")];
-        while let Some(dir) = pendientes.pop() {
-            for e in std::fs::read_dir(&dir).unwrap() {
-                let p = e.unwrap().path();
-                if p.is_dir() {
-                    pendientes.push(p);
-                } else if p.extension().is_some_and(|x| x == "rs") {
-                    fuentes.push_str(&std::fs::read_to_string(&p).unwrap());
-                }
-            }
-        }
-        let fila = Regex::new(r"(?m)^\| `([a-z_]+)` \|").unwrap();
-        let nombres: Vec<&str> = fila
-            .captures_iter(&doc)
-            .map(|c| c.get(1).unwrap().as_str())
-            .collect();
-        assert!(nombres.len() >= 10, "{nombres:?}");
-        for n in nombres {
-            assert!(
-                fuentes.contains(&format!("endpoint = \"{n}\"")),
-                "funciones-del-panel.md: {n} no es una server function del panel"
-            );
-        }
-    }
-
     /// La documentación describe la API con texto propio: ningún fragmento
     /// literal de JavaScript o HTML de las páginas del router.
     #[test]

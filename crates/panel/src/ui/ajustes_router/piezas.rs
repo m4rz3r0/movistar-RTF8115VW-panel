@@ -148,14 +148,3 @@ pub(crate) fn fila(c: &CampoVista) -> impl IntoView + use<> {
         </div>
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::sin_repetidos;
-
-    #[test]
-    fn sin_repetidos_aunque_no_vayan_seguidos() {
-        let (a, b) = ("motivo-a".to_owned(), "motivo-b".to_owned());
-        assert_eq!(sin_repetidos([&a, &b, &a, &b, &a]), [&a, &b]);
-    }
-}

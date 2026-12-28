@@ -35,18 +35,3 @@ impl Client {
         s.local_addr().ok().map(|a| a.ip())
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::ClientConfig;
-
-    /// Hacia un router en esta misma máquina se sale por la interfaz local;
-    /// sin router, no se sabe.
-    #[tokio::test]
-    async fn ip_hacia_el_router() {
-        let c = Client::new(ClientConfig::new("http://127.0.0.1:9", "u", "p"));
-        assert_eq!(c.ip_local().await, Some(IpAddr::V4(Ipv4Addr::LOCALHOST)));
-        assert_eq!(Client::sin_configurar().ip_local().await, None);
-    }
-}

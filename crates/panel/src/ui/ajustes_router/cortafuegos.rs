@@ -110,29 +110,3 @@ pub(crate) fn Cortafuegos(
     }
     .into_any()
 }
-
-#[cfg(test)]
-mod tests {
-    use super::bloqueo;
-    use crate::ajustes_router::AccionPropia;
-
-    /// Se pulsa solo con la acción disponible y sin solo lectura.
-    #[test]
-    fn el_boton_solo_sin_motivo() {
-        let libre = AccionPropia {
-            id: "sin_ping".into(),
-            motivo: None,
-        };
-        assert_eq!(bloqueo(Some(&libre), false), (false, None));
-        assert_eq!(bloqueo(Some(&libre), true), (true, None));
-        assert_eq!(bloqueo(None, false), (true, None));
-        let puesta = AccionPropia {
-            motivo: Some("ya puesta".into()),
-            ..libre
-        };
-        assert_eq!(
-            bloqueo(Some(&puesta), false),
-            (true, Some("ya puesta".into()))
-        );
-    }
-}

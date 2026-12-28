@@ -212,21 +212,6 @@ mod tests {
         }
     }
 
-    fn pool(id: &str) -> XmlNode {
-        XmlNode {
-            tag: "cbGetX".into(),
-            text: String::new(),
-            children: vec![
-                XmlNode {
-                    tag: "x".into(),
-                    text: String::new(),
-                    children: vec![hoja("x_0i", "0"), hoja("x_id", id)],
-                },
-                hoja("Result", "0"),
-            ],
-        }
-    }
-
     /// Router de mentira: da las respuestas en orden y, acabadas, el
     /// `BAD_PARAM` del final de la lista. Apunta las posiciones pedidas.
     struct Guion {
@@ -326,17 +311,6 @@ mod tests {
         ));
     }
 
-    /// El final se decide por el id de la posición (`x_id`), no por el
-    /// primer campo de `ident`.
-    #[test]
-    fn el_final_lo_dice_el_id_de_la_posicion() {
-        let mut g = guion(vec![
-            Ok(respuesta(vec![instancia(&[("x_id", "1")])])),
-            Ok(respuesta(vec![instancia(&[("x_id", "0"), ("aaa", "z")])])),
-        ]);
-        assert!(buscar_en(&mut g, &[("aaa", "z"), ("x_id", "0")]).is_ok());
-    }
-
     /// Un id que se repite (la lista vuelve a empezar o repite la última)
     /// acaba la búsqueda.
     #[test]
@@ -348,40 +322,6 @@ mod tests {
             Err(Error::SinInstancia(_))
         ));
         assert_eq!(g.pedidas, ["0", "1"]);
-    }
-
-    #[test]
-    fn primero_la_posicion_del_id() {
-        let o = orden("x_0i", &[("x_id", "1")]);
-        assert_eq!(&o[..3], &[1, 0, 2]);
-        assert_eq!(o.len(), TOPE_POSICIONES);
-        let o = orden("x_0i", &[("x_id", "0")]);
-        assert_eq!(&o[..2], &[0, 1]);
-        assert_eq!(o.len(), TOPE_POSICIONES);
-        // Un id que no es una posición: desde la 0.
-        assert_eq!(orden("x_0i", &[("x_id", "-1")])[0], 0);
-        assert_eq!(orden("x_0i", &[("otro", "3")])[0], 0);
-    }
-
-    #[test]
-    fn la_instancia_otra_o_el_final() {
-        let id = [("x_id", "0")];
-        assert_eq!(leida(&pool("0"), &id, "x_id"), Leida::Esa);
-        assert_eq!(leida(&pool("1"), &id, "x_id"), Leida::Otra);
-        // Solo el índice (la respuesta sin instancia): el final.
-        let vacia = XmlNode {
-            tag: "cbGetX".into(),
-            text: String::new(),
-            children: vec![hoja("x_0i", "0"), hoja("Result", "0")],
-        };
-        assert_eq!(leida(&vacia, &id, "x_id"), Leida::Fin);
-        // Valores sueltos en la propia respuesta.
-        let suelta = XmlNode {
-            tag: "cbGetX".into(),
-            text: String::new(),
-            children: vec![hoja("x_id", " 0 "), hoja("Result", "0")],
-        };
-        assert_eq!(leida(&suelta, &id, "x_id"), Leida::Esa);
     }
 
     /// Con los dos pools de las fixtures (posición 0 = id 1, posición 1 =

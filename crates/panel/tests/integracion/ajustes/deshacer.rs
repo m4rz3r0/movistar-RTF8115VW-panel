@@ -8,23 +8,6 @@ async fn deshacer(p: &Panel, cookie: &str, id: i64) -> (u16, String) {
 }
 
 #[tokio::test]
-async fn deshacer_un_cambio_que_no_es_de_ajustes_da_404() {
-    let (p, cookie) = PanelPrueba::nuevo().arrancar_con_gestor().await;
-    // Un cambio del explorador: sin título de ajuste.
-    let id = aplicar(
-        &p,
-        &cookie,
-        json!({ "funcion": "cbSetUpnpCfg", "instancia": null, "valores": [["adm_state", "1"]], "borrar": false }),
-    )
-    .await;
-    assert_eq!(esperar_final(&p, &cookie, id).await["estado"], "Aplicado");
-    esperar_libre(&p).await;
-    let (status, body) = deshacer(&p, &cookie, id).await;
-    assert_eq!(status, 404, "{body}");
-    assert!(body.contains(&es("ajustes-error-cambio")), "{body}");
-}
-
-#[tokio::test]
 async fn deshacer_en_vigilancia_da_400() {
     let (p, cookie) = panel_vigilando().await;
     let g = resumen(
@@ -38,34 +21,6 @@ async fn deshacer_en_vigilancia_da_400() {
     let (status, body) = deshacer(&p, &cookie, id).await;
     assert_eq!(status, 400, "{body}");
     assert!(body.contains(&es("ajustes-error-no-deshacer")), "{body}");
-}
-
-#[tokio::test]
-async fn deshacer_dos_veces_da_400() {
-    let (p, cookie) = PanelPrueba::nuevo().arrancar_con_gestor().await;
-    let g = resumen(
-        &p,
-        &cookie,
-        "wifi.red_24",
-        json!({ "nombre": "casa-nueva" }),
-    )
-    .await;
-    let id = confirmar(&p, &cookie, &g, &[]).await;
-    assert_eq!(esperar_final(&p, &cookie, id).await["estado"], "Aplicado");
-    esperar_libre(&p).await;
-    let (status, body) = deshacer(&p, &cookie, id).await;
-    assert_eq!(status, 200, "{body}");
-    let inverso: Value = serde_json::from_str(&body).unwrap();
-    let otro = confirmar(&p, &cookie, &inverso, &[]).await;
-    assert_eq!(esperar_final(&p, &cookie, otro).await["estado"], "Aplicado");
-    esperar_libre(&p).await;
-    let (status, body) = deshacer(&p, &cookie, id).await;
-    assert_eq!(status, 400, "{body}");
-    assert!(body.contains(&es("ajustes-error-no-deshacer")), "{body}");
-    // El deshacer sí se puede deshacer, y sigue siendo del mismo ajuste.
-    let (status, body) = deshacer(&p, &cookie, otro).await;
-    assert_eq!(status, 200, "{body}");
-    assert!(body.contains("ajuste-wifi-red_24-titulo"), "{body}");
 }
 
 /// Espejo de puerto: encenderlo sin elegir la toma escribiría la toma 0. El

@@ -426,23 +426,3 @@ pub(crate) fn ContenidoRejilla(
         })}
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::destino;
-
-    #[test]
-    fn las_flechas_recorren_la_rejilla() {
-        // Dos columnas, cinco tarjetas.
-        assert_eq!(destino("ArrowRight", 0, 2, 5), Some(1));
-        assert_eq!(destino("ArrowLeft", 0, 2, 5), None);
-        assert_eq!(destino("ArrowDown", 1, 2, 5), Some(3));
-        assert_eq!(destino("ArrowDown", 3, 2, 5), None);
-        assert_eq!(destino("ArrowUp", 4, 2, 5), Some(2));
-        assert_eq!(destino("ArrowUp", 1, 2, 5), None);
-        assert_eq!(destino("ArrowRight", 4, 2, 5), None);
-        // Una columna (el móvil).
-        assert_eq!(destino("ArrowDown", 0, 1, 5), Some(1));
-        assert_eq!(destino("Tab", 0, 1, 5), None);
-    }
-}

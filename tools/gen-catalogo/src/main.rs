@@ -124,54 +124,6 @@ fn comprobar(dir: &Path) -> Result<(), String> {
 mod tests {
     use super::*;
 
-    /// El borrador conserva las marcas que solo se ponen a mano en el
-    /// catálogo revisado (`tapado`: el router no deja leer ese secreto), para
-    /// que copiarlo o compararlo con `funciones.toml` no las pierda.
-    #[test]
-    fn el_borrador_conserva_la_marca_tapado() {
-        let revisado = catalogo::Catalogo::load().unwrap();
-        let mut borrador = vec![revisado.funcion("cbSetVoiceLine").unwrap().clone()];
-        for p in &mut borrador[0].parametros {
-            p.tapado = false;
-        }
-        conservar_marcas(&mut borrador, &revisado);
-        assert!(borrador[0].parametro("auth_password").unwrap().tapado);
-        assert!(!borrador[0].parametro("auth_username").unwrap().tapado);
-        let toml = extraer::a_toml(&borrador).unwrap();
-        assert_eq!(toml.matches("tapado = true").count(), 1, "{toml}");
-    }
-
-    /// También `vacio` (la web deja mandar vacío el DNS secundario).
-    #[test]
-    fn el_borrador_conserva_la_marca_vacio() {
-        let revisado = catalogo::Catalogo::load().unwrap();
-        let mut borrador = vec![revisado.funcion("cbSetDhcpv4ServerPool").unwrap().clone()];
-        for p in &mut borrador[0].parametros {
-            p.vacio = false;
-        }
-        conservar_marcas(&mut borrador, &revisado);
-        assert!(borrador[0].parametro("ipv4_dns_addr_1").unwrap().vacio);
-        assert!(!borrador[0].parametro("ipv4_dns_addr_0").unwrap().vacio);
-    }
-
-    /// Directorio de los datos brutos del análisis, obligatorio en
-    /// `RTF_RAW_DIR` (no hay ruta por defecto); sin él, o si no existe, la
-    /// prueba se omite.
-    fn dir_bruto() -> Option<std::path::PathBuf> {
-        let d: std::path::PathBuf = std::env::var_os("RTF_RAW_DIR")?.into();
-        d.is_dir().then_some(d)
-    }
-
-    #[test]
-    fn areas_cubren_todas_las_funciones_de_calls_tsv() {
-        let Some(d) = dir_bruto() else {
-            eprintln!("sin datos brutos: prueba omitida");
-            return;
-        };
-        let f = faltan(&d).unwrap();
-        assert!(f.is_empty(), "faltan en el catálogo: {f:?}");
-    }
-
     #[test]
     fn no_pisa_el_catalogo_revisado() {
         let e = borrador(

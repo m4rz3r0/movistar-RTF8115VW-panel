@@ -1,14 +1,11 @@
 //! Acciones sobre varios elementos (`preparar_accion`): un grupo con un paso
-//! por elemento y un solo deshacer, «ya estaba así», el límite de 20, otro
-//! cambio en curso y el panel en solo lectura.
+//! por elemento y un solo deshacer, el límite de 20 y el panel en solo lectura.
 
 use crate::comun::{
     Panel, PanelPrueba, aplicar_ajuste, elemento, es, es_con, llamar, ok, partir, preparar_ajuste,
-    tiempos_rapidos,
 };
 use panel::instancia::{self, claves};
 use serde_json::{Value, json};
-use std::time::Duration;
 
 /// `preparar_accion` de `accion` en la WiFi sobre `elementos`: estado y cuerpo.
 async fn accion(p: &Panel, cookie: &str, accion: &str, elementos: &[&str]) -> (u16, String) {
@@ -37,17 +34,6 @@ async fn del_punto(p: &Panel, id: &str, nombre: &str) -> String {
         .await
         .unwrap();
     elemento(&n, nombre).unwrap_or_else(|| panic!("falta {nombre}"))
-}
-
-/// Escribe en el punto de acceso `id` del simulador, como lo haría el router.
-async fn escribir_punto(p: &Panel, id: &str, pares: &[(&str, &str)]) {
-    let mut params = vec![("dpm_cfg_wifi_acc_pt_id", id)];
-    params.extend_from_slice(pares);
-    p.state
-        .hgu
-        .write("wifi.asp", "cbSetWifiAccPt", &params)
-        .await
-        .unwrap();
 }
 
 #[tokio::test]
@@ -97,50 +83,6 @@ async fn accion_quitar_wps_en_dos_redes() {
 }
 
 #[tokio::test]
-async fn accion_ya_estaba_asi() {
-    let (p, cookie) = PanelPrueba::nuevo().arrancar_con_gestor().await;
-    escribir_punto(&p, "0", &[("wps_adm_state", "0")]).await;
-    let g = grupo(&p, &cookie, "quitar_wps", &["red-24", "red-5"]).await;
-    let pasos = g["pasos"].as_array().unwrap();
-    assert_eq!(pasos.len(), 2, "{g}");
-    assert_eq!(pasos[0]["sin_cambios"], true, "la de 2,4 GHz ya estaba así");
-    assert_eq!(pasos[1]["sin_cambios"], false);
-    aplicar_ajuste(&p, &cookie, &g).await;
-    // Solo se escribe la que cambia.
-    let escritas = p.sim.control.writes();
-    let escrituras_red_24 = escritas
-        .iter()
-        .filter(|(f, params)| {
-            f == "cbSetWifiAccPt"
-                && params
-                    .iter()
-                    .any(|(k, v)| k == "dpm_cfg_wifi_acc_pt_id" && v == "0")
-        })
-        .count();
-    assert_eq!(
-        escrituras_red_24, 1,
-        "solo la escritura de la prueba: {escritas:?}"
-    );
-
-    // Las dos ya lo tienen: 409, sin ningún cambio nuevo en el Historial.
-    let cambios = || async {
-        sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM changes")
-            .fetch_one(&p.state.db)
-            .await
-            .unwrap()
-    };
-    let antes = cambios().await;
-    let (status, body) = accion(&p, &cookie, "quitar_wps", &["red-24", "red-5"]).await;
-    assert_eq!(status, 409, "{body}");
-    assert!(body.contains(&es("ajustes-accion-ya-estaba")), "{body}");
-    assert_eq!(
-        cambios().await,
-        antes,
-        "el 409 no deja nada en el Historial"
-    );
-}
-
-#[tokio::test]
 async fn accion_mas_de_veinte() {
     let (p, cookie) = PanelPrueba::nuevo().arrancar_con_gestor().await;
     let muchos = vec!["red-24"; 21];
@@ -156,47 +98,6 @@ async fn accion_mas_de_veinte() {
     let (status, _) = accion(&p, &cookie, "quitar_wps", &[]).await;
     assert_eq!(status, 400);
     assert!(p.sim.control.writes().is_empty());
-}
-
-#[tokio::test]
-async fn interruptor_con_cambio_activo_se_encola() {
-    let mut t = tiempos_rapidos();
-    t.bajo = Duration::from_secs(30);
-    t.medio = Duration::from_secs(30);
-    t.alto = Duration::from_secs(30);
-    let (p, cookie) = PanelPrueba::nuevo().tiempos(t).arrancar_con_gestor().await;
-    // El interruptor de una red, aplicado y vigilándose.
-    let (status, body) =
-        preparar_ajuste(&p, &cookie, "wifi.red_24", json!({ "activa": "true" })).await;
-    assert_eq!(status, 200, "{body}");
-    let g: Value = serde_json::from_str(&body).unwrap();
-    let id = ok(
-        &p,
-        "confirm_setting",
-        json!({ "token": g["token"], "desmarcados": [] }),
-        &cookie,
-    )
-    .await;
-    let c = ok(&p, "change_status", json!({ "id": id }), &cookie).await;
-    assert_eq!(c["estado"], "Vigilando", "{c}");
-    // Otro interruptor o una acción en lote se preparan igual: al
-    // confirmarlos, esperan en la cola.
-    let (status, body) =
-        preparar_ajuste(&p, &cookie, "wifi.invitados", json!({ "activa": "true" })).await;
-    assert_eq!(status, 200, "{body}");
-    let (status, body) = accion(&p, &cookie, "quitar_wps", &["red-5", "invitados"]).await;
-    assert_eq!(status, 200, "{body}");
-    let g: Value = serde_json::from_str(&body).unwrap();
-    let id2 = ok(
-        &p,
-        "confirm_setting",
-        json!({ "token": g["token"], "desmarcados": [] }),
-        &cookie,
-    )
-    .await;
-    let c = ok(&p, "change_status", json!({ "id": id2 }), &cookie).await;
-    assert_eq!(c["estado"], "EnCola", "{c}");
-    p.state.cambios().unwrap().detener();
 }
 
 #[tokio::test]

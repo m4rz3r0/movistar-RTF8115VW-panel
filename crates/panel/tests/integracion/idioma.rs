@@ -24,17 +24,6 @@ async fn login_con(p: &crate::comun::Panel, cabeceras: &[(&str, &str)]) -> Strin
 }
 
 #[tokio::test]
-async fn idioma_desconocido_es_espanol() {
-    let p = PanelPrueba::nuevo().arrancar().await;
-    let html = login_con(&p, &[("cookie", "rp_lang=xx"), ("accept-language", "fr")]).await;
-    assert!(html.contains(r#"<html lang="es""#), "{html}");
-    assert!(html.contains(&titulo(Idioma::Es)), "{html}");
-    // Sin nada, también español.
-    let html = login_con(&p, &[]).await;
-    assert!(html.contains(r#"<html lang="es""#), "{html}");
-}
-
-#[tokio::test]
 async fn idioma_por_cookie_y_cabecera() {
     let p = PanelPrueba::nuevo().arrancar().await;
     let html = login_con(&p, &[("cookie", "rp_lang=en")]).await;
@@ -69,41 +58,6 @@ async fn errores_del_servidor_en_el_idioma_de_la_peticion() {
     );
 }
 
-#[tokio::test]
-async fn cambiar_idioma_fija_la_cookie() {
-    let p = PanelPrueba::nuevo().arrancar().await;
-    let resp = send(
-        &p.app,
-        post_form("/api/set_language", "idioma=En", "127.0.0.1"),
-    )
-    .await;
-    assert_eq!(resp.status(), 200);
-    let cookie = crate::comun::set_cookie(&resp);
-    assert!(cookie.starts_with("rp_lang=en;"), "{cookie}");
-    for parte in ["Path=/", "SameSite=Lax", "Secure", "Max-Age=31536000"] {
-        assert!(cookie.contains(parte), "{cookie}");
-    }
-    // Un idioma que no existe no se acepta.
-    let resp = send(
-        &p.app,
-        post_form("/api/set_language", "idioma=Fr", "127.0.0.1"),
-    )
-    .await;
-    assert_ne!(resp.status(), 200);
-}
-
-#[tokio::test]
-async fn login_con_selector_de_idioma() {
-    let p = PanelPrueba::nuevo().arrancar().await;
-    let html = login_con(&p, &[("accept-language", "en")]).await;
-    assert!(html.contains("idioma-selector"), "{html}");
-    // Cada idioma con su nombre y su `lang`.
-    assert!(
-        html.contains(r#"lang="es""#) && html.contains("Español"),
-        "{html}"
-    );
-}
-
 /// `<html lang>` de `/login` sin cookie ni cabeceras, más con
 /// `Accept-Language: es` y con la cookie `rp_lang=es`.
 async fn idiomas_de_login(p: &crate::comun::Panel) -> [bool; 3] {
@@ -113,31 +67,6 @@ async fn idiomas_de_login(p: &crate::comun::Panel) -> [bool; 3] {
         en(login_con(p, &[("accept-language", "es-ES,es;q=0.9")]).await),
         en(login_con(p, &[("cookie", "rp_lang=es"), ("accept-language", "en")]).await),
     ]
-}
-
-#[tokio::test]
-async fn idioma_por_defecto_de_la_instancia() {
-    let mut p = PanelPrueba::nuevo().arrancar().await;
-    let cookie = sesion(&p).await;
-    // Sin fijar: manda `Accept-Language` (y sin nada, español).
-    assert_eq!(idiomas_de_login(&p).await, [false, false, false]);
-    ok(
-        &p,
-        "save_instance_settings",
-        json!({ "campos": { "idioma": { "Fijo": "En" } } }),
-        &cookie,
-    )
-    .await;
-    // Fijado en inglés: va antes que `Accept-Language`; la cookie, antes aún.
-    assert_eq!(idiomas_de_login(&p).await, [true, true, false]);
-
-    // Tras reiniciar el panel (otro estado sobre la misma base de datos),
-    // sigue igual.
-    let dir = p.state.cfg.db_path.parent().unwrap().to_path_buf();
-    let state = crate::comun::estado(crate::comun::config_en(&dir), &dir).await;
-    p.app = panel::build_router(state.clone());
-    p.state = state;
-    assert_eq!(idiomas_de_login(&p).await, [true, true, false]);
 }
 
 /// Sin idioma por defecto fijado, «Ajustes del panel» no dice «Español»

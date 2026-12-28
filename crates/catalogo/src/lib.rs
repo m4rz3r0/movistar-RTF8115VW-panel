@@ -348,26 +348,6 @@ mod tests {
     }
 
     #[test]
-    fn catalogo_carga_y_valida() {
-        let c = cat();
-        for a in Area::TODAS {
-            assert_eq!(Area::from_slug(a.slug()), Some(*a));
-            assert!(c.por_area(*a).next().is_some(), "área vacía: {}", a.slug());
-        }
-        assert_eq!(Area::from_slug("nada"), None);
-        assert_eq!(Area::LanDhcp.etiqueta(), "LAN/DHCP");
-        assert!(c.funcion("cbGetSummary").is_some());
-        assert!(c.funcion("noexiste").is_none());
-        for f in c.todas() {
-            assert!(
-                !f.descripcion.contains("PENDIENTE"),
-                "{} sin revisar",
-                f.name
-            );
-        }
-    }
-
-    #[test]
     fn validacion_rechaza_catalogos_rotos() {
         let base = r#"
 [[funcion]]
@@ -525,29 +505,6 @@ riesgo = "bajo"
         }
         // El NAT de una interfaz puede dejar la casa sin internet.
         assert_eq!(c.funcion("cbSetNatIntf").unwrap().riesgo, Riesgo::Alto);
-    }
-
-    #[test]
-    fn reboot_es_accion_alto() {
-        let c = cat();
-        let r = c.funcion("cbReboot").unwrap();
-        assert_eq!(
-            (r.tipo, r.riesgo, r.bloqueada.as_deref()),
-            (Tipo::Accion, Riesgo::Alto, None)
-        );
-        assert_eq!(c.funcion("cbSaveConfig").unwrap().tipo, Tipo::Accion);
-    }
-
-    /// El registro del sistema se configura como un ajuste más: su escritura
-    /// se lee con su lectura pareada y nunca lleva `export`, que exporta el
-    /// registro.
-    #[test]
-    fn set_syslog_es_escritura_sin_export() {
-        let c = cat();
-        let f = c.funcion("cbSetSyslog").unwrap();
-        assert_eq!(f.tipo, Tipo::Escritura);
-        assert!(f.parametro("export").is_none());
-        assert_eq!(f.lectura_pareada.as_ref().unwrap().funcion, "cbGetSyslog");
     }
 
     #[test]

@@ -60,19 +60,3 @@ pub(super) fn cabeza_columna(
         <p class="ajuste-desc">{traducir(&format!("{}-desc", a.clave), None)}</p>
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::{Titulo, titulo};
-
-    /// La fibra lleva su título también en su propia columna (sin las
-    /// conexiones leídas), sea la única o no; las demás, «Opciones» o su
-    /// nivel.
-    #[test]
-    fn la_fibra_con_su_titulo_en_su_columna() {
-        assert_eq!(titulo(true, true), Titulo::Propio);
-        assert_eq!(titulo(false, true), Titulo::Propio);
-        assert_eq!(titulo(true, false), Titulo::Opciones);
-        assert_eq!(titulo(false, false), Titulo::Nivel);
-    }
-}

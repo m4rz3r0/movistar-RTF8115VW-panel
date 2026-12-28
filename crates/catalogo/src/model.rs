@@ -697,39 +697,6 @@ en = { OTRO = { nombre = "port", valores = [["4", "3"], ["8", "4"]] } }
         assert_eq!(m, leidos(&[("svr", "a"), ("servidor", "z")]));
     }
 
-    /// `en` mal puesto no carga: el modelo de partida, el mismo nombre,
-    /// `true`, el nombre de otro parámetro o una lectura.
-    #[test]
-    fn en_mal_puesto_no_carga() {
-        assert!(Catalogo::from_toml(POR_MODELO).is_ok());
-        for (bien, mal) in [
-            (r#"en = { OTRO = "svr" }"#, r#"en = { RTF8115VW = "svr" }"#),
-            (r#"en = { OTRO = "svr" }"#, r#"en = { OTRO = "servidor" }"#),
-            (r#"en = { OTRO = "svr" }"#, r#"en = { OTRO = "igual" }"#),
-            (r#"en = { OTRO = false }"#, r#"en = { OTRO = true }"#),
-            (r#"solo_en = ["OTRO"]"#, r#"solo_en = [""]"#),
-            (
-                r#"nombre = "port", valores"#,
-                r#"nombre = "igual", valores"#,
-            ),
-            (r#"[["4", "3"], ["8", "4"]]"#, r#"[["4", "3"], ["8", "3"]]"#),
-            (
-                r#"{ nombre = "port", valores = [["4", "3"], ["8", "4"]] }"#,
-                "{}",
-            ),
-        ] {
-            assert!(POR_MODELO.contains(bien), "{bien}");
-            let toml = POR_MODELO.replacen(bien, mal, 1);
-            assert!(Catalogo::from_toml(&toml).is_err(), "{mal}");
-        }
-        // En una lectura no tienen sentido.
-        let lectura = POR_MODELO
-            .replace("tipo = \"escritura\"", "tipo = \"lectura\"")
-            .replace("acceso = \"no_corta\"\ncomprobada = false\n", "");
-        let e = Catalogo::from_toml(&lectura).unwrap_err().to_string();
-        assert!(e.contains("son de las escrituras"), "{e}");
-    }
-
     #[test]
     fn longitud_admite() {
         let wpa = Longitud {

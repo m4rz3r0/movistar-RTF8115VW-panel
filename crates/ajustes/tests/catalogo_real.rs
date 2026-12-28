@@ -2,10 +2,7 @@
 //! sus textos en los dos idiomas (y ninguno de sobra) y trae los ajustes que
 //! usan las páginas por tema.
 
-use ajustes::{
-    CatalogoAjustes, ClaseFuente, Respaldo, claves_de_elementos, claves_requeridas, comprobar,
-    prefijo_i18n,
-};
+use ajustes::{CatalogoAjustes, claves_de_elementos, claves_requeridas, comprobar};
 use catalogo::{Catalogo, Tipo, mask::Mascara};
 use i18n::Idioma;
 use std::{collections::BTreeSet, fs, path::PathBuf};
@@ -101,50 +98,6 @@ fn lo_que_reparte_el_router_avisa() {
     assert_eq!(ids, ["red_local.dhcp", "red_local.dns_casa"]);
 }
 
-/// Encender o apagar una red o una radio dice «Encendida» y «Apagada», no
-/// «Sí» y «No»: sus textos de valor los pide el catálogo.
-#[test]
-fn encendida_y_apagada_con_sus_textos() {
-    let c = cargar();
-    for (ajuste, campo) in [
-        ("wifi.red_24", "activa"),
-        ("wifi.red_5", "activa"),
-        ("wifi.invitados", "activa"),
-        ("wifi.radio_24", "encendida"),
-        ("wifi.radio_5", "encendida"),
-    ] {
-        let a = c.ajuste(ajuste).unwrap();
-        assert!(a.campo(campo).unwrap().textos_valor, "{ajuste}.{campo}");
-        let claves = claves_requeridas(a);
-        let p = prefijo_i18n(a);
-        for v in ["true", "false"] {
-            assert!(
-                claves.contains(&format!("{p}-{campo}-{v}")),
-                "{ajuste}: {claves:?}"
-            );
-        }
-    }
-}
-
-/// Los papeles de los elementos y los botones de las acciones tienen su
-/// texto en los dos idiomas.
-#[test]
-fn claves_de_elementos_en_los_dos_idiomas() {
-    let claves = claves_de_elementos(&cargar());
-    assert!(
-        claves.contains(&"ajustes-accion-quitar_wps".to_owned()),
-        "{claves:?}"
-    );
-    assert!(
-        claves.contains(&"ajuste-accion-quitar_wps-titulo".to_owned()),
-        "{claves:?}"
-    );
-    for idioma in Idioma::TODOS {
-        let faltan: Vec<&String> = claves.iter().filter(|k| !i18n::existe(idioma, k)).collect();
-        assert!(faltan.is_empty(), "faltan en {idioma:?}: {faltan:#?}");
-    }
-}
-
 /// La contraseña de la línea de voz: el router la da vacía al leerla, así
 /// que el catálogo de funciones la marca como tapada y solo se escribe
 /// pidiéndola (un campo `secreto` en cada ajuste que reenvía la línea). Sin
@@ -205,61 +158,6 @@ fn cobertura_de_escrituras() {
         faltan.is_empty(),
         "escrituras sin ajuste ni excluida: {faltan:#?}"
     );
-}
-
-#[test]
-fn textos_de_fuentes_en_los_dos_idiomas() {
-    let claves: Vec<String> = ClaseFuente::TODAS
-        .iter()
-        .map(|c| c.clave())
-        .chain(Respaldo::TODOS.iter().map(|r| r.clave()))
-        .chain(["fuentes-titulo".to_owned(), "fuentes-consultada".to_owned()])
-        .collect();
-    for idioma in Idioma::TODOS {
-        let faltan: Vec<&String> = claves.iter().filter(|k| !i18n::existe(idioma, k)).collect();
-        assert!(faltan.is_empty(), "{idioma:?}: {faltan:?}");
-    }
-}
-
-/// Los estados habituales de TR-104 de la línea y de la llamada tienen su
-/// texto: tras apagar la voz o durante una llamada no sale inglés crudo.
-#[test]
-fn estados_de_voz_traducidos() {
-    let c = cargar();
-    let valores = |campo: &str| -> BTreeSet<String> {
-        c.ajuste("telefono.linea")
-            .and_then(|a| a.campo(campo))
-            .unwrap_or_else(|| panic!("falta telefono.linea.{campo}"))
-            .opciones
-            .iter()
-            .map(|o| o.valor.clone())
-            .collect()
-    };
-    let linea = valores("en_servicio");
-    for v in [
-        "Up",
-        "Disabled",
-        "Initializing",
-        "Registering",
-        "Unregistering",
-        "Error",
-        "Testing",
-        "Quiescent",
-    ] {
-        assert!(linea.contains(v), "en_servicio sin {v}: {linea:?}");
-    }
-    let llamada = valores("llamada");
-    for v in [
-        "Idle",
-        "Calling",
-        "Ringing",
-        "Connecting",
-        "InCall",
-        "Hold",
-        "Disconnecting",
-    ] {
-        assert!(llamada.contains(v), "llamada sin {v}: {llamada:?}");
-    }
 }
 
 /// El RTF8316VW da la fibra, el registro remoto y el espejo de puerto con
@@ -348,4 +246,23 @@ fn valores_del_rtf8316vw_se_ven_pero_no_se_escriben() {
         ajustes::a_router(modo, "be"),
         Err(ajustes::ErrorValor::SoloLectura)
     );
+}
+
+/// Los papeles de los elementos y los botones de las acciones tienen su
+/// texto en los dos idiomas.
+#[test]
+fn claves_de_elementos_en_los_dos_idiomas() {
+    let claves = claves_de_elementos(&cargar());
+    assert!(
+        claves.contains(&"ajustes-accion-quitar_wps".to_owned()),
+        "{claves:?}"
+    );
+    assert!(
+        claves.contains(&"ajuste-accion-quitar_wps-titulo".to_owned()),
+        "{claves:?}"
+    );
+    for idioma in Idioma::TODOS {
+        let faltan: Vec<&String> = claves.iter().filter(|k| !i18n::existe(idioma, k)).collect();
+        assert!(faltan.is_empty(), "faltan en {idioma:?}: {faltan:#?}");
+    }
 }

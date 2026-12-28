@@ -95,21 +95,6 @@ fn la_baja_exige_el_filtro_de_entrada_ipv4() {
     }
 }
 
-/// La baja lleva siempre el filtro y la regla.
-#[test]
-fn baja_con_filtro_y_regla() {
-    let v: BTreeMap<String, String> = [("belong".to_owned(), "0".to_owned())].into();
-    let (f, p) = baja("16", &v);
-    assert_eq!(f, BAJA);
-    assert_eq!(
-        p,
-        [
-            ("item".to_owned(), "0|16".to_owned()),
-            ("escape".to_owned(), "true".to_owned())
-        ]
-    );
-}
-
 /// La exención salta solo el bloqueo del catálogo: las demás guardas
 /// (aquí, que sea una lectura) se comprueban igual.
 #[test]

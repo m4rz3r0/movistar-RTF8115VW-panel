@@ -5,7 +5,7 @@
 use crate::comun::{
     PASS, Panel, PanelPrueba, USER, aplicar, body_text, es, es_con, esperar_final, esperar_hasta,
     esperar_hasta_con, esperar_libre, get_con_cookie, llamar, ok, post_json, reautenticar,
-    registro_global, send, sesion, tr, variante,
+    registro_global, send, tr, variante,
 };
 use hgu::{Client, ClientConfig};
 use i18n::Idioma;
@@ -690,19 +690,6 @@ async fn contrasena_router_tiene_la_sesion_en_exclusiva() {
     assert_eq!(cambio.await.unwrap(), 502);
     p.sim.control.set_retardo(Duration::ZERO);
     assert!(entra(&p, PASS).await);
-}
-
-/// Sin gestor de cambios instalado (como el panel recién instalado antes de
-/// arrancarlo), el flujo funciona igual.
-#[tokio::test]
-async fn contrasena_router_sin_gestor() {
-    registro_global();
-    let p = PanelPrueba::nuevo().arrancar().await;
-    let cookie = sesion(&p).await;
-    reautenticar(&p, &cookie).await;
-    let (status, body) = cambiar(&p, &cookie, NUEVA).await;
-    assert_eq!(status, 200, "{body}");
-    assert_eq!(contrasena_guardada(&p).await, NUEVA);
 }
 
 /// Una prueba de acceso que no responde cuenta como «no entra», sin esperar

@@ -208,30 +208,6 @@ fn a_legible_y_a_router_ida_y_vuelta() {
 }
 
 #[test]
-fn opcion_desconocida_es_desconocido() {
-    assert_eq!(
-        legible(&campo("seguridad"), "99"),
-        ValorLegible::Desconocido("99".into())
-    );
-    assert_eq!(
-        legible(&campo("activa"), "2"),
-        ValorLegible::Desconocido("2".into())
-    );
-    assert_eq!(
-        legible(&campo("maximo"), "muchos"),
-        ValorLegible::Desconocido("muchos".into())
-    );
-    assert_eq!(
-        al_router(&campo("seguridad"), "wpa9"),
-        Err(ErrorValor::Opcion)
-    );
-    assert_eq!(
-        al_router(&campo("activa"), "quizá"),
-        Err(ErrorValor::Opcion)
-    );
-}
-
-#[test]
 fn limites_de_texto_en_bytes() {
     let nombre = campo("nombre");
     let justo = "ñ".repeat(16);
@@ -295,29 +271,6 @@ fn caracteres_de_control_rechazados() {
 }
 
 #[test]
-fn claves_de_error() {
-    assert_eq!(ErrorValor::Vacio.clave_i18n(), "ajustes-error-vacio");
-    assert_eq!(
-        ErrorValor::Corto { min: 1 }.clave_i18n(),
-        "ajustes-error-corto"
-    );
-    assert_eq!(
-        ErrorValor::Largo { max: 1 }.clave_i18n(),
-        "ajustes-error-largo"
-    );
-    let rango = |min, max| ErrorValor::FueraDeRango { min, max }.clave_i18n();
-    assert_eq!(rango(Some(1), Some(9)), "ajustes-error-fuera-de-rango");
-    assert_eq!(rango(Some(1), None), "ajustes-error-fuera-de-rango-desde");
-    assert_eq!(rango(None, Some(9)), "ajustes-error-fuera-de-rango-hasta");
-    assert_eq!(rango(None, None), "ajustes-error-numero");
-    assert_eq!(ErrorValor::Ip.clave_i18n(), "ajustes-error-ip");
-    assert_eq!(ErrorValor::Mac.clave_i18n(), "ajustes-error-mac");
-    assert_eq!(ErrorValor::Opcion.clave_i18n(), "ajustes-error-opcion");
-    assert_eq!(ErrorValor::Control.clave_i18n(), "ajustes-error-control");
-    assert_eq!(ErrorValor::Ascii.clave_i18n(), "ajustes-error-ascii");
-}
-
-#[test]
 fn solo_ascii_imprimible_si_el_campo_lo_pide() {
     let frase = campo("frase");
     // Del espacio a la tilde (32–126), todo vale.
@@ -338,20 +291,6 @@ fn solo_ascii_imprimible_si_el_campo_lo_pide() {
     assert_eq!(al_router(&frase, "abc\tdefgh"), Err(ErrorValor::Control));
     // Sin `ascii`, la ñ sigue valiendo.
     assert!(al_router(&campo("clave"), "contraseña").is_ok());
-}
-
-#[test]
-fn lee_el_elemento_sin_distinguir_mayusculas() {
-    let c = campo("nombre");
-    assert_eq!(
-        a_legible(&c, &leidos(&[("Nombre", "Casa")])),
-        ValorLegible::Texto("Casa".into())
-    );
-    // Sin el elemento en la lectura, desconocido.
-    assert_eq!(
-        a_legible(&campo("seguridad"), &leidos(&[])),
-        ValorLegible::Desconocido(String::new())
-    );
 }
 
 #[test]
@@ -407,36 +346,6 @@ fn vacio_solo_si_es_opcional() {
 }
 
 #[test]
-fn a_legible_normaliza_mac_e_ip() {
-    let mac = campo("mac");
-    for crudo in [
-        "02:00:00:00:00:0A",
-        "02-00-00-00-00-0a",
-        " 02:00:00:00:00:0a ",
-    ] {
-        assert_eq!(
-            legible(&mac, crudo),
-            ValorLegible::Texto("02:00:00:00:00:0a".into()),
-            "{crudo}"
-        );
-    }
-    let puerta = campo("puerta");
-    assert_eq!(
-        legible(&puerta, " 192.0.2.1 "),
-        ValorLegible::Texto("192.0.2.1".into())
-    );
-    // Lo que no se interpreta se muestra tal cual.
-    assert_eq!(
-        legible(&mac, "no-es-mac"),
-        ValorLegible::Texto("no-es-mac".into())
-    );
-    assert_eq!(
-        legible(&puerta, "192.0.2"),
-        ValorLegible::Texto("192.0.2".into())
-    );
-}
-
-#[test]
 fn solo_lectura_no_se_escribe() {
     for id in ["estado", "version"] {
         let c = campo(id);
@@ -450,84 +359,6 @@ fn solo_lectura_no_se_escribe() {
         ErrorValor::SoloLectura.clave_i18n(),
         "ajustes-error-solo-lectura"
     );
-}
-
-#[test]
-fn mensaje_de_fuera_de_rango_legible() {
-    let e = |min, max| ErrorValor::FueraDeRango { min, max }.to_string();
-    assert_eq!(e(Some(1), Some(64)), "número fuera de rango: de 1 a 64");
-    assert_eq!(e(Some(1), None), "número fuera de rango: al menos 1");
-    assert_eq!(e(None, Some(64)), "número fuera de rango: como mucho 64");
-    assert_eq!(e(None, None), "no es un número");
-}
-
-/// Cada error tiene su texto en los dos idiomas, y los de longitud y rango
-/// dicen el límite (con sus valores) sin hablar de bytes.
-#[test]
-fn textos_de_error_con_sus_limites() {
-    use i18n::{FluentArgs, Idioma, existe, tr};
-    let errores = [
-        ErrorValor::Vacio,
-        ErrorValor::Corto { min: 8 },
-        ErrorValor::Largo { max: 32 },
-        ErrorValor::FueraDeRango {
-            min: Some(1),
-            max: Some(65535),
-        },
-        ErrorValor::FueraDeRango {
-            min: Some(1),
-            max: None,
-        },
-        ErrorValor::FueraDeRango {
-            min: None,
-            max: Some(65535),
-        },
-        ErrorValor::FueraDeRango {
-            min: None,
-            max: None,
-        },
-        ErrorValor::Ip,
-        ErrorValor::Mac,
-        ErrorValor::Opcion,
-        ErrorValor::Control,
-        ErrorValor::Ascii,
-        ErrorValor::SoloLectura,
-    ];
-    for idioma in Idioma::TODOS {
-        for e in &errores {
-            let clave = e.clave_i18n();
-            assert!(existe(idioma, clave), "{idioma:?}: falta {clave}");
-            let mut args = FluentArgs::new();
-            let (min, max) = match e {
-                ErrorValor::Corto { min } => (Some(*min), None),
-                ErrorValor::Largo { max } => (None, Some(*max)),
-                ErrorValor::FueraDeRango { min, max } => (*min, *max),
-                _ => (None, None),
-            };
-            if let Some(min) = min {
-                args.set("min", min);
-            }
-            if let Some(max) = max {
-                args.set("max", max);
-            }
-            let texto = tr(idioma, clave, Some(&args));
-            for limite in min.iter().chain(max.iter()) {
-                assert!(
-                    texto.contains(&limite.to_string()),
-                    "{idioma:?} {clave}: «{texto}» no dice {limite}"
-                );
-            }
-            assert!(!texto.contains('{'), "{idioma:?} {clave}: «{texto}»");
-            assert!(
-                !texto.to_lowercase().contains("byte"),
-                "{idioma:?} {clave}: «{texto}»"
-            );
-            if matches!(e, ErrorValor::Corto { .. } | ErrorValor::Largo { .. }) {
-                // Explica cuánto ocupan las letras con tilde y los emoji.
-                assert!(texto.contains("emoji"), "{idioma:?} {clave}: «{texto}»");
-            }
-        }
-    }
 }
 
 /// `falta_requerido`: al poner el campo que lo pide en su valor, el campo

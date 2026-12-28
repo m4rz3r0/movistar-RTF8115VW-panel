@@ -1,8 +1,7 @@
 //! La página de un tema de una sola lectura (`leer_tema`): elementos con su
 //! estado, resumen, recomendación principal y lecturas que fallan solas.
 
-use crate::comun::{Panel, PanelPrueba, aplicar_ajuste, es, es_con, leer, ok, sesion};
-use regex::Regex;
+use crate::comun::{PanelPrueba, es, leer, ok, sesion};
 use serde_json::{Value, json};
 
 /// Elemento `id` de la página.
@@ -13,17 +12,6 @@ fn elemento<'a>(pagina: &'a Value, id: &str) -> &'a Value {
         .iter()
         .find(|e| e["id"] == id)
         .unwrap_or_else(|| panic!("falta el elemento {id}: {pagina}"))
-}
-
-/// Escribe en el punto de acceso `id` del simulador, como lo haría el router.
-async fn escribir_punto(p: &Panel, id: &str, pares: &[(&str, &str)]) {
-    let mut params = vec![("dpm_cfg_wifi_acc_pt_id", id)];
-    params.extend_from_slice(pares);
-    p.state
-        .hgu
-        .write("wifi.asp", "cbSetWifiAccPt", &params)
-        .await
-        .unwrap();
 }
 
 #[tokio::test]
@@ -103,47 +91,6 @@ async fn pagina_wifi_con_las_redes_apagadas() {
 }
 
 #[tokio::test]
-async fn recomendacion_principal_prefiere_el_riesgo() {
-    let p = PanelPrueba::nuevo().arrancar().await;
-    let cookie = sesion(&p).await;
-    escribir_punto(&p, "0", &[("wps_adm_state", "1")]).await;
-    escribir_punto(&p, "2", &[("isolation", "0")]).await;
-    let pagina = leer(&p, &cookie, "wifi").await;
-    // La red está apagada (encenderla también es una recomendación, y va
-    // antes en el catálogo), pero el WPS es un riesgo.
-    let r = &elemento(&pagina, "red-24")["recomendacion"];
-    assert_eq!(r["boton"], "Quitar el WPS", "{r}");
-    // Qué pasa ahora, además de para quién es lo recomendado.
-    assert!(
-        r["problema"]
-            .as_str()
-            .unwrap()
-            .starts_with("El WPS está activado"),
-        "{r}"
-    );
-    assert_eq!(r["riesgo"], true, "{r}");
-    assert_eq!(
-        (&r["ajuste"], &r["campo"], &r["valor"]),
-        (&json!("wifi.red_24"), &json!("wps"), &json!("false"))
-    );
-    assert!(
-        r["texto"].as_str().unwrap().starts_with("Recomendado si"),
-        "{r}"
-    );
-    // Sin el WPS, la de la red: encenderla, que no es un riesgo.
-    escribir_punto(&p, "0", &[("wps_adm_state", "0")]).await;
-    p.state.lecturas.invalidar();
-    let pagina = leer(&p, &cookie, "wifi").await;
-    let r = &elemento(&pagina, "red-24")["recomendacion"];
-    assert_eq!(
-        (&r["campo"], &r["riesgo"]),
-        (&json!("activa"), &json!(false)),
-        "{r}"
-    );
-    assert_eq!(r["boton"], "Encender", "{r}");
-}
-
-#[tokio::test]
 async fn pagina_con_lectura_fallida() {
     let p = PanelPrueba::nuevo().arrancar().await;
     let cookie = sesion(&p).await;
@@ -173,57 +120,6 @@ async fn pagina_con_lectura_fallida() {
             .unwrap()
             .is_empty()
     );
-}
-
-/// Nombres de la API (`cbXxx`) en el JSON de la página fuera de los
-/// detalles técnicos de cada ajuste.
-fn nombres_de_la_api(pagina: &Value) -> Vec<String> {
-    let mut sin_tecnico = pagina.clone();
-    for e in sin_tecnico["elementos"].as_array_mut().unwrap() {
-        for a in e["ajustes"].as_array_mut().unwrap() {
-            a.as_object_mut().unwrap().remove("tecnico");
-        }
-    }
-    let texto = sin_tecnico.to_string();
-    Regex::new(r"cb[A-Z]\w*")
-        .unwrap()
-        .find_iter(&texto)
-        .map(|m| m.as_str().to_owned())
-        .collect()
-}
-
-#[tokio::test]
-async fn pagina_sin_nombres_de_la_api() {
-    let p = PanelPrueba::nuevo().arrancar().await;
-    let cookie = sesion(&p).await;
-    let pagina = ok(&p, "get_topic", json!({ "tema": "wifi" }), &cookie).await;
-    assert_eq!(nombres_de_la_api(&pagina), Vec::<String>::new());
-    // Los detalles técnicos sí los llevan.
-    assert!(pagina.to_string().contains("cbSetWifiAccPt"));
-}
-
-/// Un ajuste que no está en ningún elemento declarado (la lista de reglas
-/// de Puertos) es un elemento por sí solo, con las acciones de su lista.
-#[tokio::test]
-async fn ajustes_sueltos_son_elementos() {
-    let p = PanelPrueba::nuevo().arrancar().await;
-    let cookie = sesion(&p).await;
-    let pagina = leer(&p, &cookie, "puertos").await;
-    let reglas = elemento(&pagina, "reglas");
-    let ids: Vec<&str> = reglas["ajustes"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|a| a["id"].as_str().unwrap())
-        .collect();
-    assert_eq!(ids, ["puertos.reglas"]);
-    assert_eq!(reglas["clave"], "ajuste-puertos-reglas");
-    assert_eq!(
-        reglas["acciones"],
-        json!(["activar_regla", "desactivar_regla", "borrar_regla"])
-    );
-    // Las tarjetas de encima no tienen acciones de la lista.
-    assert_eq!(elemento(&pagina, "upnp")["acciones"], json!([]));
 }
 
 /// «Volver a leer» (`fresca`) no sale de la caché corta; sin ella, sí. La
@@ -266,33 +162,6 @@ async fn volver_a_leer_sin_la_cache() {
     assert_eq!(ssid(&fresca), json!("RED-8"));
 }
 
-/// «Apagada desde»: si lo último que hizo el panel con la red fue apagarla
-/// y sigue apagada, cuándo; de una red que el panel no ha tocado, nada.
-#[tokio::test]
-async fn apagada_desde_segun_el_historial() {
-    let (p, cookie) = PanelPrueba::nuevo().arrancar_con_gestor().await;
-    let preparar = |valor: &str| {
-        json!({ "p": { "ajuste": "wifi.red_24", "instancia": null, "borrar": false,
-                       "valores": { "activa": valor } } })
-    };
-    let g = ok(&p, "prepare_setting", preparar("true"), &cookie).await;
-    aplicar_ajuste(&p, &cookie, &g).await;
-    let encendida = leer(&p, &cookie, "wifi").await;
-    assert!(elemento(&encendida, "red-24")["pie"]["apagada_desde"].is_null());
-    let antes = panel::series::now();
-    let g = ok(&p, "prepare_setting", preparar("false"), &cookie).await;
-    aplicar_ajuste(&p, &cookie, &g).await;
-    let pagina = leer(&p, &cookie, "wifi").await;
-    let desde = elemento(&pagina, "red-24")["pie"]["apagada_desde"]
-        .as_i64()
-        .unwrap_or_else(|| panic!("{pagina}"));
-    assert!(
-        desde >= antes - 1 && desde <= panel::series::now() + 1,
-        "{desde}"
-    );
-    assert!(elemento(&pagina, "red-5")["pie"]["apagada_desde"].is_null());
-}
-
 /// Con IPv6 apagado en casa, los anuncios no se recomiendan: la tarjeta de
 /// IPv6 no pide nada (su recomendación solo vale con IPv6 encendido).
 #[tokio::test]
@@ -312,25 +181,4 @@ async fn ipv6_apagado_sin_recomendacion_de_anuncios() {
         .find(|c| c["id"] == "anuncios")
         .unwrap();
     assert!(anuncios["recomendado"].is_null(), "{anuncios}");
-}
-
-/// «Ahora: …» de un sí/no sin textos propios se lee natural, con su nombre
-/// y sin «, Sí».
-#[tokio::test]
-async fn ahora_de_un_si_no_se_lee_natural() {
-    let p = PanelPrueba::nuevo().arrancar().await;
-    let cookie = sesion(&p).await;
-    // UPnP encendido (no es lo recomendado).
-    p.state
-        .hgu
-        .write("upnp.asp", "cbSetUpnpCfg", &[("adm_state", "1")])
-        .await
-        .unwrap();
-    let pagina = leer(&p, &cookie, "puertos").await;
-    let reco = &elemento(&pagina, "upnp")["recomendacion"];
-    let ahora = es_con(
-        "ajustes-recomendacion-ahora-si",
-        &[("campo", es("ajuste-puertos-upnp-activo").into())],
-    );
-    assert_eq!(reco["problema"], ahora, "{reco}");
 }

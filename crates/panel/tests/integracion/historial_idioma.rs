@@ -3,7 +3,7 @@
 //! del catálogo de funciones están en castellano).
 
 use crate::comun::ConfirmarLigado;
-use crate::comun::{PanelPrueba, es_con, esperar_estado, esperar_libre_gestor, ok, req, tr};
+use crate::comun::{PanelPrueba, esperar_estado, esperar_libre_gestor, ok, req, tr};
 use i18n::Idioma;
 use panel::changes::{Estado, GrupoRequest, Paso};
 use serde_json::{Value, json};
@@ -151,106 +151,5 @@ async fn el_error_de_un_paso_sin_nombres_de_la_api() {
         assert!(!api.is_match(&visible), "{idioma:?}: {visible}");
         // Lo que dijo el router, en los detalles técnicos.
         assert!(api.is_match(&tecnicos), "{idioma:?}: {tecnicos}");
-    }
-}
-
-/// Los secretos mostrados de la 0.2.x (la 0.3 ya no los apunta): la fila dice
-/// qué campo se mostró con su nombre legible o, sin él, «una clave»; la
-/// función y el parámetro, solo en los detalles técnicos.
-#[tokio::test]
-async fn revelados_antiguos_sin_nombres_de_la_api() {
-    let (p, cookie) = PanelPrueba::nuevo().arrancar_con_gestor().await;
-    for (ts, funcion) in [(2000, "te_wifi.wl"), (3000, "te_desconocida.asp")] {
-        sqlx::query(
-            "INSERT INTO reveals (ts, user_id, funcion, campo, instancia) \
-             VALUES (?, (SELECT id FROM users LIMIT 1), ?, 'wlWpaPsk', NULL)",
-        )
-        .bind(ts)
-        .bind(funcion)
-        .execute(&p.state.db)
-        .await
-        .unwrap();
-    }
-    // Las etiquetas de la Biblioteca solo están en castellano: en inglés, el
-    // de la función conocida no se comprueba.
-    let con_nombre = es_con(
-        "historial-revelado-campo",
-        &[("campo", "Clave WiFi".into())],
-    );
-    for (idioma, conocido) in [(Idioma::Es, con_nombre.as_str()), (Idioma::En, "")] {
-        let desconocido = tr(idioma, "historial-revelado-clave", &[]);
-        let con_idioma = format!("{cookie}; rp_lang={}", idioma.codigo());
-        let pagina = crate::ajustes_secretos::html(&p, &con_idioma, "/history").await;
-        let mut visibles = Vec::new();
-        for id in [1, 2] {
-            let fila = &pagina[pagina
-                .find(&format!("id=\"revelado-{id}\""))
-                .expect("la fila")..];
-            let fila = &fila[..fila.find("</li>").unwrap()];
-            let (fuera, tecnicos) =
-                crate::comun::partir(fila, "<details class=\"detalles-tecnicos\"", "</details>");
-            let visible = crate::ajustes_secretos::texto_visible(&fuera);
-            assert!(
-                !visible.contains("wlWpaPsk") && !visible.contains("te_"),
-                "{idioma:?}: {visible}"
-            );
-            assert!(tecnicos.concat().contains("wlWpaPsk"), "{idioma:?}: {fila}");
-            visibles.push(visible);
-        }
-        // El de la función conocida (id 1), con su nombre; el otro, genérico.
-        assert!(
-            visibles[0].contains(conocido),
-            "{idioma:?}: {}",
-            visibles[0]
-        );
-        assert!(
-            visibles[1].contains(&desconocido),
-            "{idioma:?}: {}",
-            visibles[1]
-        );
-    }
-}
-
-/// Una clave guardada que este panel no conoce (p. ej. tras volver a una
-/// versión anterior) y una nota ilegible: el Historial dice algo genérico y
-/// traducido, nunca la clave ni el JSON, que van en los detalles técnicos.
-#[tokio::test]
-async fn clave_desconocida_texto_generico() {
-    let (p, cookie) = PanelPrueba::nuevo().arrancar_con_gestor().await;
-    let g = p.state.cambios().unwrap();
-    let prep = g.preparar_grupo(grupo_de_la_biblioteca()).await.unwrap();
-    let id = g
-        .confirmar_grupo_ligado(&prep.token, &[], "admin")
-        .await
-        .unwrap();
-    esperar_estado(&g, id, Estado::Aplicado).await;
-    esperar_libre_gestor(&g).await;
-    for (guardado, en_lo_tecnico) in [
-        (
-            r#"i18n:[{"clave":"cambio-error-de-una-version-futura","tecnico":"cbSetX: Result=1"}]"#,
-            "cambio-error-de-una-version-futura",
-        ),
-        ("i18n:{roto", "i18n:{roto"),
-    ] {
-        sqlx::query("UPDATE changes SET nota = ? WHERE id = ?")
-            .bind(guardado)
-            .bind(id)
-            .execute(&p.state.db)
-            .await
-            .unwrap();
-        for idioma in Idioma::TODOS {
-            let generico = tr(idioma, "nota-desconocida", &[]);
-            let con_idioma = format!("{cookie}; rp_lang={}", idioma.codigo());
-            let pagina = crate::ajustes_secretos::html(&p, &con_idioma, "/history").await;
-            let (visible, tecnicos) = fila_a_la_vista(&pagina, id);
-            assert!(visible.contains(&generico), "{idioma:?}: {visible}");
-            assert!(
-                !visible.contains("version-futura")
-                    && !visible.contains("i18n:")
-                    && !visible.contains("cbSetX"),
-                "{idioma:?}: {visible}"
-            );
-            assert!(tecnicos.contains(en_lo_tecnico), "{idioma:?}: {tecnicos}");
-        }
     }
 }

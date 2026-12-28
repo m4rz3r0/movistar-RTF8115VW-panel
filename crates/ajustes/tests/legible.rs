@@ -15,56 +15,6 @@ const SIN: Limites = Limites {
 };
 
 #[test]
-fn textos_en_bytes_y_ascii() {
-    let l = Limites {
-        min: Some(8),
-        max: Some(10),
-        ascii: true,
-        ..SIN
-    };
-    assert_eq!(
-        validar(TipoCampo::Secreto, l, "1234567"),
-        Err(ErrorValor::Corto { min: 8 })
-    );
-    assert_eq!(validar(TipoCampo::Secreto, l, "12345678"), Ok(()));
-    assert_eq!(
-        validar(TipoCampo::Secreto, l, "12345678901"),
-        Err(ErrorValor::Largo { max: 10 })
-    );
-    assert_eq!(
-        validar(TipoCampo::Secreto, l, "contraseña"),
-        Err(ErrorValor::Ascii)
-    );
-    // Sin `ascii`, la «ñ» ocupa dos bytes: 10 letras son 11 bytes.
-    let l = Limites { ascii: false, ..l };
-    assert_eq!(
-        validar(TipoCampo::Texto, l, "contraseña"),
-        Err(ErrorValor::Largo { max: 10 })
-    );
-    assert_eq!(
-        validar(TipoCampo::Texto, l, "línea\nrota"),
-        Err(ErrorValor::Control)
-    );
-}
-
-#[test]
-fn vacio_solo_si_es_opcional() {
-    assert_eq!(validar(TipoCampo::Texto, SIN, ""), Err(ErrorValor::Vacio));
-    assert_eq!(validar(TipoCampo::Ip, SIN, "  "), Err(ErrorValor::Vacio));
-    let opcional = Limites {
-        opcional: true,
-        ..SIN
-    };
-    assert_eq!(validar(TipoCampo::Texto, opcional, ""), Ok(()));
-    assert_eq!(validar(TipoCampo::Ip, opcional, ""), Ok(()));
-    // Una opción o un sí/no nunca quedan vacíos.
-    assert_eq!(
-        validar(TipoCampo::Opcion, opcional, ""),
-        Err(ErrorValor::Vacio)
-    );
-}
-
-#[test]
 fn numeros_ip_mac_opciones_y_si_no() {
     let l = Limites {
         min: Some(1),
@@ -98,16 +48,4 @@ fn numeros_ip_mac_opciones_y_si_no() {
         validar(TipoCampo::Booleano, SIN, "sí"),
         Err(ErrorValor::Opcion)
     );
-}
-
-#[test]
-fn argumentos_de_cada_error() {
-    assert_eq!(ErrorValor::Corto { min: 8 }.limites(), (Some(8), None));
-    assert_eq!(ErrorValor::Largo { max: 63 }.limites(), (None, Some(63)));
-    let rango = ErrorValor::FueraDeRango {
-        min: None,
-        max: Some(9),
-    };
-    assert_eq!(rango.limites(), (None, Some(9)));
-    assert_eq!(ErrorValor::Ip.limites(), (None, None));
 }

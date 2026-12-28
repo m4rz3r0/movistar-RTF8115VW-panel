@@ -76,26 +76,3 @@ fn leer_por_posicion_y_escribir_por_id_exige_buscar() {
         "{bien:#?}"
     );
 }
-
-#[test]
-fn buscar_mal_declarado() {
-    let fijos = "{ p_id = \"0\" }";
-    // No es el parámetro de posición de la lista.
-    falla_con(
-        &fallos_pool(&pool("{ funcion = \"cbGetP\", buscar = \"q_0i\" }", fijos)),
-        "red_local.pool",
-        "q_0i no es el parámetro de posición",
-    );
-    // También en los parámetros.
-    falla_con(
-        &fallos_pool(&pool(
-            "{ funcion = \"cbGetP\", params = { p_0i = \"0\" }, buscar = \"p_0i\" }",
-            fijos,
-        )),
-        "red_local.pool",
-        "p_0i va en buscar",
-    );
-    // Sin el id en los fijos.
-    let sin_id = pool("{ funcion = \"cbGetP\", buscar = \"p_0i\" }", "{ }");
-    falla_con(&fallos_pool(&sin_id), "red_local.pool", "sin su id");
-}

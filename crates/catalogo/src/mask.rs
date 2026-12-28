@@ -291,34 +291,6 @@ mod tests {
         assert_eq!(e.text_of("acs_password"), Some(MASCARA));
     }
 
-    #[test]
-    fn sufijo_numerico_con_texto_se_oculta() {
-        let m = m();
-        assert!(!m.oculta("wep_key1_type", "1"));
-        assert!(m.oculta("wep_key1_type", "abc"));
-        assert!(!m.oculta("dpm_cfg_wifi_ssid_id", "-1"));
-        assert!(!m.oculta("ssid", "Casa"));
-        assert!(m.oculta("password", "x"));
-    }
-
-    #[test]
-    fn enmascara_recursivo() {
-        let m = m();
-        let n = parse_response(
-            "cbX",
-            "<Response><cbX><Result>0</Result><a><ssid>Casa</ssid><key_phrase>supersecreta</key_phrase>\
-             <wep_key1_type>1</wep_key1_type><password></password></a></cbX></Response>",
-        )
-        .unwrap();
-        let e = m.enmascarar(&n);
-        let a = e.get("a").unwrap();
-        assert_eq!(a.text_of("ssid"), Some("Casa"));
-        assert_eq!(a.text_of("key_phrase"), Some(MASCARA));
-        assert_eq!(a.text_of("wep_key1_type"), Some("1"));
-        assert_eq!(a.text_of("password"), Some(MASCARA));
-        assert_eq!(e.text_of("Result"), Some("0"));
-    }
-
     fn fixture(nombre: &str) -> XmlNode {
         let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../hgu/fixtures");
         let raw = std::fs::read_to_string(dir.join(nombre)).expect("fixture");

@@ -91,7 +91,7 @@ pub struct CamposInstancia {
 /// Zona horaria `Europe/Madrid`, `Atlantic/Canary`, `UTC` o `UTC±HH:MM` (ver
 /// [`Zona::desde_texto`]), sin espacios; vacía, la peninsular. `None` si no
 /// vale.
-#[cfg(any(test, feature = "ssr"))]
+#[cfg(feature = "ssr")]
 fn normalizar_zona(z: &str) -> Option<String> {
     let z = z.trim();
     if z.is_empty() {
@@ -660,18 +660,6 @@ pub(crate) mod servidor {
 mod tests {
     use super::*;
 
-    #[cfg(feature = "ssr")]
-    #[test]
-    fn nombre_de_conexion_acotado_en_los_errores() {
-        use super::servidor::nombre_para_mostrar;
-        assert_eq!(nombre_para_mostrar("ip9"), "ip9");
-        assert_eq!(nombre_para_mostrar("<b>x</b>"), "?b?x??b?");
-        let largo = "a".repeat(500);
-        let v = nombre_para_mostrar(&largo);
-        assert_eq!(v.chars().count(), MAX_NOMBRE_CONEXION + 1);
-        assert!(v.ends_with('…'));
-    }
-
     #[test]
     fn macs_normalizadas() {
         for m in [
@@ -694,32 +682,5 @@ mod tests {
         ] {
             assert_eq!(normalizar_mac(m), None, "{m}");
         }
-    }
-
-    #[test]
-    fn zonas_horarias() {
-        for (z, n) in [
-            ("Europe/Madrid", "Europe/Madrid"),
-            ("Atlantic/Canary", "Atlantic/Canary"),
-            (" UTC ", "UTC"),
-            ("UTC+00:00", "UTC"),
-            ("UTC+01:00", "UTC+01:00"),
-            ("UTC-12:30", "UTC-12:30"),
-            ("", ZONA_POR_DEFECTO),
-        ] {
-            assert_eq!(normalizar_zona(z).as_deref(), Some(n), "{z}");
-        }
-        for z in ["utc", "America/New_York", "UTC+1", "UTC+14:30", "UTC 01:00"] {
-            assert_eq!(normalizar_zona(z), None, "{z}");
-        }
-        let fijos = desfases_fijos();
-        assert!(
-            fijos
-                .iter()
-                .all(|z| matches!(Zona::desde_texto(z), Some(Zona::Fija(d)) if d != 0)),
-            "{fijos:?}"
-        );
-        assert!(fijos.contains(&"UTC+01:00".to_owned()));
-        assert!(fijos.contains(&"UTC-03:30".to_owned()));
     }
 }

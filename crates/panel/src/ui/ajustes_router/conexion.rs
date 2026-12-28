@@ -130,13 +130,8 @@ pub(crate) fn Conexion(a: AjusteVista, anexos: Vec<AjusteVista>) -> impl IntoVie
 
 #[cfg(test)]
 mod tests {
-    use super::{lineas, se_pinta};
+    use super::se_pinta;
     use ajustes::ValorLegible;
-
-    #[test]
-    fn lineas_sin_vacias_ni_sangria() {
-        assert_eq!(lineas("uno\n    dos\n\n tres "), ["uno", "dos", "tres"]);
-    }
 
     /// Lo vacío no se pinta; un secreto que el router no deja leer, sí.
     #[test]

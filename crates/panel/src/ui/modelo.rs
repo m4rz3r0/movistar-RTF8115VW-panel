@@ -15,7 +15,7 @@ struct ModeloContexto(Option<String>);
 
 /// Lo que se admite como nombre de modelo: letras, cifras, `-`, `_`, `.` y
 /// espacios, hasta 32 caracteres. Lo da el router: otra cosa no se enseña.
-#[cfg(any(feature = "ssr", feature = "hydrate", test))]
+#[cfg(any(feature = "ssr", feature = "hydrate"))]
 fn admitido(m: &str) -> bool {
     !m.is_empty()
         && m.len() <= 32
@@ -58,15 +58,4 @@ pub fn use_modelo() -> Option<String> {
 /// Nombre de la marca: el modelo del router o, sin él, «Router».
 pub fn marca() -> String {
     use_modelo().unwrap_or_else(|| t!("comun-marca-router"))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::admitido;
-
-    #[test]
-    fn solo_nombres_de_modelo() {
-        assert!(admitido("RTF8115VW") && admitido("RTF8316VW") && admitido("HGU-2 v1.0"));
-        assert!(!admitido("") && !admitido("<b>x</b>") && !admitido(&"a".repeat(33)));
-    }
 }

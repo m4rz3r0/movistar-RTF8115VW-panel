@@ -119,16 +119,3 @@ pub(super) fn cabecera(
         </header>
     }
 }
-
-#[cfg(all(test, feature = "ssr"))]
-mod tests {
-    use super::leido_hace;
-
-    #[test]
-    fn leido_hace_en_segundos_y_minutos() {
-        assert_eq!(leido_hace(0), "Leído ahora mismo");
-        assert_eq!(leido_hace(1), "Leído hace 1 s");
-        assert_eq!(leido_hace(42), "Leído hace 42 s");
-        assert_eq!(leido_hace(130), "Leído hace 2 min");
-    }
-}

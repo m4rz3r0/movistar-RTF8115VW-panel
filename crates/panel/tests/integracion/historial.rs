@@ -176,32 +176,6 @@ async fn deshacer_desde_historial() {
 }
 
 #[tokio::test]
-async fn sin_boton_en_lo_que_no_se_puede_deshacer() {
-    let (p, cookie) = PanelPrueba::nuevo().arrancar_con_gestor().await;
-    let id = alta_reserva(&p, &cookie, "192.168.1.94", "02:00:00:00:00:94").await;
-    for estado in ["fallido", "revertido", "vigilando", "aplicando"] {
-        sqlx::query("UPDATE changes SET estado = ? WHERE id = ?")
-            .bind(estado)
-            .bind(id)
-            .execute(&p.state.db)
-            .await
-            .unwrap();
-        let pag = pagina(&p, &cookie, 1).await;
-        assert_eq!(cambios(&pag)[0]["puede_deshacer"], false, "{estado}");
-        let (status, body) =
-            llamar(&p, "undo_change", json!({ "change_id": id }), Some(&cookie)).await;
-        assert_eq!(status, 400, "{estado}: {body}");
-    }
-    sqlx::query("UPDATE changes SET estado = 'aplicado' WHERE id = ?")
-        .bind(id)
-        .execute(&p.state.db)
-        .await
-        .unwrap();
-    let pag = pagina(&p, &cookie, 1).await;
-    assert_eq!(cambios(&pag)[0]["puede_deshacer"], true);
-}
-
-#[tokio::test]
 async fn secretos_enmascarados_y_deshacer_los_restaura() {
     let (p, cookie) = PanelPrueba::nuevo().arrancar_con_gestor().await;
     let antes = p

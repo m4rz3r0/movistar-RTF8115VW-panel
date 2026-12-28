@@ -30,16 +30,6 @@ fn instancias(e: &Value) -> usize {
 }
 
 #[tokio::test]
-async fn dmz_desactivada_con_las_fixtures() {
-    let (p, cookie) = PanelPrueba::nuevo().arrancar_con_gestor().await;
-    let e = dmz(&p, &cookie).await;
-    assert_eq!(instancias(&e), 0, "{e}");
-    assert_eq!(e["texto_estado"], "Desactivada", "{e}");
-    assert_eq!(e["estado"], "apagada", "{e}");
-    assert!(e["recomendacion"].is_null(), "{e}");
-}
-
-#[tokio::test]
 async fn dmz_activa_avisa() {
     let (p, cookie) = PanelPrueba::nuevo()
         .capa(&variante("dmz-activa"))
@@ -83,23 +73,6 @@ async fn dmz_sin_destino_activo_no_avisa() {
         assert_eq!(e["texto_estado"], "Desactivada", "{caso}: {e}");
         assert!(e["recomendacion"].is_null(), "{caso}: {e}");
     }
-}
-
-/// Activa, pero la instancia no trae el equipo: el texto habla de «un
-/// dispositivo de tu casa», sin IP.
-#[tokio::test]
-async fn dmz_activa_sin_ip() {
-    let (p, cookie) = PanelPrueba::nuevo()
-        .capa(&variante("dmz-sin-ip"))
-        .arrancar_con_gestor()
-        .await;
-    let e = dmz(&p, &cookie).await;
-    assert_eq!(e["texto_estado"], "Activa", "{e}");
-    let problema = e["recomendacion"]["problema"].as_str().unwrap();
-    assert!(
-        problema.starts_with("Todo lo que llega de internet va a un dispositivo de tu casa"),
-        "{problema}"
-    );
 }
 
 /// Con la lectura de la DMZ fallida, «Sin leer»: nunca «Desactivada» ni

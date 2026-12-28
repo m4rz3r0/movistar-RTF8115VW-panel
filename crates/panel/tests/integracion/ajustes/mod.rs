@@ -3,9 +3,8 @@
 //! el catálogo comprobado al arrancar.
 
 use crate::comun::{
-    Panel, PanelPrueba, aplicar, body_text, cambios_del_grupo, elemento, es, es_con, esperar_final,
-    esperar_libre, leer, llamar, ok, partir, post_json, preparar_ajuste, send, sesion,
-    tiempos_rapidos, variante,
+    Panel, PanelPrueba, body_text, cambios_del_grupo, elemento, es, es_con, esperar_final, leer,
+    llamar, ok, partir, post_json, preparar_ajuste, send, sesion, tiempos_rapidos, variante,
 };
 use axum::http::header;
 use panel::instancia::{self, claves};

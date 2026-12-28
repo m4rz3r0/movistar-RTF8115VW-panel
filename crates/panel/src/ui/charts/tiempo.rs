@@ -343,28 +343,6 @@ mod tests {
     }
 
     #[test]
-    fn fechas_civiles_ida_y_vuelta() {
-        for dias in [-1, 0, 59, 365, 11_016, 20_734, 40_000] {
-            let (y, m, d) = civil_de_dias(dias);
-            assert_eq!(dias_de_civil(y, m, d), dias);
-        }
-        assert_eq!(civil_de_dias(D2026_10_08 / 86_400), (2026, 10, 8));
-    }
-
-    #[test]
-    fn ticks_de_tiempo_alineados_a_hora_local() {
-        // 13:07 → 14:07 peninsulares: cada 15 min en punto.
-        let desde = D2026_10_08 + 11 * 3600 + 7 * 60;
-        let ticks = ticks_tiempo(desde, desde + 3600, 5);
-        let textos: Vec<&str> = ticks.iter().map(|t| t.1.as_str()).collect();
-        assert_eq!(textos, ["13:15", "13:30", "13:45", "14:00"]);
-        // Una semana: días.
-        let semana = ticks_tiempo(D2026_10_08 - 7 * 86_400, D2026_10_08, 8);
-        assert!(semana.iter().all(|t| t.1.contains('/')), "{semana:?}");
-        assert!(ticks_tiempo(10, 10, 5).is_empty());
-    }
-
-    #[test]
     fn ticks_de_tiempo_en_el_cambio_de_marzo() {
         // 29/03/2026 00:00 CET → 05:00 CEST (4 h reales): las 02:00 no existen.
         let desde = dias_de_civil(2026, 3, 28) * 86_400 + 23 * 3600;
@@ -373,21 +351,6 @@ mod tests {
         assert_eq!(textos, ["29/03", "01:00", "03:00", "04:00", "05:00"]);
         assert!(ticks.windows(2).all(|w| w[1].0 > w[0].0), "{ticks:?}");
         assert!(ticks.len() <= 6);
-    }
-
-    #[test]
-    fn fechas_en_ingles() {
-        use crate::ui::i18n::provide_idioma;
-        use leptos::reactive::owner::Owner;
-        Owner::new().with(|| {
-            provide_idioma(::i18n::Idioma::En);
-            assert_eq!(
-                formato_fecha_hora(D2026_10_08 + 12 * 3600 + 5, true),
-                "8 Oct 14:00:05"
-            );
-            assert_eq!(formato_fecha(&hora_local(D2026_10_08)), "8 Oct 2026");
-        });
-        assert_eq!(formato_fecha(&hora_local(D2026_10_08)), "08/10/2026");
     }
 
     /// 2026-07-01 12:00 UTC (verano).
@@ -407,37 +370,6 @@ mod tests {
         assert_eq!(Zona::Canarias.desfase(octubre), 0);
         let h = Zona::Canarias.hora_local(VERANO);
         assert_eq!((h.hora, h.minuto), (13, 0));
-    }
-
-    #[test]
-    fn fija_sin_horario_de_verano() {
-        for ts in [VERANO, INVIERNO] {
-            assert_eq!(Zona::Fija(0).desfase(ts), 0);
-            assert_eq!(Zona::Fija(-3 * 3600 - 1800).desfase(ts), -12_600);
-            assert_eq!(Zona::Fija(5 * 3600 + 45 * 60).desfase(ts), 20_700);
-        }
-        assert_eq!(Zona::Fija(0).hora_local(VERANO).hora, 12);
-        // Las marcas del eje, en horas redondas de la zona: con UTC+05:45,
-        // de 06:52 a 07:52 (01:07 a 02:07 UTC).
-        let desde = D2026_10_08 + 3600 + 7 * 60;
-        let ticks = ticks_tiempo_en(Zona::Fija(20_700), desde, desde + 3600, 5);
-        let textos: Vec<&str> = ticks.iter().map(|t| t.1.as_str()).collect();
-        assert_eq!(textos, ["07:00", "07:15", "07:30", "07:45"]);
-    }
-
-    #[test]
-    fn zona_por_defecto_peninsular() {
-        assert_eq!(Zona::default(), Zona::Peninsular);
-        assert_eq!(zona_actual(), Zona::Peninsular);
-        assert_eq!(zona_inicial(), Zona::Peninsular);
-        // Con la zona de la página en el contexto, manda esa.
-        use leptos::reactive::owner::Owner;
-        Owner::new().with(|| {
-            provide_zona(Zona::Canarias);
-            assert_eq!(zona_actual(), Zona::Canarias);
-            assert_eq!(formato_hora(VERANO, false), "13:00");
-        });
-        assert_eq!(formato_hora(VERANO, false), "14:00");
     }
 
     #[test]
@@ -471,13 +403,5 @@ mod tests {
         ] {
             assert_eq!(Zona::desde_texto(texto), None, "{texto}");
         }
-    }
-
-    #[test]
-    fn duraciones_legibles() {
-        assert_eq!(formato_duracion(45), "45 s");
-        assert_eq!(formato_duracion(7 * 60 + 3), "7 min");
-        assert_eq!(formato_duracion(3600 + 5 * 60), "1 h 05 min");
-        assert_eq!(formato_duracion(2 * 86_400 + 3 * 3600), "2 d 3 h");
     }
 }

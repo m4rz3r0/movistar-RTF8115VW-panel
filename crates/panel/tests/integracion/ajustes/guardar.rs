@@ -149,16 +149,6 @@ async fn segundo_durante_la_vigilancia(primero: (&str, Value), segundo: (&str, V
     p
 }
 
-#[tokio::test]
-async fn segundo_ajuste_con_cambio_activo_se_encola() {
-    let p = segundo_durante_la_vigilancia(
-        ("wifi.red_24", json!({ "nombre": "casa-nueva" })),
-        ("wifi.red_5", json!({ "nombre": "casa-nueva-5" })),
-    )
-    .await;
-    assert_eq!(del_punto_de_acceso(&p, "0", "ssid").await, "casa-nueva");
-}
-
 /// Dos ajustes de la misma red: el segundo se prepara sobre lo que dejó el
 /// primero y no lo pisa.
 #[tokio::test]

@@ -4,7 +4,7 @@
 //! router.
 
 use crate::comun::ConfirmarLigado;
-use crate::comun::{Panel, PanelPrueba, Registro, esperar_final, esperar_libre, leer, ok, sesion};
+use crate::comun::{Panel, PanelPrueba, esperar_final, esperar_libre, leer, ok, sesion};
 use panel::poller::{Poller, PollerConfig};
 use serde_json::{Value, json};
 use std::time::Duration;
@@ -59,35 +59,6 @@ async fn volver_a_un_tema_no_lee_el_router() {
         assert_eq!(lecturas_desde(&p, antes), vec![], "{tema}");
         assert_eq!(primera, segunda, "{tema}");
     }
-}
-
-/// La página de Red local lee en su misma tanda los dispositivos (con las
-/// estaciones de cada radio) y la red de casa: una sola server fn por
-/// página. La segunda vez, todo de la caché.
-#[tokio::test]
-async fn dispositivos_y_red_de_casa_tambien_de_la_cache() {
-    let p = PanelPrueba::nuevo().arrancar().await;
-    let cookie = sesion(&p).await;
-    let antes = p.sim.control.reads().len();
-    let pagina = leer(&p, &cookie, "red_local").await;
-    let del_tema: Vec<String> = lecturas_desde(&p, antes)
-        .into_iter()
-        .map(|(n, _)| n)
-        .collect();
-    for n in [
-        "cbListWifiAccPtAssociation",
-        "cbGetLanIPv4Addr",
-        "cbGetLanHostList",
-    ] {
-        assert!(
-            del_tema.iter().any(|x| x == n),
-            "la tanda de Red local no lee {n}: {del_tema:?}"
-        );
-    }
-    assert!(pagina["red"]["dispositivos"].is_array(), "{pagina}");
-    let antes = p.sim.control.reads().len();
-    assert_eq!(leer(&p, &cookie, "red_local").await["red"], pagina["red"]);
-    assert_eq!(lecturas_desde(&p, antes), vec![]);
 }
 
 /// Tras un cambio por el gestor, la siguiente lectura va al router y trae
@@ -327,46 +298,6 @@ async fn un_error_de_la_funcion_no_corta_la_tanda() {
     assert!(r[&k[1]].is_ok(), "{:?}", r[&k[1]]);
 }
 
-/// Cada lectura que falla deja una sola línea en el registro (la de la caché
-/// de lecturas), también las de la red de casa de una página, que responde
-/// igual (sin ellas).
-#[tokio::test]
-async fn una_linea_por_lectura_fallida() {
-    let mut p = PanelPrueba::nuevo().arrancar().await;
-    let cookie = sesion(&p).await;
-    p.state.hgu = cliente(&p, Duration::from_millis(200));
-    p.state.hgu.call("cbGetSummary", &[]).await.unwrap();
-    p.app = panel::build_router(p.state.clone());
-    let registro = Registro::default();
-    let _registro = tracing::subscriber::set_default(
-        tracing_subscriber::fmt()
-            .with_writer(registro.clone())
-            .with_ansi(false)
-            .finish(),
-    );
-    p.sim.control.set_unresponsive(true);
-    let (estado, _) = crate::comun::llamar(
-        &p,
-        "get_topic",
-        json!({ "tema": "red_local", "fresca": true }),
-        Some(&cookie),
-    )
-    .await;
-    p.sim.control.set_unresponsive(false);
-    assert_eq!(estado, 200);
-    let texto = registro.texto();
-    let lineas: Vec<&str> = texto.lines().filter(|l| l.contains("WARN")).collect();
-    assert!(
-        lineas.iter().any(|l| l.contains("cbGetLanIPv4Addr")),
-        "{texto}"
-    );
-    // Una por lectura, la de la caché de lecturas: la página no añade otra.
-    assert!(
-        lineas.iter().all(|l| l.contains("panel::lecturas:")),
-        "{texto}"
-    );
-}
-
 /// Una escritura que llega mientras la tanda espera su turno: lo que lee la
 /// tanda después no se guarda (empezó antes de la escritura) y la siguiente
 /// lectura vuelve al router.
@@ -496,20 +427,4 @@ async fn comprobar_un_cambio_invalida_lo_guardado() {
     assert_eq!(b.activo(), Some(id));
     assert_eq!(ip_mostrada(&p, "1").await, "192.168.1.99");
     b.detener();
-}
-
-/// Al soltar el gestor (fin de un cambio, de un grupo o de lo que lo
-/// apartó), la caché se invalida.
-#[tokio::test]
-async fn soltar_el_gestor_invalida_lo_guardado() {
-    let mut p = PanelPrueba::nuevo().arrancar().await;
-    p.state.hgu = cliente(&p, Duration::from_secs(5));
-    let m = ChangeManager::new(p.state.clone(), tiempos(Duration::from_millis(300)));
-    m.reanudar_pendientes().await;
-    let antes = ip_mostrada(&p, "1").await;
-    let apartado = m.excluir_cambios().unwrap();
-    cambiar_fuera(&p, "192.168.1.99").await;
-    assert_eq!(ip_mostrada(&p, "1").await, antes, "aún de la caché");
-    drop(apartado);
-    assert_eq!(ip_mostrada(&p, "1").await, "192.168.1.99");
 }

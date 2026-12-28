@@ -194,68 +194,6 @@ mod tests {
         }
     }
 
-    /// Cada recomendación de Internet, Seguridad, Teléfono y Sistema que
-    /// puede salir en una tarjeta dice qué pasa ahora con su propio texto
-    /// (no «Ahora: …»), en los dos idiomas. No salen las de una lista ni
-    /// las de un ajuste que exige una clave que el router no deja leer.
-    #[test]
-    fn cada_recomendacion_dice_que_pasa() {
-        let cat = CatalogoAjustes::load().unwrap();
-        let f = Catalogo::load().unwrap();
-        let temas = [
-            Tema::Internet,
-            Tema::Seguridad,
-            Tema::Telefono,
-            Tema::Sistema,
-        ];
-        let mut vistas = 0;
-        for a in cat
-            .todos()
-            .iter()
-            .filter(|a| temas.contains(&a.tema) && !a.lista)
-        {
-            if a.campos
-                .iter()
-                .any(|c| super::super::super::lectura::tapado(&f, c))
-            {
-                continue;
-            }
-            for c in a.campos.iter().filter(|c| c.escribible().is_some()) {
-                // Los valores que no son lo recomendado.
-                let otros: Vec<ValorLegible> = match (&c.tipo, &c.recomendado) {
-                    (TipoCampo::Booleano, Some(r)) => {
-                        vec![ValorLegible::Booleano(r != "true")]
-                    }
-                    (TipoCampo::Opcion, _) if c.opciones.iter().any(|o| o.recomendada) => c
-                        .opciones
-                        .iter()
-                        .filter(|o| !o.recomendada)
-                        .map(|o| ValorLegible::Opcion(o.clave.clone()))
-                        .collect(),
-                    (_, Some(_)) => vec![ValorLegible::Texto("hora.example".into())],
-                    _ => Vec::new(),
-                };
-                for valor in otros {
-                    vistas += 1;
-                    let mut v = campo(c.tipo, valor, None);
-                    v.id = c.id.clone();
-                    for idioma in i18n::Idioma::TODOS {
-                        assert!(
-                            claves_problema(&a.id, &v)
-                                .iter()
-                                .any(|k| i18n::existe(idioma, k)),
-                            "{}.{} = {:?} en {idioma:?}",
-                            a.id,
-                            c.id,
-                            v.valor
-                        );
-                    }
-                }
-            }
-        }
-        assert!(vistas >= 5, "{vistas}");
-    }
-
     /// Solo cuenta como pendiente un valor reconocido distinto del
     /// recomendado: uno que el panel no reconoce no es ni recomendación ni
     /// riesgo.

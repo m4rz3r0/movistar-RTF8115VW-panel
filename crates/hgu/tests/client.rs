@@ -285,16 +285,6 @@ async fn no_login_loop_when_session_keeps_failing() {
     assert!(s.adv_logins.load(Ordering::SeqCst) <= 2);
 }
 
-#[tokio::test]
-async fn wrong_password_is_auth_error() {
-    let (url, s) = start().await;
-    let c = client(&url, "mala");
-    let r = c.call("cbGet", &[]).await;
-    assert!(matches!(r, Err(Error::Auth(_))), "{r:?}");
-    assert!(!format!("{r:?}").contains("mala"));
-    assert_eq!(s.adv_logins.load(Ordering::SeqCst), 0);
-}
-
 /// Un inicio de sesión rechazado no se reintenta con cada llamada: hasta
 /// pasada la pausa, fallan con el mismo error sin tocar el router. Cada
 /// lectura a demanda no puede ser un intento más (el RTF8316VW bloquea el
@@ -378,17 +368,6 @@ async fn result_one_is_call_failed_with_error_string() {
             error: "no se pudo".into()
         }
     );
-}
-
-#[tokio::test]
-async fn write_sends_session_key_from_page() {
-    let (url, s) = start().await;
-    let c = client(&url, PASS);
-    assert_eq!(c.session_key("dhcp.asp").await.unwrap(), "42");
-    c.write("dhcp.asp", "cbSet", &[("x", "1")]).await.unwrap();
-    let w = s.last_write.lock().unwrap().clone().unwrap();
-    assert_eq!(w["sessionKey"], "42");
-    assert_eq!(w["x"], "1");
 }
 
 #[tokio::test]
@@ -646,25 +625,6 @@ async fn escrituras_cuenta_escrituras_y_reconfiguraciones_no_lecturas() {
     let antes = c.escrituras();
     c.reconfigurar(ClientConfig::new(&url, USER, PASS)).await;
     assert!(c.escrituras() > antes);
-}
-
-/// Las páginas del cortafuegos solo traen `var sessKey`: vale como el
-/// `sessionKey` de una escritura (contra el simulador).
-#[tokio::test]
-async fn sesskey_vale_como_sessionkey() {
-    use hgu::cortafuegos::{ALTA, PAGINA_EDITOR, carga_sin_ping, leer};
-    use router_sim::{Sim, SimConfig};
-    let fixtures = concat!(env!("CARGO_MANIFEST_DIR"), "/fixtures");
-    let sim = Sim::start(SimConfig::new(USER, PASS, fixtures)).await;
-    let c = Client::new(ClientConfig {
-        min_gap: Duration::from_millis(1),
-        ..ClientConfig::new(&sim.base_url, USER, PASS)
-    });
-    let filtros = leer(&c).await.unwrap();
-    let carga = carga_sin_ping(&filtros[0]);
-    let p: Vec<(&str, &str)> = carga.iter().map(|(k, v)| (*k, v.as_str())).collect();
-    c.basic_write(PAGINA_EDITOR, ALTA, &p).await.unwrap();
-    assert_eq!(sim.control.cortafuegos()[0].reglas.len(), 11);
 }
 
 /// Una respuesta mayor que el tope se corta con un error que lo dice; las

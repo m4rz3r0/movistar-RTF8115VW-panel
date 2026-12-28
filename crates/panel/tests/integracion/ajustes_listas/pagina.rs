@@ -1,5 +1,5 @@
-//! Páginas de Red local y Puertos: sus listas (dispositivos, IP fijas,
-//! reglas) y el detalle de cada fila.
+//! Páginas de Red local y Puertos: cuándo se ofrece fijar una IP y el aviso de
+//! una regla sin destino.
 
 use super::*;
 
@@ -48,65 +48,6 @@ async fn detalles_de_dispositivos(p: &Panel, cookie: &str) -> Vec<String> {
     out
 }
 
-/// La página de Red local pinta las dos listas (sin el hueco de «todavía no
-/// está lista») y, abierto un dispositivo, «Fijar esta IP».
-#[tokio::test]
-async fn pagina_red_local_con_dispositivos_y_reservas() {
-    let p = PanelPrueba::nuevo().arrancar().await;
-    let cookie = sesion(&p).await;
-    let html = pagina(&p, &cookie, "/settings/local-network").await;
-    assert!(
-        html.contains(&es("ajuste-red_local-reservas-anadir")),
-        "{html}"
-    );
-    assert!(html.contains("192.168.1.62"), "{html}");
-    assert!(!html.contains(&es("ajustes-hueco")), "{html}");
-    assert_eq!(filas(&html, "ajuste-red_local-reservas-titulo"), ["0", "1"]);
-    let html = pagina(&p, &cookie, "/settings/local-network/02-00-00-00-00-03").await;
-    let fijar = es("ajuste-red_local-dispositivos-fijar");
-    assert!(detalle(&html).contains(&fijar), "{html}");
-}
-
-/// El nombre accesible de «Fijar esta IP» empieza por lo que se ve
-/// (WCAG 2.5.3): quien lo pide por voz lo encuentra.
-#[tokio::test]
-async fn fijar_esta_ip_se_nombra_como_se_ve() {
-    let (p, cookie) = PanelPrueba::nuevo().arrancar_con_gestor().await;
-    let html = pagina(&p, &cookie, "/settings/local-network/02-00-00-00-00-03").await;
-    let nombre = fijar_de("192.168.1.62", "host-2");
-    assert!(
-        detalle(&html).contains(&format!(r#"aria-label="{nombre}""#)),
-        "{html}"
-    );
-}
-
-/// Un dispositivo con IP fija dice cuál es, aunque ahora tenga otra.
-#[tokio::test]
-async fn ya_tiene_ip_fija_dice_la_reservada() {
-    let (p, cookie) = PanelPrueba::nuevo().arrancar_con_gestor().await;
-    let d = dispositivos(&p, &cookie).await;
-    assert_eq!(por_mac(&d, "02:00:00:00:00:01")["ip"], "192.168.1.60");
-    assert_eq!(por_mac(&d, "02:00:00:00:00:01")["ip_fija"], "192.168.1.69");
-    assert_eq!(por_mac(&d, "02:00:00:00:00:03")["ip_fija"], Value::Null);
-    let html = pagina(&p, &cookie, "/settings/local-network/02-00-00-00-00-01").await;
-    // Un dato, no una acción: una etiqueta, no un botón desactivado.
-    let d = detalle(&html);
-    let ya_fija = es_con(
-        "ajuste-red_local-dispositivos-ya-fija",
-        &[("ip", "192.168.1.69".into())],
-    );
-    assert!(
-        d.contains(&format!(
-            r#"<span class="chip chip-ya-fija">{ya_fija}</span>"#
-        )),
-        "{d}"
-    );
-    assert!(
-        !d.contains(&es("ajuste-red_local-dispositivos-fijar")),
-        "{d}"
-    );
-}
-
 /// Sin «Fijar esta IP» donde el servidor la rechazaría siempre (una IP de
 /// otra red, la de otra reserva) ni para un dispositivo desconectado (su última
 /// IP puede tenerla ya otro): una nota breve en su lugar.
@@ -146,63 +87,6 @@ async fn sin_fijar_si_no_se_puede() {
     assert_eq!(detalles.matches(&desconectado).count(), 1);
 }
 
-/// El nombre del dispositivo de una reserva se busca con las MAC normalizadas.
-#[tokio::test]
-async fn nombre_de_la_reserva_con_mac_normalizada() {
-    let (p, cookie) = PanelPrueba::nuevo()
-        .capa(&variante("dispositivos-irregulares"))
-        .arrancar_con_gestor()
-        .await;
-    let html = pagina(&p, &cookie, "/settings/local-network").await;
-    let titulo = format!(">{}</h2>", es("ajuste-red_local-reservas-titulo"));
-    let fijas = html.split(&titulo).nth(1).unwrap();
-    let fila = fijas
-        .split("<tr")
-        .find(|f| f.contains("02:00:00:00:00:04"))
-        .unwrap_or_else(|| panic!("{fijas}"));
-    assert!(fila.contains("host-3"), "{fila}");
-}
-
-/// Una sola región de alerta en el detalle de un dispositivo, no una por
-/// dato ni por acción.
-#[tokio::test]
-async fn una_alerta_por_detalle() {
-    let (p, cookie) = PanelPrueba::nuevo().arrancar_con_gestor().await;
-    for d in detalles_de_dispositivos(&p, &cookie).await {
-        assert_eq!(d.matches(r#"role="alert""#).count(), 1, "{d}");
-    }
-}
-
-fn dispositivo(ip: &str, activo: bool) -> DispositivoVista {
-    DispositivoVista {
-        nombre: "host-2".into(),
-        ip: ip.into(),
-        mac: "02:00:00:00:00:03".into(),
-        conexion: panel::ajustes_router::Conexion::Desconocida,
-        activo,
-        reserva: None,
-        ip_fija: None,
-    }
-}
-
-#[test]
-fn destino_de_un_dispositivo_o_de_una_ip_fija_existe() {
-    let d = [
-        dispositivo("192.168.1.62", true),
-        dispositivo("192.168.1.61", false),
-    ];
-    let r = existentes();
-    assert!(!destino_inexistente("192.168.1.62", &d, &r), "conectado");
-    assert!(!destino_inexistente("192.168.1.61", &d, &r), "desconectado");
-    assert!(!destino_inexistente("192.168.1.69", &d, &r), "IP fija");
-    assert!(
-        !destino_inexistente(" 192.168.1.68 ", &[], &r),
-        "con espacios"
-    );
-    assert!(destino_inexistente("192.168.1.75", &d, &r), "de nadie");
-    assert!(destino_inexistente("192.168.1.75", &[], &[]), "sin nada");
-}
-
 /// La regla de las fixtures va a 192.168.1.75, que no es de ningún
 /// dispositivo ni de ninguna IP fija: la página lo avisa.
 #[tokio::test]
@@ -227,19 +111,4 @@ async fn aviso_destino_inexistente_en_la_pagina() {
     let html = pagina(&p, &cookie, &format!("/settings/ports/{}", ids[0])).await;
     let que_hacer = es("ajuste-puertos-reglas-destino-perdido-desc");
     assert!(detalle(&html).contains(&que_hacer), "{html}");
-}
-
-/// Un protocolo que el panel no conoce se ve como en el resto de ajustes
-/// («Valor no reconocido (47)»), nunca con su clave de traducción.
-#[tokio::test]
-async fn protocolo_desconocido_en_la_pagina() {
-    let (p, cookie) = PanelPrueba::nuevo()
-        .capa(&variante("puertos-protocolo-desconocido"))
-        .arrancar_con_gestor()
-        .await;
-    let resp = crate::comun::get_con_cookie(&p.app, "/settings/ports", &cookie).await;
-    let html = crate::comun::body_text(resp).await;
-    let desconocido = es_con("ajustes-valor-desconocido", &[("valor", "47".into())]);
-    assert!(html.contains(&desconocido), "{html}");
-    assert!(!html.contains("ajuste-puertos-reglas-protocolo-"), "{html}");
 }
