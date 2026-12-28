@@ -30,7 +30,7 @@ async fn sesion_de_otro(p: &Panel) -> String {
 /// Confirma `token` por `endpoint` con la cookie `cookie`.
 async fn confirmar(p: &Panel, cookie: &str, endpoint: &str, token: &Value) -> (u16, String) {
     let cuerpo = match endpoint {
-        "confirmar_ajuste" => json!({ "token": token, "desmarcados": [] }),
+        "confirm_setting" => json!({ "token": token, "desmarcados": [] }),
         _ => json!({ "token": token, "palabra": null }),
     };
     llamar(p, endpoint, cuerpo, Some(cookie)).await
@@ -42,14 +42,13 @@ async fn otro_usuario_no_confirma_ni_gasta_el_token() {
     let otro = sesion_de_otro(&p).await;
     reautenticar(&p, &cookie).await;
     // Un ajuste (la regla «sin ping») y una escritura de la Biblioteca.
-    let ajuste = ok(&p, "preparar_sin_ping", json!({}), &cookie).await;
-    let alta = json!({ "funcion": "cbAddUser", "instancia": null,
-        "valores": [["rqUser", "prueba1"], ["rqPwd", "clave-prueba-1"], ["rqGroup", "user"]],
-        "borrar": false });
-    let biblioteca = ok(&p, "preparar_cambio", json!({ "peticion": alta }), &cookie).await;
+    let ajuste = ok(&p, "prepare_no_ping", json!({}), &cookie).await;
+    let upnp = json!({ "funcion": "cbSetUpnpCfg", "instancia": null,
+        "valores": [["adm_state", "1"]], "borrar": false });
+    let biblioteca = ok(&p, "prepare_change", json!({ "peticion": upnp }), &cookie).await;
     for (endpoint, prep) in [
-        ("confirmar_ajuste", &ajuste),
-        ("confirmar_cambio", &biblioteca),
+        ("confirm_setting", &ajuste),
+        ("confirm_change", &biblioteca),
     ] {
         let escritas = p.sim.control.writes().len();
         let (status, body) = confirmar(&p, &otro, endpoint, &prep["token"]).await;
@@ -85,7 +84,7 @@ async fn token_sin_usuario_se_rechaza() {
         matches!(r, Err(panel::changes::CambioError::TokenInvalido)),
         "{r:?}"
     );
-    let (status, body) = confirmar(&p, &cookie, "confirmar_cambio", &json!(prep.token)).await;
+    let (status, body) = confirmar(&p, &cookie, "confirm_change", &json!(prep.token)).await;
     assert_eq!(status, 400, "{body}");
     assert!(p.sim.control.writes().is_empty());
     // Ligado a quien confirma, sí vale (el token no se gastó).

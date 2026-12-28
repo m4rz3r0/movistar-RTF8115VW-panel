@@ -1,4 +1,5 @@
-//! Forma de las contraseñas del router: las reglas de `js/user_profile.js`, más la de no llevar «`».
+//! Forma de las contraseñas del router: las reglas de `js/user_profile.js` y
+//! una más, no llevar «`».
 //!
 //! La web oficial exige `/^[\x20-\x7e]{8,32}$/` y rechaza
 //! `/(^ |  | $)/`. El panel añade una: sin «`», que en XOR 0x1f (como
@@ -115,7 +116,7 @@ mod tests {
         for c in [" clave-de-prueba", "clave-de-prueba ", "clave  de-prueba"] {
             assert_eq!(validar_forma(c), Err(ErrorNueva::Espacios), "{c:?}");
         }
-        // Con otro máximo (16, el de los usuarios del router).
+        // Con otro máximo.
         assert_eq!(validar_forma_hasta(&"a".repeat(16), 16), Ok(()));
         assert_eq!(
             validar_forma_hasta(&"a".repeat(17), 16),

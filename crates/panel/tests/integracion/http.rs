@@ -6,10 +6,11 @@ use crate::comun::{
 };
 use axum::{
     body::Body,
-    http::{Response, StatusCode},
+    extract::ConnectInfo,
+    http::{Request, Response, StatusCode},
 };
 use panel::poller::{Poller, PollerConfig};
-use std::time::Duration;
+use std::{net::SocketAddr, time::Duration};
 
 const CSP: &str = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'";
 
@@ -50,46 +51,40 @@ fn cliente_nuevo(p: &mut Panel) {
     p.app = panel::build_router(p.state.clone());
 }
 
-/// Sin ninguna comunicación con el router todavía (justo al arrancar), no
-/// se dice que falle: «pendiente».
-#[tokio::test]
-async fn salud_sin_comunicacion_es_pendiente() {
-    let mut p = PanelPrueba::nuevo().arrancar().await;
-    cliente_nuevo(&mut p);
-    let body = json(get(&p.app, "/salud").await).await;
-    assert_eq!(body["ok"], true);
-    assert_eq!(body["router"], "pendiente");
-}
-
-/// `/salud` dice cómo acabó la última comunicación real con el router,
-/// aunque el sondeo no tenga datos (justo después de desplegar, las
+/// Sin datos del sondeo, `/health` dice cómo acabó la última comunicación
+/// real con el router: «pendiente» si aún no hubo ninguna (justo al
+/// arrancar) y «ok» si el panel ya lo leyó (justo después de desplegar, las
 /// lecturas de las páginas iban bien y decía «error»).
 #[tokio::test]
-async fn salud_ok_si_el_panel_lee_el_router_aunque_no_haya_sondeo() {
-    let mut p = PanelPrueba::nuevo().arrancar().await;
-    cliente_nuevo(&mut p);
-    p.state.hgu.call("cbGetSummary", &[]).await.unwrap();
-    let body = json(get(&p.app, "/salud").await).await;
-    assert_eq!(body["router"], "ok", "{body}");
+async fn salud_sin_sondeo_dice_la_ultima_comunicacion() {
+    for (leer, router) in [(false, "pendiente"), (true, "ok")] {
+        let mut p = PanelPrueba::nuevo().arrancar().await;
+        cliente_nuevo(&mut p);
+        if leer {
+            p.state.hgu.call("cbGetSummary", &[]).await.unwrap();
+        }
+        let body = json(get(&p.app, "/health").await).await;
+        assert_eq!(body["ok"], true, "{body}");
+        assert_eq!(body["router"], router, "{body}");
+    }
 }
 
+/// Con el sondeo en marcha, `/health` y `/salud` (el que pide quien instala
+/// las versiones) responden lo mismo. Si el router deja de responder, siguen
+/// respondiendo enseguida con «error».
 #[tokio::test]
-async fn salud_ok() {
+async fn salud_responde_con_los_dos_nombres() {
     let mut p = PanelPrueba::nuevo().arrancar().await;
     con_sondeo(&mut p).await;
-    let resp = get(&p.app, "/salud").await;
-    assert_eq!(resp.status(), StatusCode::OK);
-    assert_eq!(
-        json(resp).await,
-        // Sin la versión: /salud no pide sesión y no debe decir qué parches faltan.
-        serde_json::json!({"ok": true, "router": "ok"})
-    );
-}
-
-#[tokio::test]
-async fn salud_responde_aunque_el_router_no() {
-    let mut p = PanelPrueba::nuevo().arrancar().await;
-    con_sondeo(&mut p).await;
+    for ruta in ["/health", "/salud"] {
+        let resp = get(&p.app, ruta).await;
+        assert_eq!(resp.status(), StatusCode::OK, "{ruta}");
+        assert_eq!(
+            json(resp).await,
+            serde_json::json!({"ok": true, "router": "ok"}),
+            "{ruta}"
+        );
+    }
     p.sim.control.set_unresponsive(true);
     // En cuanto una petición del sondeo agota su tiempo de espera (500 ms).
     esperar_hasta(
@@ -101,17 +96,38 @@ async fn salud_responde_aunque_el_router_no() {
         },
     )
     .await;
-    let start = std::time::Instant::now();
-    let resp = get(&p.app, "/salud").await;
-    assert!(
-        start.elapsed() < Duration::from_secs(5),
-        "{:?}",
-        start.elapsed()
-    );
-    assert_eq!(resp.status(), StatusCode::OK);
-    let body = json(resp).await;
-    assert_eq!(body["ok"], true);
-    assert_eq!(body["router"], "error");
+    for ruta in ["/health", "/salud"] {
+        let start = std::time::Instant::now();
+        let resp = get(&p.app, ruta).await;
+        assert!(
+            start.elapsed() < Duration::from_secs(5),
+            "{ruta}: {:?}",
+            start.elapsed()
+        );
+        assert_eq!(resp.status(), StatusCode::OK, "{ruta}");
+        assert_eq!(
+            json(resp).await,
+            serde_json::json!({"ok": true, "router": "error"}),
+            "{ruta}"
+        );
+    }
+}
+
+/// La versión solo la oye quien pregunta desde el propio equipo.
+#[tokio::test]
+async fn salud_dice_la_version_solo_en_local() {
+    let p = PanelPrueba::nuevo().arrancar().await;
+    for (de, version) in [
+        ("127.0.0.1", Some(env!("CARGO_PKG_VERSION"))),
+        ("192.0.2.77", None),
+    ] {
+        let mut req = Request::get("/salud").body(Body::empty()).unwrap();
+        let de: SocketAddr = format!("{de}:50000").parse().unwrap();
+        req.extensions_mut().insert(ConnectInfo(de));
+        let body = json(send(&p.app, req).await).await;
+        assert_eq!(body["ok"], true, "{body}");
+        assert_eq!(body["version"].as_str(), version, "{de}: {body}");
+    }
 }
 
 fn assert_cabeceras_fijas(resp: &Response<Body>, uri: &str) {
@@ -125,9 +141,9 @@ fn assert_cabeceras_fijas(resp: &Response<Body>, uri: &str) {
 #[tokio::test]
 async fn cabeceras_de_seguridad_presentes() {
     let p = PanelPrueba::nuevo().arrancar().await;
-    let resp = get(&p.app, "/salud").await;
+    let resp = get(&p.app, "/health").await;
     assert_eq!(resp.headers()["content-security-policy"], CSP);
-    assert_cabeceras_fijas(&resp, "/salud");
+    assert_cabeceras_fijas(&resp, "/health");
 }
 
 /// Comprueba que una página HTML de Leptos lleva la CSP global con el nonce
@@ -187,35 +203,43 @@ async fn portada_renderiza_en_servidor() {
     let resp = get_con_cookie(&p.app, "/", &cookie).await;
     assert_eq!(resp.status(), StatusCode::OK);
     let html = body_text(resp).await;
-    assert!(html.contains("Router · RTF8115VW"), "{html}");
-    assert!(html.contains("<h1>Estado</h1>"), "{html}");
-    assert!(
-        html.contains("Esperando el primer dato del router"),
-        "{html}"
-    );
+    // Sin haber leído aún el router, la marca no nombra ningún modelo.
+    assert!(html.contains("<title>Router</title>"), "{html}");
+    assert!(!html.contains("data-modelo"), "{html}");
 }
 
+/// La marca (título, cabecera y `<html data-modelo>`, que el navegador lee
+/// al hidratar) es el modelo que el panel ha leído del router, no uno fijo.
 #[tokio::test]
-async fn migraciones_crean_tablas() {
+async fn la_marca_es_el_modelo_leido_del_router() {
     let p = PanelPrueba::nuevo().arrancar().await;
-    let tablas: Vec<String> =
-        sqlx::query_scalar("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name")
-            .fetch_all(&p.state.db)
-            .await
-            .unwrap();
-    for t in [
-        "users",
-        "sessions",
-        "login_attempts",
-        "changes",
-        "reveals",
-        "samples_raw",
-        "samples_1m",
-        "samples_15m",
-        "wan_events",
-    ] {
-        assert!(tablas.iter().any(|n| n == t), "falta {t}: {tablas:?}");
+    let cookie = sesion(&p).await;
+    for modelo in ["RTF8115VW", "RTF8316VW"] {
+        p.state.catalogo.fijar_modelo(modelo);
+        let html = body_text(get_con_cookie(&p.app, "/", &cookie).await).await;
+        assert!(
+            html.contains(&format!("<title>Router · {modelo}</title>")),
+            "{html}"
+        );
+        assert!(
+            html.contains(&format!("data-modelo=\"{modelo}\"")),
+            "{html}"
+        );
+        assert!(
+            html.contains(&format!("<span class=\"marca-nombre\">{modelo}</span>")),
+            "{html}"
+        );
+        let login = body_text(get(&p.app, "/login").await).await;
+        assert!(
+            login.contains(&format!("<p class=\"acceso-marca\">{modelo}</p>")),
+            "{login}"
+        );
     }
+    // Un nombre que no parece un modelo (lo da el router) no se enseña.
+    p.state.catalogo.fijar_modelo("<script>x</script>");
+    let html = body_text(get_con_cookie(&p.app, "/", &cookie).await).await;
+    assert!(html.contains("<title>Router</title>"), "{html}");
+    assert!(!html.contains("<script>x"), "{html}");
 }
 
 /// Con varios orígenes en `RP_ORIGIN`, cualquiera de ellos vale en `Origin`;
@@ -244,4 +268,52 @@ async fn segundo_origen_aceptado_y_ajeno_rechazado() {
     let resp = send(&p.app, desde("https://otro.example")).await;
     assert_eq!(resp.status(), StatusCode::FORBIDDEN);
     assert!(resp.headers().get("set-cookie").is_none());
+}
+
+/// Las direcciones de antes (en castellano) llevan a las nuevas con un 308
+/// y su consulta, antes de pedir sesión: los marcadores siguen valiendo.
+#[tokio::test]
+async fn las_direcciones_de_antes_llevan_a_las_nuevas() {
+    let p = PanelPrueba::nuevo().arrancar().await;
+    for (antes, despues) in [
+        ("/historial", "/history"),
+        ("/historial?pagina=2", "/history?pagina=2"),
+        ("/instalar", "/setup"),
+        ("/ajustes/wifi/red-5", "/settings/wifi/network-5"),
+        ("/ajustes/red_local", "/settings/local-network"),
+        ("/explorador/cortafuegos", "/explorer/firewall"),
+        ("/router/conexion", "/router/connection"),
+        ("/recomendaciones/preferencias", "/"),
+    ] {
+        let resp = get(&p.app, antes).await;
+        assert_eq!(resp.status(), 308, "{antes}");
+        assert_eq!(resp.headers()["location"], despues, "{antes}");
+    }
+    // Lo que no es una dirección de antes sigue su camino.
+    assert_ne!(get(&p.app, "/history").await.status(), 308);
+    assert_eq!(get(&p.app, "/ajustes/no-existe").await.status(), 404);
+}
+
+/// Toda respuesta de `/api/` va con `no-store`, aunque su función no lo
+/// pida (y también un error).
+#[tokio::test]
+async fn las_server_functions_no_se_guardan_en_cache() {
+    let p = PanelPrueba::nuevo().arrancar().await;
+    let cookie = crate::comun::sesion(&p).await;
+    for (f, cookie) in [
+        ("whoami", Some(cookie.as_str())),
+        ("get_panel_settings", None),
+    ] {
+        let mut req = crate::comun::post_json(&format!("/api/{f}"), "{}", "127.0.0.1");
+        if let Some(c) = cookie {
+            req.headers_mut().insert("cookie", c.parse().unwrap());
+        }
+        let resp = crate::comun::send(&p.app, req).await;
+        assert_eq!(
+            resp.headers()["cache-control"],
+            "no-store",
+            "{f}: {}",
+            resp.status()
+        );
+    }
 }

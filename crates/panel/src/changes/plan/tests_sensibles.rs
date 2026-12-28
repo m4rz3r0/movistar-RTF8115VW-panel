@@ -120,6 +120,6 @@ fn error_de_un_sensible_sin_su_valor() {
     let f = c.funcion("cbSetTr69Config").unwrap();
     let p = f.parametro("acs_username").unwrap();
     let e = validar(p, "usuario-4821\u{9}x", true).unwrap_err();
-    assert!(!e.contains("usuario-4821"), "{e}");
-    assert!(e.contains("acs_username"), "{e}");
+    assert!(!e.to_string().contains("usuario-4821"), "{e}");
+    assert!(e.to_string().contains("acs_username"), "{e}");
 }

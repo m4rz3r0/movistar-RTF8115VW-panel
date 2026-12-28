@@ -5,11 +5,31 @@
   width: min(720px, calc(100vw - 2 * var(--esp-4)));
   max-height: calc(100vh - 2 * var(--esp-4));
   padding: 0;
-  border: 1px solid var(--borde);
-  border-radius: var(--radio);
+  border: 0;
+  border-radius: var(--radio-tarjeta);
   background: var(--sup);
   color: var(--texto);
-  box-shadow: var(--sombra-flotante);
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  opacity: 0;
+  translate: 0 16px;
+  transition:
+    opacity 160ms,
+    translate 200ms ease-in,
+    overlay 200ms allow-discrete,
+    display 200ms allow-discrete;
+}
+
+.dialogo:not([open]) {
+  pointer-events: none;
+}
+
+.dialogo[open] {
+  opacity: 1;
+  translate: 0 0;
+  transition-duration: 200ms, 320ms, 320ms, 320ms;
+  transition-timing-function: var(--curva);
 }
 
 .dialogo-estrecho {
@@ -18,6 +38,58 @@
 
 .dialogo::backdrop {
   background: var(--velo-dialogo);
+  opacity: 0;
+  transition:
+    opacity 200ms,
+    overlay 200ms allow-discrete,
+    display 200ms allow-discrete;
+}
+
+.dialogo[open]::backdrop {
+  opacity: 1;
+}
+
+@starting-style {
+  .dialogo[open] {
+    opacity: 0;
+    translate: 0 16px;
+  }
+
+  .dialogo[open]::backdrop {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dialogo,
+  .dialogo::backdrop {
+    transition: none;
+  }
+}
+
+/* En el móvil, todos suben desde abajo. */
+@media (max-width: 640px) {
+  .dialogo,
+  .dialogo-estrecho {
+    inset: auto 0 0;
+    width: 100%;
+    max-width: none;
+    max-height: calc(100dvh - 40px);
+    margin: 0;
+    border-radius: 26px 26px 0 0;
+    translate: 0 100%;
+  }
+
+  .dialogo-cuerpo {
+    padding-bottom: calc(20px + env(safe-area-inset-bottom));
+  }
+
+  @starting-style {
+    .dialogo[open] {
+      opacity: 1;
+      translate: 0 100%;
+    }
+  }
 }
 
 .dialogo-cuerpo {
@@ -84,7 +156,6 @@
 .grupo-pestana-titulo {
   margin: 0;
   padding-bottom: var(--esp-1);
-  border-bottom: 1px solid var(--borde);
   color: var(--suave);
   font-family: var(--fuente-ui);
   font-size: 12.5px;
@@ -96,7 +167,6 @@
 /* El selector de proveedor de DNS de la revisión de un lote. */
 .revision-dns {
   padding: var(--esp-3) var(--esp-4);
-  border: 1px solid var(--borde);
   border-radius: var(--radio);
 }
 
@@ -130,8 +200,7 @@
   }
 
   .lista-areas a {
-    min-height: 32px;
-    border: 1px solid var(--borde);
+    min-height: 44px;
   }
 }
 

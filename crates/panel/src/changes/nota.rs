@@ -24,6 +24,10 @@ pub(crate) const SIN_CAMPOS_ESCRITOS: &str = "nota-sin-campos-escritos";
 pub(crate) const SIN_RELEER: &str = "nota-sin-releer";
 pub(crate) const WAN_CAIDA: &str = "nota-wan-caida";
 pub(crate) const RETOMADA: &str = "nota-retomada";
+/// Tras una escritura sin respuesta, el router sigue como antes.
+pub(crate) const SIGUE_COMO_ANTES: &str = "motivo-sigue-como-antes";
+/// … el router muestra otros valores (ni los de antes ni los nuevos).
+pub(crate) const OTROS_VALORES: &str = "motivo-otros-valores";
 /// Aplicado sin vigilancia: no puede cortar el acceso del panel al router.
 pub(crate) const SIN_VIGILANCIA: &str = "nota-sin-vigilancia";
 /// Quien hizo el cambio dio la vigilancia por terminada (`$usuario`).
@@ -41,9 +45,6 @@ pub(crate) const COLA_NO_PREPARADO: &str = "nota-cola-no-preparado";
 pub(crate) const COLA_QUITADO: &str = "nota-cola-quitado";
 /// … el panel se detuvo o se reinició antes de llegarle el turno.
 pub(crate) const COLA_INTERRUMPIDA: &str = "nota-cola-interrumpida";
-/// La reversión automática volvió a crear un usuario borrado con una
-/// contraseña nueva que no se guarda.
-pub(crate) const USUARIO_REVERTIDO: &str = "usuarios-router-nota-revertido";
 /// «paso 2: …», para la nota de un paso de un grupo.
 const PASO: &str = "nota-paso";
 /// «paso 2 (UDP): …», con el nombre del paso.
@@ -93,6 +94,10 @@ struct Trozo {
     /// «Detalles técnicos» y el registro.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     tecnico: Option<String>,
+    /// Sigue al trozo anterior (el motivo de un error): no lleva el número
+    /// del paso, que ya lo dice el anterior.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    sigue: bool,
 }
 
 impl Nota {
@@ -112,6 +117,7 @@ impl Nota {
             paso: None,
             nombre_paso: None,
             tecnico: None,
+            sigue: false,
         }])
     }
 
@@ -127,10 +133,15 @@ impl Nota {
     /// aparte, lo técnico.
     pub(crate) fn de_error(e: &super::CambioError) -> Nota {
         use super::CambioError as E;
+        let motivos = |v: &[super::Motivo]| Nota::juntar(v.iter().map(super::Motivo::nota));
+        let tras = |n: Nota, m: Option<Nota>| match m {
+            Some(m) => n.y_sigue(m),
+            None => n,
+        };
         match e {
-            E::Router(t) => Nota::clave(ERROR_ROUTER).tecnico(t.clone()),
-            E::Verificacion(v) => Nota::clave(ERROR_VERIFICACION).tecnico(v.join("; ")),
-            e => Nota::clave(ERROR_PREPARAR).tecnico(e.to_string()),
+            E::Router(m) => tras(Nota::clave(ERROR_ROUTER), Some(m.nota())),
+            E::Verificacion(v) => tras(Nota::clave(ERROR_VERIFICACION), motivos(v)),
+            e => tras(Nota::clave(ERROR_PREPARAR), Some(e.motivo().nota())),
         }
     }
 
@@ -148,6 +159,14 @@ impl Nota {
         self
     }
 
+    /// Esta nota y, detrás, `otra` como su continuación (su motivo): al
+    /// numerar el paso, solo se numera esta.
+    pub fn y_sigue(mut self, otra: Nota) -> Nota {
+        self.0
+            .extend(otra.0.into_iter().map(|t| Trozo { sigue: true, ..t }));
+        self
+    }
+
     /// La nota del paso `orden` (desde 0) de un grupo.
     pub fn del_paso(self, orden: usize) -> Nota {
         self.del_paso_nombrado(orden, None)
@@ -157,7 +176,7 @@ impl Nota {
     /// nombre si la tiene (nunca el nombre de la función).
     pub fn del_paso_nombrado(mut self, orden: usize, nombre: Option<&str>) -> Nota {
         for t in &mut self.0 {
-            if t.paso.is_none() {
+            if t.paso.is_none() && !t.sigue {
                 t.paso = Some(orden + 1);
                 t.nombre_paso = nombre.map(str::to_owned);
             }
@@ -231,17 +250,22 @@ impl Nota {
     }
 
     fn tecnicos(&self, idioma: Idioma) -> Option<String> {
+        // Lo técnico de un trozo que sigue a otro va con el paso de aquel.
+        let mut paso = None;
         let v: Vec<String> = self
             .0
             .iter()
             .filter_map(|t| {
+                if !t.sigue {
+                    paso = t.paso;
+                }
                 let d = match (&t.tecnico, Nota::conocida(&t.clave, idioma)) {
                     (Some(d), true) => d.clone(),
                     (None, true) => return None,
                     (Some(d), false) => format!("{}: {d}", t.clave),
                     (None, false) => t.clave.clone(),
                 };
-                Some(match t.paso {
+                Some(match t.paso.or(paso) {
                     Some(n) => {
                         let mut a = FluentArgs::new();
                         a.set("n", n);
@@ -290,7 +314,6 @@ mod tests {
     fn las_claves_existen_en_los_dos_idiomas() {
         for clave in [
             VERIFICACION_LIMITADA,
-            USUARIO_REVERTIDO,
             REINICIO_SIN_RESPUESTA,
             SIN_CONFIRMAR,
             RELEIDO_APLICADA,
@@ -336,7 +359,7 @@ mod tests {
         let guardada = nota.guardar();
         assert_eq!(
             Nota::texto(&guardada, Idioma::Es),
-            "el router no confirmó la escritura; releído: aplicada"
+            "el router no confirmó el cambio; al volver a leerlo, ya estaba aplicado"
         );
         assert_eq!(
             Nota::texto(&guardada, Idioma::En),
@@ -358,8 +381,8 @@ mod tests {
         let es = Nota::texto(&nota.guardar(), Idioma::Es);
         assert_eq!(
             es,
-            "vigilancia retomada tras un reinicio del panel; paso 2: verificación limitada: \
-             el router no muestra los campos escritos"
+            "vigilancia retomada tras un reinicio del panel; paso 2: no se ha podido comprobar del \
+             todo: el router no muestra lo que se escribió"
         );
         let en = Nota::texto(&nota.guardar(), Idioma::En);
         assert_eq!(
@@ -375,7 +398,10 @@ mod tests {
 
     #[test]
     fn un_error_separa_lo_tecnico_y_nombra_el_paso() {
-        let e = super::super::CambioError::Router("la llamada cbSetNatRule falló".into());
+        let e = super::super::CambioError::Router(
+            super::super::Motivo::new(super::super::motivo::ROUTER_RECHAZA)
+                .tecnico("cbSetNatRule: Result=1"),
+        );
         let nota = Nota::de_error(&e)
             .del_paso_nombrado(1, Some("ajuste-puertos-reglas-protocolo-udp"))
             .y(Nota::clave(ERROR_REVERTIDO));
@@ -389,11 +415,12 @@ mod tests {
         }
         assert_eq!(
             Nota::texto(&g, Idioma::En),
-            "step 2 (UDP): the router didn't make the change; the previous values were put back"
+            "step 2 (UDP): the router didn't make the change; the router rejected the request; \
+             the previous values were put back"
         );
         assert!(
             nota.para_registro()
-                .contains("[paso 2: la llamada cbSetNatRule falló]")
+                .contains("[paso 2: cbSetNatRule: Result=1]")
         );
         // Una fila antigua no tiene detalle aparte: ya va en su texto.
         assert_eq!(

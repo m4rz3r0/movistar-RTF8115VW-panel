@@ -95,7 +95,7 @@ async fn conexion_secretos_no_salen_del_sitio() {
         .arrancar_con_gestor()
         .await;
     let (status, cache, body) =
-        llamada(&p, "leer_tema", json!({ "tema": "internet" }), &cookie).await;
+        llamada(&p, "get_topic", json!({ "tema": "internet" }), &cookie).await;
     assert_eq!(status, 200, "{body}");
     assert_eq!(cache, "no-store");
     // Llegan solo para el campo con el ojo.
@@ -106,10 +106,10 @@ async fn conexion_secretos_no_salen_del_sitio() {
     assert_eq!(campo(fibra, "serie")["valor_secreto"], SERIE, "{fibra}");
     // Otra vez (de la caché), la página y un cambio en el mismo tema.
     leer(&p, &cookie, "internet").await;
-    pagina(&p, &cookie, "/ajustes/internet").await;
+    pagina(&p, &cookie, "/settings/internet").await;
     let g = ok(
         &p,
-        "preparar_ajuste",
+        "prepare_setting",
         json!({ "p": { "ajuste": "internet.dns", "instancia": null, "borrar": false,
                        "valores": { "rele": "true" } } }),
         &cookie,

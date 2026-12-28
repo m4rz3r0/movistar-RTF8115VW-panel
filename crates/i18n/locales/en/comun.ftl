@@ -2,11 +2,14 @@
 
 ## Frame
 comun-saltar = Skip to content
-comun-marca-inicio = RTF8115VW, home
-comun-marca-sub = Router panel
-comun-menu = Menu
+comun-marca-inicio = { $marca }, home
+# The brand until the panel has read the router model.
+comun-marca-router = Router
 comun-nav-principal = Main
-comun-nav-estado = Status
+comun-nav-casa = Home
+comun-nav-wifi = WiFi
+comun-nav-puertos = Ports
+comun-nav-graficas = Charts
 comun-nav-ajustes = Settings
 comun-nav-mejoras = Improvements
 # Screen readers only: the counter of the “Improvements” entry.
@@ -16,21 +19,19 @@ comun-nav-mejoras-pendientes = { $n ->
 }
 comun-nav-historial = History
 comun-nav-biblioteca = Library
-comun-nav-router = Router settings
 # Screen readers only, after the menu's username (which opens “Panel
 # settings”).
-comun-usuario-ajustes = Panel settings
 comun-salir = Sign out
 comun-idioma = Language
 # Each language, in its own name (the same in every file).
 comun-idioma-es = Español
 comun-idioma-en = English
 comun-no-encontrada = Page not found
-comun-volver-al-estado = Back to status
+comun-volver-al-estado = Go to the home page
 comun-cargando = Loading…
 
 ## Errors
-comun-error-conexion = Cannot reach the panel
+comun-error-conexion = Cannot reach the panel; check the connection and try again.
 # Stored in the History (router.ftl): never rename or delete it.
 comun-error-interno = Internal panel error
 comun-error-interno-id = Internal panel error (id { $id })
@@ -59,6 +60,12 @@ comun-col-hora = Time
 comun-col-inicio = Start
 comun-col-fin = End
 comun-col-duracion = Duration
+comun-col-causa = Cause
+comun-causa-sin-internet = No internet
+comun-causa-sin-respuesta = The router wasn't answering
+comun-causa-sin-respuesta-min = the router wasn't answering
+comun-causa-reinicio = The router restarted at { $hora }
+comun-causa-reinicio-min = the router restarted at { $hora }
 comun-sin-datos-intervalo = No data in this range
 comun-ver-datos-tabla = Show the data as a table
 comun-ver-cortes-tabla = Show the outages as a table

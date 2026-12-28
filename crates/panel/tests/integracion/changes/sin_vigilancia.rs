@@ -18,14 +18,14 @@ fn tiempos_largos() -> Tiempos {
 }
 
 async fn estado_de(p: &Panel, cookie: &str, id: i64) -> Value {
-    ok(p, "estado_cambio", json!({ "id": id }), cookie).await
+    ok(p, "change_status", json!({ "id": id }), cookie).await
 }
 
 /// Prepara el cambio del nombre de la red WiFi 1 por la Biblioteca.
 async fn preparar_ssid(p: &Panel, cookie: &str) -> Value {
     let f = ok(
         p,
-        "formulario",
+        "explorer_form",
         json!({ "funcion": "cbSetWifiAccPt", "instancia": null,
                 "claves": [["dpm_cfg_wifi_acc_pt_id", "1"]] }),
         cookie,
@@ -35,19 +35,13 @@ async fn preparar_ssid(p: &Panel, cookie: &str) -> Value {
     fijar(&mut valores, "ssid", "Otra red");
     let peticion = json!({ "funcion": "cbSetWifiAccPt", "instancia": null,
                            "valores": valores, "borrar": false });
-    ok(
-        p,
-        "preparar_cambio",
-        json!({ "peticion": peticion }),
-        cookie,
-    )
-    .await
+    ok(p, "prepare_change", json!({ "peticion": peticion }), cookie).await
 }
 
 async fn confirmar(p: &Panel, cookie: &str, prep: &Value) -> i64 {
     ok(
         p,
-        "confirmar_cambio",
+        "confirm_change",
         json!({ "token": prep["token"], "palabra": null }),
         cookie,
     )
@@ -69,7 +63,7 @@ async fn lo_que_no_corta_queda_aplicado_al_momento() {
                            "valores": [["adm_state", "1"]], "borrar": false });
     let prep = ok(
         &p,
-        "preparar_cambio",
+        "prepare_change",
         json!({ "peticion": peticion }),
         &cookie,
     )

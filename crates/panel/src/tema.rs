@@ -1,5 +1,5 @@
-//! Tema de la interfaz de cada usuario del panel: [`TemaUi`] y sus server
-//! functions ([`leer_tema_ui`], [`guardar_tema_ui`]).
+//! Tema de la interfaz de cada usuario del panel: [`TemaUi`] y la server
+//! function que lo guarda ([`guardar_tema_ui`]).
 //!
 //! Se guarda en la tabla de usuarios (`tema`; `NULL` es
 //! [`TemaUi::Automatico`]). El servidor lo pone en `<html data-tema>`, así
@@ -22,7 +22,6 @@ pub enum TemaUi {
     Automatico,
     /// Oscuro, el de referencia.
     Oscuro,
-    /// Claro.
     Claro,
 }
 
@@ -46,15 +45,9 @@ impl TemaUi {
     }
 }
 
-/// Tema del usuario de la sesión.
-#[server(endpoint = "leer_tema_ui", input = Json)]
-pub async fn leer_tema_ui() -> Result<TemaUi, ServerFnError> {
-    Ok(crate::auth::require_user().await?.tema)
-}
-
 /// Guarda el tema del usuario de la sesión (no pide volver a escribir la
 /// contraseña: solo cambia cómo ve el panel).
-#[server(endpoint = "guardar_tema_ui", input = Json)]
+#[server(endpoint = "save_ui_theme", input = Json)]
 pub async fn guardar_tema_ui(tema: TemaUi) -> Result<(), ServerFnError> {
     crate::auth::guardar_tema(tema).await
 }

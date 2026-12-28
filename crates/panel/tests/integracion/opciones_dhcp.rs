@@ -40,7 +40,7 @@ async fn opciones(p: &Panel) -> Vec<[String; 5]> {
 async fn nueva(p: &Panel, cookie: &str, cambios: &[(&str, &str)]) -> Vec<(String, String)> {
     let f = ok(
         p,
-        "formulario",
+        "explorer_form",
         json!({ "funcion": FUNCION, "instancia": null, "claves": [[POOL, "0"]] }),
         cookie,
     )
@@ -57,7 +57,7 @@ async fn preparar_nueva(p: &Panel, cookie: &str, cambios: &[(&str, &str)]) -> (u
     let v = nueva(p, cookie, cambios).await;
     llamar(
         p,
-        "preparar_cambio",
+        "prepare_change",
         json!({ "peticion": { "funcion": FUNCION, "instancia": null,
                               "valores": v, "borrar": false } }),
         Some(cookie),
@@ -167,7 +167,9 @@ async fn el_codigo_tiene_que_ser_menor_que_255() {
     )
     .await;
     assert_eq!(status, 400, "{body}");
-    assert!(body.contains("opt_code"), "{body}");
+    // El motivo, traducido y sin el nombre del parámetro.
+    assert!(body.contains("«255»") && body.contains("254"), "{body}");
+    assert!(!body.contains("opt_code"), "{body}");
     assert!(p.sim.control.writes().is_empty());
 }
 

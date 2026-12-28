@@ -1,13 +1,10 @@
-# Comprobaciones de cada push y pull request: las de README.md
-# («Comprobaciones») y el comprobador de publicación. Los e2e tardan unos 40
-# minutos, así que solo se lanzan a mano (Actions → CI → Run workflow), antes
-# de cerrar una versión.
-#
-# Forgejo Actions también lee esta carpeta si no hay .forgejo/workflows; sin
-# runner, no se lanza nada.
+# Comprobaciones de cada push y pull request: las de docs/desarrollo.md
+# («Comprobaciones») y el comprobador de publicación.
 #
 # Las acciones van fijadas por el commit de su versión (en el comentario) y
-# las herramientas de cargo, por versión exacta con --locked.
+# las herramientas de cargo, por versión exacta con --locked. Lo que se
+# compila del repositorio, también con --locked: un Cargo.lock que no está
+# al día es un error, nunca una actualización en silencio.
 
 name: CI
 
@@ -52,11 +49,11 @@ jobs:
         run: rustup toolchain install
       - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
       - name: Clippy
-        run: cargo clippy --workspace --all-targets -- -D warnings
-      - name: Clippy con el servidor (ssr)
-        run: cargo clippy --workspace --all-targets --features panel/ssr -- -D warnings
+        run: cargo clippy --locked --workspace --all-targets -- -D warnings
+      - name: Clippy sin el servidor (ssr)
+        run: cargo clippy --locked -p panel --all-targets --no-default-features -- -D warnings
       - name: Clippy del cliente (wasm, hydrate)
-        run: cargo clippy -p panel --lib --target wasm32-unknown-unknown --no-default-features --features hydrate -- -D warnings
+        run: cargo clippy --locked -p panel --lib --target wasm32-unknown-unknown --no-default-features --features hydrate -- -D warnings
 
   test:
     runs-on: ubuntu-24.04
@@ -73,14 +70,12 @@ jobs:
       # Versión con al menos dos semanas publicada (cadena de suministro).
       - name: Instalar cargo-nextest
         run: cargo install --locked cargo-nextest@0.9.146
-      # Sin ssr solo se comprueba que compila: los tests de sin ssr son un
-      # subconjunto de los de con ssr (panel no tiene funciones por defecto).
-      - name: Compila sin el servidor
-        run: cargo check --workspace --all-targets
-      - name: Tests con el servidor (ssr)
-        run: cargo nextest run --workspace --features panel/ssr --profile ci
+      # Con el servidor (ssr), que va por defecto. Sin él solo se comprueba que
+      # compila (clippy): sus tests son un subconjunto de estos.
+      - name: Tests
+        run: cargo nextest run --locked --workspace --profile ci
       - name: Doctests
-        run: cargo test --doc --workspace --features panel/ssr
+        run: cargo test --locked --doc --workspace
 
   audit:
     runs-on: ubuntu-24.04
@@ -110,6 +105,28 @@ jobs:
       - name: cargo deny (deny.toml)
         run: cargo deny check
 
+  # Cada dependencia, auditada (las auditorías públicas que importa
+  # supply-chain/config.toml) o en la lista de excepciones revisadas. Una
+  # dependencia o versión nueva sin auditoría hace fallar el trabajo hasta
+  # que se audite (`cargo vet certify`) o se añada su excepción.
+  vet:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Toolchain (rust-toolchain.toml)
+        run: rustup toolchain install
+      - name: Instalar cargo-vet
+        run: cargo install --locked cargo-vet@0.10.5
+      # imports.lock no se publica (lleva los nombres y correos de los
+      # auditores de terceros): vacío, cargo vet trae las auditorías.
+      - name: cargo vet (supply-chain/)
+        run: |
+          : > supply-chain/imports.lock
+          cargo vet
+
   publicacion:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -123,44 +140,4 @@ jobs:
       # Sin las listas locales del dueño, que no están en el repositorio: solo
       # las reglas generales y tools/publicacion-permitidos.txt.
       - name: Comprobador de publicación
-        run: cargo run -p comprobar-publicacion -- --arbol --sin-locales
-
-  e2e:
-    if: github.event_name == 'workflow_dispatch'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 90
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Toolchain (rust-toolchain.toml)
-        run: rustup toolchain install
-      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
-      - name: Instalar cargo-leptos
-        run: cargo install --locked cargo-leptos@0.3.11
-      - name: Compilar el panel, router-sim y e2e_grupo
-        run: |
-          cargo leptos build
-          cargo build -p router-sim
-          cargo build -p panel --features ssr --example e2e_grupo
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
-        with:
-          node-version: "22"
-      - name: Instalar Playwright
-        working-directory: e2e
-        run: |
-          npm ci
-          npx playwright install --with-deps chromium
-      - name: e2e
-        working-directory: e2e
-        run: npx playwright test
-      - name: Guardar capturas y trazas si falla
-        if: failure()
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
-        with:
-          name: e2e
-          path: |
-            e2e/test-results/
-            e2e/capturas/
-          retention-days: 7
-          if-no-files-found: ignore
+        run: cargo run --locked -p comprobar-publicacion -- --arbol --sin-locales

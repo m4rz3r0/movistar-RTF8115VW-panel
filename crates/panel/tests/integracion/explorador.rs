@@ -2,8 +2,8 @@
 //! con el gestor de cambios del servidor y tiempos de vigilancia cortos.
 
 use crate::comun::{
-    Panel, PanelPrueba, aplicar, body_text, campo, esperar_final, fijar, get_con_cookie, llamar,
-    ok, valores_de,
+    Panel, PanelPrueba, aplicar, body_text, campo, es, esperar_final, fijar, get_con_cookie,
+    llamar, ok, valores_de,
 };
 use serde_json::{Value, json};
 
@@ -14,7 +14,7 @@ const MASCARA: &str = "••••••";
 async fn ids_de_reservas(p: &Panel, cookie: &str) -> Vec<String> {
     let i = ok(
         p,
-        "instancias",
+        "explorer_instances",
         json!({ "funcion": LEASES, "claves": [[POOL, "0"]] }),
         cookie,
     )
@@ -36,7 +36,7 @@ async fn leer_trae_los_secretos_para_el_ojo() {
     // Página básica: variables con nombres de secretos del catálogo.
     let v = ok(
         &p,
-        "leer",
+        "explorer_read",
         json!({ "funcion": "te_wifi.asp", "params": [] }),
         &cookie,
     )
@@ -59,7 +59,7 @@ async fn leer_trae_los_secretos_para_el_ojo() {
     // enmascarado.
     let v = ok(
         &p,
-        "leer",
+        "explorer_read",
         json!({ "funcion": "cbGetWifiAccPt", "params": [["dpm_cfg_wifi_acc_pt_id", "1"]] }),
         &cookie,
     )
@@ -90,7 +90,7 @@ async fn leer_trae_los_secretos_para_el_ojo() {
     // Lista completa con `all=ALL`.
     let v = ok(
         &p,
-        "leer",
+        "explorer_read",
         json!({ "funcion": "cbDhcpV4SvrPoolGetStatic",
                 "params": [[POOL, "0"], ["all", "ALL"], ["rtm_dhcpv4_svr_pool_static_id", ""]] }),
         &cookie,
@@ -107,7 +107,7 @@ async fn leer_trae_los_secretos_para_el_ojo() {
     ] {
         let (status, body) = llamar(
             &p,
-            "leer",
+            "explorer_read",
             json!({ "funcion": f, "params": [] }),
             Some(&cookie),
         )
@@ -116,7 +116,7 @@ async fn leer_trae_los_secretos_para_el_ojo() {
     }
     let (status, _) = llamar(
         &p,
-        "leer",
+        "explorer_read",
         json!({ "funcion": "cbGetSummary", "params": [["sessionKey", "1"]] }),
         Some(&cookie),
     )
@@ -125,7 +125,7 @@ async fn leer_trae_los_secretos_para_el_ojo() {
     // Sin sesión, nada.
     let (status, _) = llamar(
         &p,
-        "leer",
+        "explorer_read",
         json!({ "funcion": "te_wifi.asp", "params": [] }),
         None,
     )
@@ -138,7 +138,7 @@ async fn formulario_static_lease_rellena_valores() {
     let (p, cookie) = PanelPrueba::nuevo().arrancar_con_gestor().await;
     let f = ok(
         &p,
-        "formulario",
+        "explorer_form",
         json!({ "funcion": LEASES, "instancia": "0", "claves": [[POOL, "0"]] }),
         &cookie,
     )
@@ -156,7 +156,7 @@ async fn formulario_static_lease_rellena_valores() {
     // Crear: los mismos campos, vacíos.
     let f = ok(
         &p,
-        "formulario",
+        "explorer_form",
         json!({ "funcion": LEASES, "instancia": null, "claves": [[POOL, "0"]] }),
         &cookie,
     )
@@ -168,7 +168,7 @@ async fn formulario_static_lease_rellena_valores() {
     // Un sí/no al crear empieza en «0»: el interruptor apagado se envía.
     let f = ok(
         &p,
-        "formulario",
+        "explorer_form",
         json!({ "funcion": "cbSetTR98L2Filtering", "instancia": null, "claves": [] }),
         &cookie,
     )
@@ -182,7 +182,7 @@ async fn formulario_static_lease_rellena_valores() {
     // Una clave que no identifica instancias se rechaza.
     let (status, _) = llamar(
         &p,
-        "formulario",
+        "explorer_form",
         json!({ "funcion": LEASES, "instancia": "0", "claves": [["ipv4_addr", "198.51.100.4"]] }),
         Some(&cookie),
     )
@@ -190,7 +190,7 @@ async fn formulario_static_lease_rellena_valores() {
     assert_eq!(status, 400);
 }
 
-/// Review Focus #1: el formulario trae el valor del secreto para el campo
+/// El formulario trae el valor del secreto para el campo
 /// censurado con el ojo (con `no-store`); enviado sin tocar (el navegador lo
 /// devuelve como MASCARA, o con su mismo valor), nunca escribe MASCARA y
 /// conserva el valor actual.
@@ -208,7 +208,7 @@ async fn preparar_con_secreto_sin_tocar_no_cambia_secreto() {
 
     let f = ok(
         &p,
-        "formulario",
+        "explorer_form",
         json!({ "funcion": "cbSetWifiAccPt", "instancia": null,
                 "claves": [["dpm_cfg_wifi_acc_pt_id", "1"]] }),
         &cookie,
@@ -233,20 +233,20 @@ async fn preparar_con_secreto_sin_tocar_no_cambia_secreto() {
     let valores = valores_de(&f);
     let (status, body) = llamar(
         &p,
-        "preparar_cambio",
+        "prepare_change",
         json!({ "peticion": { "funcion": "cbSetWifiAccPt", "instancia": null,
                               "valores": valores, "borrar": false } }),
         Some(&cookie),
     )
     .await;
     assert_eq!(status, 400, "{body}");
-    assert!(body.contains("No hay nada que cambiar"), "{body}");
+    assert!(body.contains(&es("biblioteca-error-sin-cambios")), "{body}");
     // Ni devolviendo la clave tal cual llegó.
     let mut valores = valores_de(&f);
     fijar(&mut valores, "key_phrase", &clave_actual);
     let (status, body) = llamar(
         &p,
-        "preparar_cambio",
+        "prepare_change",
         json!({ "peticion": { "funcion": "cbSetWifiAccPt", "instancia": null,
                               "valores": valores, "borrar": false } }),
         Some(&cookie),
@@ -261,7 +261,7 @@ async fn preparar_con_secreto_sin_tocar_no_cambia_secreto() {
                            "valores": valores, "borrar": false });
     let prep = ok(
         &p,
-        "preparar_cambio",
+        "prepare_change",
         json!({ "peticion": peticion }),
         &cookie,
     )
@@ -276,7 +276,7 @@ async fn preparar_con_secreto_sin_tocar_no_cambia_secreto() {
     assert_eq!(prep["riesgo"], "Medio");
     let id = ok(
         &p,
-        "confirmar_cambio",
+        "confirm_change",
         json!({ "token": prep["token"], "palabra": null }),
         &cookie,
     )
@@ -302,19 +302,19 @@ async fn bloqueada_sin_formulario() {
     let (p, cookie) = PanelPrueba::nuevo().arrancar_con_gestor().await;
     for (f, motivo) in [
         ("cbRestoreConfig", ""),
-        ("te_wifi.wl", "v1"),
+        ("te_wifi.wl", "web básica"),
         ("cbSetLanIPv4Addr", "IP del router"),
         ("scbidirectionalflt.cmd?action=add", "cortafuegos"),
         ("scbidirectionalfwl.cmd?action=save", "cortafuegos"),
     ] {
-        let d = ok(&p, "explorador_funcion", json!({ "nombre": f }), &cookie).await;
+        let d = ok(&p, "explorer_function", json!({ "nombre": f }), &cookie).await;
         let b = d["resumen"]["bloqueada"]
             .as_str()
             .unwrap_or_else(|| panic!("{f}: {d}"));
         assert!(b.contains(motivo), "{f}: {b}");
         let (status, body) = llamar(
             &p,
-            "formulario",
+            "explorer_form",
             json!({ "funcion": f, "instancia": null, "claves": [] }),
             Some(&cookie),
         )
@@ -323,7 +323,7 @@ async fn bloqueada_sin_formulario() {
         assert!(body.contains("bloqueada"), "{f}: {body}");
         let (status, _) = llamar(
             &p,
-            "preparar_cambio",
+            "prepare_change",
             json!({ "peticion": { "funcion": f, "instancia": null, "valores": [], "borrar": false } }),
             Some(&cookie),
         )
@@ -332,14 +332,28 @@ async fn bloqueada_sin_formulario() {
     }
     assert!(p.sim.control.writes().is_empty());
     // El lateral marca las bloqueadas, también las de la v1.
-    let areas = ok(&p, "explorador_catalogo", json!({}), &cookie).await;
+    let areas = ok(&p, "explorer_catalog", json!({}), &cookie).await;
     let areas = areas.as_array().unwrap();
-    assert_eq!(areas.len(), 14);
+    assert_eq!(areas.len(), catalogo::Area::TODAS.len());
     let todas: Vec<&Value> = areas
         .iter()
         .flat_map(|a| a["funciones"].as_array().unwrap())
         .collect();
-    assert!(todas.len() > 100);
+    // Cada función debe llegar una sola vez, incluso si dos áreas tienen el mismo tamaño.
+    let mut recibidas: Vec<_> = todas
+        .iter()
+        .map(|f| f["nombre"].as_str().unwrap())
+        .collect();
+    let mut esperadas: Vec<_> = p
+        .state
+        .catalogo
+        .todas()
+        .iter()
+        .map(|f| f.name.as_str())
+        .collect();
+    recibidas.sort_unstable();
+    esperadas.sort_unstable();
+    assert_eq!(recibidas, esperadas);
     let bloqueada = |n: &str| {
         todas.iter().find(|f| f["nombre"] == n).unwrap()["bloqueada"]
             .as_str()
@@ -349,14 +363,14 @@ async fn bloqueada_sin_formulario() {
     assert!(!bloqueada(LEASES) && !bloqueada("cbGetSummary"));
 }
 
-/// Review Focus #3: dos confirmaciones a la vez; la segunda espera en la
+/// Dos confirmaciones a la vez; la segunda espera en la
 /// cola y se aplica después.
 #[tokio::test]
 async fn confirmar_a_la_vez_uno_espera_en_la_cola() {
     let (p, cookie) = PanelPrueba::nuevo().arrancar_con_gestor().await;
     let a = ok(
         &p,
-        "preparar_cambio",
+        "prepare_change",
         json!({ "peticion": { "funcion": LEASES, "instancia": "0",
                               "valores": [[POOL, "0"], ["ipv4_addr", "192.168.1.80"]], "borrar": false } }),
         &cookie,
@@ -364,7 +378,7 @@ async fn confirmar_a_la_vez_uno_espera_en_la_cola() {
     .await;
     let b = ok(
         &p,
-        "preparar_cambio",
+        "prepare_change",
         json!({ "peticion": { "funcion": "cbSetUpnpCfg", "instancia": null,
                               "valores": [["adm_state", "1"]], "borrar": false } }),
         &cookie,
@@ -372,8 +386,8 @@ async fn confirmar_a_la_vez_uno_espera_en_la_cola() {
     .await;
     let confirmar = |t: &Value| json!({ "token": t["token"], "palabra": null });
     let (ra, rb) = tokio::join!(
-        llamar(&p, "confirmar_cambio", confirmar(&a), Some(&cookie)),
-        llamar(&p, "confirmar_cambio", confirmar(&b), Some(&cookie)),
+        llamar(&p, "confirm_change", confirmar(&a), Some(&cookie)),
+        llamar(&p, "confirm_change", confirmar(&b), Some(&cookie)),
     );
     assert_eq!((ra.0, rb.0), (200, 200), "{ra:?} {rb:?}");
     for r in [ra, rb] {
@@ -389,7 +403,7 @@ async fn reserva_estatica_alta_edicion_y_baja() {
     // Alta con el formulario de crear.
     let f = ok(
         &p,
-        "formulario",
+        "explorer_form",
         json!({ "funcion": LEASES, "instancia": null, "claves": [[POOL, "0"]] }),
         &cookie,
     )
@@ -403,7 +417,7 @@ async fn reserva_estatica_alta_edicion_y_baja() {
     fijar(&mut mala, "mac_addr", "02:00:00:00:99");
     let (status, body) = llamar(
         &p,
-        "preparar_cambio",
+        "prepare_change",
         json!({ "peticion": { "funcion": LEASES, "instancia": null, "valores": mala, "borrar": false } }),
         Some(&cookie),
     )
@@ -425,7 +439,7 @@ async fn reserva_estatica_alta_edicion_y_baja() {
     // Edición de la nueva.
     let f = ok(
         &p,
-        "formulario",
+        "explorer_form",
         json!({ "funcion": LEASES, "instancia": "2", "claves": [[POOL, "0"]] }),
         &cookie,
     )
@@ -442,7 +456,7 @@ async fn reserva_estatica_alta_edicion_y_baja() {
     assert_eq!(esperar_final(&p, &cookie, id).await["estado"], "Aplicado");
     let f = ok(
         &p,
-        "formulario",
+        "explorer_form",
         json!({ "funcion": LEASES, "instancia": "2", "claves": [[POOL, "0"]] }),
         &cookie,
     )
@@ -477,21 +491,21 @@ async fn paginas_del_explorador_con_nombres_codificados() {
             body_text(resp).await
         }
     };
-    let h = html("/explorador").await;
+    let h = html("/explorer").await;
     assert!(h.contains("LAN/DHCP"), "{h}");
-    let h = html("/explorador/nat").await;
+    let h = html("/explorer/nat").await;
     assert!(h.contains("te_ppp_pm.cmd?action=create"), "{h}");
     assert!(
-        h.contains("/explorador/nat/te_ppp_pm.cmd%3Faction%3Dcreate"),
+        h.contains("/explorer/nat/te_ppp_pm.cmd%3Faction%3Dcreate"),
         "{h}"
     );
-    let h = html("/explorador/nat/te_ppp_pm.cmd%3Faction%3Dcreate").await;
+    let h = html("/explorer/nat/te_ppp_pm.cmd%3Faction%3Dcreate").await;
     assert!(h.contains("<h1>te_ppp_pm.cmd?action=create</h1>"), "{h}");
-    let h = html("/explorador/sistema/upload%2Fcfgupload.asp").await;
+    let h = html("/explorer/system/upload%2Fcfgupload.asp").await;
     assert!(h.contains("<h1>upload/cfgupload.asp</h1>"), "{h}");
     assert!(h.contains("Bloqueada"), "{h}");
     // Sin sesión, al login.
-    let resp = crate::comun::get(&p.app, "/explorador/wan").await;
+    let resp = crate::comun::get(&p.app, "/explorer/wan").await;
     assert_eq!(resp.status(), 303);
 }
 
@@ -502,15 +516,15 @@ async fn respuestas_con_secretos_no_store() {
     let (p, cookie) = PanelPrueba::nuevo().arrancar_con_gestor().await;
     for (nombre, cuerpo) in [
         (
-            "leer",
+            "explorer_read",
             json!({ "funcion": "cbGetWifiAccPt", "params": [["dpm_cfg_wifi_acc_pt_id", "1"]] }),
         ),
         (
-            "instancias",
+            "explorer_instances",
             json!({ "funcion": LEASES, "claves": [[POOL, "0"]] }),
         ),
         (
-            "formulario",
+            "explorer_form",
             json!({ "funcion": "cbSetWifiAccPt", "instancia": null,
                     "claves": [["dpm_cfg_wifi_acc_pt_id", "1"]] }),
         ),

@@ -1,13 +1,10 @@
-//! Tarjeta de un elemento de la rejilla: cabecera, datos, recomendación y pie.
-//!
-//! Toda la tarjeta abre el detalle (con el ratón o con Intro), salvo sus
-//! controles: la marca redonda, el interruptor, el ojo y los botones. Un
-//! elemento que no se pudo leer dice «Sin leer», con su motivo y «Volver a
-//! leer»; los demás siguen funcionando.
+//! Un elemento de un tema en una línea: qué es, lo esencial, su estado y su
+//! interruptor. Toda la línea abre el detalle (con el ratón o con Intro),
+//! salvo sus controles. Uno que no se pudo leer dice «Sin leer», con su motivo
+//! y «Volver a leer»; los demás siguen funcionando.
 
 mod cabecera;
 mod datos;
-mod pie;
 mod recomendacion;
 
 use super::rejilla::{Pagina, teclas_de_tarjeta};
@@ -58,7 +55,6 @@ pub(crate) fn Tarjeta(e: ElementoVista) -> impl IntoView {
     };
     let cuerpo = match &e.lectura {
         EstadoLectura::Leido => view! {
-            {datos::datos(&e)}
             {recomendacion::recomendacion(&e, pagina.solo_lectura)}
         }
         .into_any(),
@@ -97,7 +93,6 @@ pub(crate) fn Tarjeta(e: ElementoVista) -> impl IntoView {
             {pagina.marcable(&id).then(|| view! { <Marca id=id.clone() nombre=nombre.clone() /> })}
             {cabecera::cabecera(&e, &nombre, titulo_cabecera)}
             {cuerpo}
-            {pie::pie(&e, &nombre, abrir)}
         </article>
     }
 }

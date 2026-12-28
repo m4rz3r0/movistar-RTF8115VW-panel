@@ -7,6 +7,17 @@
   box-sizing: border-box;
 }
 
+button,
+a,
+label,
+summary {
+  touch-action: manipulation;
+}
+
+[hidden] {
+  display: none !important;
+}
+
 html {
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
@@ -15,10 +26,12 @@ html {
 body {
   margin: 0;
   min-height: 100vh;
+  min-height: 100dvh;
   background: var(--fondo);
+  -webkit-tap-highlight-color: transparent;
   color: var(--texto);
   font-family: var(--fuente-ui);
-  font-size: 14px;
+  font-size: 15px;
   line-height: 1.5;
   font-feature-settings: "cv11";
   font-variant-numeric: tabular-nums;
@@ -98,6 +111,37 @@ a:hover {
 
 .saltar:focus {
   top: var(--esp-3);
+}
+
+/* Los plegables: su flecha gira al abrirse. */
+summary {
+  list-style: none;
+}
+
+summary::-webkit-details-marker {
+  display: none;
+}
+
+summary:not([class]) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+summary:not([class])::before {
+  content: "";
+  flex: none;
+  width: 7px;
+  height: 7px;
+  margin-left: 2px;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  rotate: -45deg;
+  transition: rotate 200ms var(--curva);
+}
+
+details[open] > summary:not([class])::before {
+  rotate: 45deg;
 }
 
 .icono {

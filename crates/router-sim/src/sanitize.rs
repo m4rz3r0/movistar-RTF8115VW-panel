@@ -53,7 +53,8 @@ const SENSITIVE: &[&str] = &[
 const SENSITIVE_EXACT: &[&str] = &["dhcpv4_opt", "opt_value"];
 
 /// Sufijos de identificadores, índices e indicadores: no son secretos aunque
-/// contengan un fragmento de [`SENSITIVE`], **solo si el valor es un entero**.
+/// contengan un fragmento de [`SENSITIVE`], pero solo si el valor es un
+/// entero.
 const NUMERIC_SUFFIX: &[&str] = &["_id", "_0i", "_idx", "_type", "_hide", "_interval"];
 
 /// Nombres exactos exentos, también solo con valor entero.
@@ -62,6 +63,11 @@ const NUMERIC_EXACT: &[&str] = &[
     "ipv6_unnumbered",
     "revisionnumber",
     "authentication",
+    // Indicadores de la red única del RTF8316VW (0/1 o un número de grupo).
+    "wifi_unique_ssid_adm_state",
+    "wifi_unique_ssid_opr_status",
+    "unique_ssid_group",
+    "unique_ssid_opr_group",
 ];
 
 /// Nombres de rol del router (también aparecen en `<UserRole>`): se retiran de
@@ -275,7 +281,6 @@ pub struct Sanitizer {
 }
 
 impl Sanitizer {
-    /// Crea un saneador vacío.
     pub fn new() -> Self {
         Self::default()
     }
@@ -484,7 +489,7 @@ const HORA_RESUMEN: &str = "1767225600";
 ///
 /// - Los equipos de la LAN (`192.168.1.x` salvo `.0`, `.1` y `.255`) pasan a
 ///   `192.168.1.60`, `.61`… por orden de primera aparición; más de
-///   [`LAN_MAX`] es un error.
+///   `LAN_MAX` es un error.
 /// - Las direcciones del operador (`10/8`, `172.16/12`, `100.64/10`) pasan a
 ///   `10.255.0.N` por orden de aparición. La puerta de enlace WAN de fábrica
 ///   (`192.168.144.1`) no cambia.
@@ -502,7 +507,6 @@ pub struct Neutralizador {
 }
 
 impl Neutralizador {
-    /// Crea un neutralizador vacío.
     pub fn new() -> Self {
         Self::default()
     }

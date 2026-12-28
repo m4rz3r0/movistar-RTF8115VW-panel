@@ -216,6 +216,17 @@ fn forma_de_booleanos_enteros_opcionales_y_claves() {
     );
     let f = fallos(&opcional_texto, "");
     assert!(f.is_empty(), "{f:#?}");
+    // `opcional` sobre un parámetro que no admite vacío (un `int` sin
+    // `vacio`): el gestor rechazaría el campo vacío.
+    let opcional_entero = WIFI.replace(
+        "tipo = \"numero\"\nvalidar = { min = 1, max = 64 }",
+        "tipo = \"numero\"\nvalidar = { min = 1, max = 64 }\nopcional = true",
+    );
+    falla_con(
+        &fallos(&opcional_entero, ""),
+        "wifi.avanzado.maximo",
+        "`opcional` sobre max_clientes, que no admite vacío",
+    );
     // Ids de campo y claves de opción que chocan con claves reservadas.
     for reservado in ["titulo", "desc", "ayuda"] {
         let malo = WIFI.replace("id = \"nombre\"", &format!("id = \"{reservado}\""));

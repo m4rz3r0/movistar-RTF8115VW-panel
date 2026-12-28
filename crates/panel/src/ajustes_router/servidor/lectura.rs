@@ -2,9 +2,22 @@
 
 use super::*;
 
+/// Deja `leidos` (los elementos de una respuesta de la lectura de `a`, tal
+/// como los da el router) con los nombres y los valores con que trabaja el
+/// panel, los dé como los dé el modelo del router: lo que escriben sus
+/// funciones, por el catálogo de funciones (`en`, que sabe el modelo);
+/// después lo demás, por los `lee_tambien` del ajuste. Una sola vez por
+/// lectura.
+pub(super) fn normalizar(f: &Catalogo, a: &Ajuste, leidos: &mut Leidos) {
+    f.con_nombres_del_catalogo(&a.leer.funcion, leidos);
+    a.con_nombres_de_otros_modelos(leidos);
+}
+
 /// Quita la recomendación de los campos con `recomendado_si` cuya condición
-/// no se cumple ahora (los anuncios de IPv6 con IPv6 apagado): no hay nada
-/// que recomendar.
+/// no se cumple ahora (los anuncios de IPv6 con IPv6 apagado) y de los que
+/// tienen un valor de otro modelo (una opción `solo_leer`, como WiFi 7 o
+/// WPA3 en el RTF8316VW): lo recomendado está pensado para el modelo
+/// probado, y frente a esos valores sería ir a peor.
 fn sin_recomendacion_que_no_vale(a: &Ajuste, campos: &mut [CampoVista]) {
     let legible = |v: &ValorLegible| match v {
         ValorLegible::Booleano(b) => Some(b.to_string()),
@@ -16,12 +29,16 @@ fn sin_recomendacion_que_no_vale(a: &Ajuste, campos: &mut [CampoVista]) {
         .map(|c| (c.id.clone(), legible(&c.valor)))
         .collect();
     for c in campos.iter_mut() {
-        let Some(r) = a.campo(&c.id).and_then(|x| x.recomendado_si.as_ref()) else {
-            continue;
-        };
-        let vale = valores
-            .iter()
-            .any(|(id, v)| *id == r.campo && v.as_deref() == Some(r.cuando.as_str()));
+        let de_otro_modelo = matches!(&c.valor, ValorLegible::Opcion(k)
+            if c.opciones.iter().any(|o| o.solo_leer && o.clave == *k));
+        let vale = !de_otro_modelo
+            && a.campo(&c.id)
+                .and_then(|x| x.recomendado_si.as_ref())
+                .is_none_or(|r| {
+                    valores
+                        .iter()
+                        .any(|(id, v)| *id == r.campo && v.as_deref() == Some(r.cuando.as_str()))
+                });
         if !vale {
             c.recomendado = None;
             c.motivo_recomendado = None;
@@ -80,6 +97,7 @@ pub(super) fn vista(f: &Catalogo, a: &Ajuste, nodo: Option<&XmlNode>) -> AjusteV
         Some(n) => {
             let mut leidos = Leidos::new();
             hojas(n, &mut leidos);
+            normalizar(f, a, &mut leidos);
             let mut campos: Vec<CampoVista> = a
                 .campos
                 .iter()
@@ -122,17 +140,24 @@ pub(super) fn vista(f: &Catalogo, a: &Ajuste, nodo: Option<&XmlNode>) -> AjusteV
 fn solo_lectura(f: &Catalogo, c: &Campo) -> Option<String> {
     c.solo_lectura.clone().or_else(|| {
         let e = c.escribe.as_ref()?;
-        let comprobada = f.funcion(&e.funcion).is_some_and(|x| x.comprobada());
-        (!comprobada).then(|| crate::validacion_real::SIN_COMPROBAR.to_owned())
+        let funcion = f.funcion(&e.funcion);
+        let comprobada = funcion.is_some_and(|x| f.escribible(x));
+        if !comprobada {
+            return Some(crate::validacion_real::SIN_COMPROBAR.to_owned());
+        }
+        // La web de este modelo no lo manda: no se guardaría.
+        let no_va = funcion
+            .and_then(|x| x.parametro(&e.parametro))
+            .is_some_and(|p| p.nombre_en(&f.modelo()).is_none());
+        no_va.then(|| crate::validacion_real::NO_LO_GUARDA.to_owned())
     })
 }
 
 /// Instancias de una lista con sus valores. El id de cada una es el del
 /// router (el elemento de [`id_instancia`]); solo en una lista que no se
-/// escribe (como los usuarios del router) cae a su posición. En una que
-/// se escribe, `None` si alguna instancia no trae el suyo: la escritura
-/// va por ese id, y una posición tomada por id editaría o borraría
-/// otra instancia.
+/// escribe cae a su posición. En una que se escribe, `None` si alguna
+/// instancia no trae el suyo: la escritura va por ese id, y una posición
+/// tomada por id editaría o borraría otra instancia.
 pub(super) fn lista(
     f: &Catalogo,
     a: &Ajuste,
@@ -176,7 +201,11 @@ pub(super) fn instancias_con_id(
     let mut elementos: Vec<&str> = a
         .campos
         .iter()
-        .flat_map(|c| std::iter::once(&c.lee).chain(c.ademas.iter().map(|ad| &ad.lee)))
+        .flat_map(|c| {
+            std::iter::once(&c.lee)
+                .chain(&c.lee_tambien)
+                .chain(c.ademas.iter().map(|ad| &ad.lee))
+        })
         .map(String::as_str)
         .collect();
     elementos.extend(id_param);
@@ -189,6 +218,10 @@ pub(super) fn instancias_con_id(
     );
     instancias(n, &elementos)
         .into_iter()
+        .map(|mut l| {
+            normalizar(f, a, &mut l);
+            l
+        })
         .filter(|l| a.leer.admite(l))
         .enumerate()
         .map(|(i, leidos)| {
@@ -226,8 +259,6 @@ fn valor_inicial(c: &Campo) -> ValorLegible {
     }
 }
 
-/// Vista de un campo con su valor. Las claves de traducción siguen las
-/// de `ajustes::claves_requeridas`.
 /// ¿El campo `c` escribe un secreto que el router da tapado al leer?
 pub(crate) fn tapado(f: &Catalogo, c: &Campo) -> bool {
     c.tipo == TipoCampo::Secreto
@@ -255,6 +286,8 @@ pub(super) fn valor_secreto(f: &Catalogo, c: &Campo, leidos: &Leidos) -> Option<
     (!no_vale).then_some(v)
 }
 
+/// Vista de un campo con su valor. Las claves de traducción siguen las
+/// de `ajustes::claves_requeridas`.
 pub(super) fn campo(
     f: &Catalogo,
     prefijo: &str,
@@ -280,6 +313,7 @@ pub(super) fn campo(
                 clave: o.clave.clone(),
                 recomendada: o.recomendada,
                 aviso: o.aviso.as_ref().map(|av| format!("aviso-{av}")),
+                solo_leer: o.solo_leer,
             })
             .collect(),
         min: c.validar.and_then(|v| v.min),
@@ -319,7 +353,7 @@ pub(super) fn hojas(n: &XmlNode, out: &mut Leidos) {
 /// Elementos de cada instancia de una lista, en orden. Normalmente cada
 /// instancia es un elemento con hijos. Si la respuesta trae los valores
 /// seguidos sin elemento que los agrupe (como los pares nombre/papel de
-/// los usuarios del router), solo cuentan las hojas de `elementos` (los
+/// `cbGetUserList`), solo cuentan las hojas de `elementos` (los
 /// que leen los campos y el id) y empieza una instancia cada vez que se
 /// repite una. Supone que el router da los elementos de cada instancia
 /// juntos y antes que los de la siguiente; si a una le faltase alguno,
@@ -361,13 +395,9 @@ pub(super) fn instancias(n: &XmlNode, elementos: &[&str]) -> Vec<Leidos> {
 
 /// Elemento que da el id de cada instancia de una lista: el parámetro de
 /// instancia de su función de escritura o, si no escribe, el de su
-/// lectura; en los usuarios del router, `UserName`.
+/// lectura. Los componentes propios (cortafuegos, conexiones) tienen uno
+/// fijo.
 fn id_instancia<'f>(f: &'f Catalogo, a: &Ajuste) -> Option<&'f str> {
-    // Los usuarios del router no traen id: el suyo es el nombre (el que
-    // borra y cambia su componente).
-    if a.componente == Some(Componente::UsuariosRouter) {
-        return Some("UserName");
-    }
     // Las reglas del cortafuegos, su RID (el que borra el deshacer de la
     // regla del panel).
     if a.componente == Some(Componente::Cortafuegos) {
@@ -421,17 +451,8 @@ fn tecnico(a: &Ajuste) -> DetallesTecnicos {
                 .map(|ad| (c.id.clone(), ad.parametro.clone())),
         );
     }
-    // Los usuarios del router y el cortafuegos (la regla «sin ping» y el
-    // editor de filtros y reglas) escriben con su componente, no por campos.
-    if a.componente == Some(Componente::UsuariosRouter) {
-        escrituras = [
-            hgu::fmt::ALTA_USUARIO,
-            hgu::fmt::BAJA_USUARIO,
-            hgu::fmt::CAMBIO_OTRO,
-        ]
-        .map(String::from)
-        .to_vec();
-    }
+    // El cortafuegos (la regla «sin ping» y el editor de filtros y reglas)
+    // escribe con su componente, no por campos.
     if a.componente == Some(Componente::Cortafuegos) {
         use hgu::cortafuegos as cf;
         escrituras = [

@@ -1,4 +1,4 @@
-/* Botones: una escala, siempre con el mismo significado (spec §3.3). */
+/* Botones: una escala, siempre con el mismo significado. */
 /* --------------------------------------------------------------- Botones */
 
 button {
@@ -6,11 +6,10 @@ button {
   color: inherit;
 }
 
-/* Principal (ámbar relleno): la acción final; como mucho uno por tarjeta,
-   detalle o diálogo. Secundario (borde neutro): abrir, encender, acciones
-   de la barra. Recomendación (borde ámbar): la acción de una
-   recomendación. De texto: desmarcar, ver, el ojo, copiar. Peligro (borde
-   rojo): borrar. */
+/* Principal (frambuesa): la acción final; como mucho uno por pantalla.
+   Secundario (gris): abrir, encender, volver. Recomendación (frambuesa
+   apagado): lo que aplica una recomendación. De texto: ver, copiar.
+   Peligro (rojo): borrar. */
 .b-pri,
 .b-sec,
 .b-rec,
@@ -20,11 +19,11 @@ button {
   align-items: center;
   justify-content: center;
   gap: 6px;
-  min-height: 32px;
-  padding: 0 var(--esp-3);
+  min-height: 44px;
+  padding: 0 var(--esp-4);
   border: 1px solid transparent;
-  border-radius: 7px;
-  font-size: 13px;
+  border-radius: 22px;
+  font-size: 14px;
   font-weight: 500;
   line-height: 1.2;
   text-decoration: none;
@@ -33,7 +32,8 @@ button {
     background 150ms ease,
     border-color 150ms ease,
     color 150ms ease,
-    filter 150ms ease;
+    opacity 150ms ease,
+    scale 160ms var(--curva);
 }
 
 .b-pri {
@@ -44,12 +44,12 @@ button {
 }
 
 .b-pri:hover {
-  filter: brightness(1.07);
+  opacity: 0.9;
 }
 
 .b-sec {
   background: var(--sup2);
-  border-color: var(--borde-fuerte);
+  border-color: transparent;
   color: var(--texto);
 }
 
@@ -58,19 +58,18 @@ button {
 }
 
 .b-sec[aria-pressed="true"] {
-  border-color: var(--acento-borde);
-  background: var(--acento-velo);
-  color: var(--acento-texto);
+  background: var(--acento);
+  color: var(--sobre-acento);
+  font-weight: 600;
 }
 
 .b-rec {
-  background: transparent;
-  border-color: var(--acento-borde);
+  background: var(--acento-velo);
   color: var(--acento-texto);
 }
 
 .b-rec:hover {
-  background: var(--acento-velo);
+  background: color-mix(in srgb, var(--acento-velo) 70%, var(--acento));
 }
 
 .b-txt {
@@ -85,13 +84,12 @@ button {
 }
 
 .b-pel {
-  background: transparent;
-  border-color: color-mix(in srgb, var(--peligro) 55%, transparent);
+  background: var(--peligro-velo);
   color: var(--peligro);
 }
 
 .b-pel:hover {
-  background: var(--peligro-velo);
+  background: color-mix(in srgb, var(--peligro-velo) 80%, var(--peligro));
 }
 
 :is(.b-pri, .b-sec, .b-rec, .b-txt, .b-pel):focus-visible {
@@ -103,11 +101,21 @@ button {
 :is(.b-pri, .b-sec, .b-rec, .b-txt, .b-pel)[aria-disabled="true"] {
   opacity: 0.6;
   cursor: not-allowed;
-  filter: none;
 }
 
 :is(.b-pri, .b-sec, .b-rec, .b-txt, .b-pel)[aria-busy="true"] {
   cursor: progress;
+}
+
+/* Al pulsar, cede. */
+:is(.b-pri, .b-sec, .b-rec, .b-pel):active:not(:disabled, [aria-disabled="true"]) {
+  scale: 0.97;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :is(.b-pri, .b-sec, .b-rec, .b-pel):active:not(:disabled, [aria-disabled="true"]) {
+    scale: 1;
+  }
 }
 
 /* «Todo bien, terminar» y «Quitar de la cola»: en una sola línea. */
@@ -115,13 +123,13 @@ button {
   white-space: nowrap;
 }
 
-/* En el móvil, zona táctil de 40 px. */
+/* En el móvil, zona táctil de 44 px. */
 @media (pointer: coarse), (max-width: 860px) {
   .b-pri,
   .b-sec,
   .b-rec,
   .b-txt,
   .b-pel {
-    min-height: 40px;
+    min-height: 44px;
   }
 }

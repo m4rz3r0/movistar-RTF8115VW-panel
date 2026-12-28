@@ -108,7 +108,7 @@ async fn bloqueada_rechazada() {
         .preparar(req("cbRestoreConfig", None, &[("file", "x")]))
         .await;
     assert!(
-        matches!(&r, Err(CambioError::Bloqueada(motivo)) if motivo.contains("configuración")),
+        matches!(&r, Err(CambioError::Bloqueada(motivo)) if motivo.to_string().contains("configuración")),
         "{r:?}"
     );
     let r = m.preparar(req("cbGetSummary", None, &[])).await;
@@ -133,7 +133,10 @@ async fn verificacion_falla_si_router_ignora() {
     let Err(CambioError::Verificacion(fallos)) = r else {
         panic!("{r:?}");
     };
-    assert!(fallos.iter().any(|f| f.contains("ipv4_addr")), "{fallos:?}");
+    assert!(
+        fallos.iter().any(|f| f.to_string().contains("ipv4_addr")),
+        "{fallos:?}"
+    );
     let ultimo = m.historial(1).await.remove(0);
     assert_eq!(ultimo.estado, Estado::Fallido);
     // Sin reversión: una sola escritura.
@@ -149,7 +152,7 @@ async fn error_del_router_deja_fallido() {
     p.sim.control.fail_next_write("no se puede");
     let r = m.confirmar_ligado(&prep.token, None, "admin").await;
     assert!(
-        matches!(&r, Err(CambioError::Router(e)) if e.contains("no se puede")),
+        matches!(&r, Err(CambioError::Router(e)) if e.to_string().contains("no se puede")),
         "{r:?}"
     );
     let ultimo = m.historial(1).await.remove(0);
@@ -222,7 +225,7 @@ async fn pausa_que_no_llega_no_escribe() {
     tokio::time::sleep(Duration::from_millis(200)).await;
     let r = m.confirmar_ligado(&prep.token, None, "admin").await;
     assert!(
-        matches!(&r, Err(CambioError::Router(e)) if e.contains("el sondeo no se detuvo a tiempo")),
+        matches!(&r, Err(CambioError::Router(e)) if e.tiene_clave("motivo-sondeo-ocupado")),
         "{r:?}"
     );
     p.sim.control.set_unresponsive(false);
@@ -275,7 +278,7 @@ async fn bloqueos_de_la_v1() {
     for f in ["te_wifi.wl", "te_wifi_5ghz.wl", "te_wifi_guest.wl"] {
         let r = m.preparar(req(f, None, &[("wlSsid", "Casa")])).await;
         assert!(
-            matches!(&r, Err(CambioError::Bloqueada(e)) if e.contains("bloqueada en v1") && e.contains("web básica")),
+            matches!(&r, Err(CambioError::Bloqueada(e)) if e.tiene_clave("motivo-bloqueo-secretos-basica")),
             "{f}: {r:?}"
         );
     }
@@ -288,7 +291,7 @@ async fn bloqueos_de_la_v1() {
     ] {
         let r = m.preparar(req(f, None, &[])).await;
         assert!(
-            matches!(&r, Err(CambioError::Bloqueada(e)) if e.contains("bloqueada en v1") && e.contains("IP del router")),
+            matches!(&r, Err(CambioError::Bloqueada(e)) if e.tiene_clave("motivo-bloqueo-ip-lan")),
             "{f}: {r:?}"
         );
     }
@@ -307,7 +310,8 @@ async fn editar_un_campo_ilegible_se_rechaza() {
         ))
         .await;
     assert!(
-        matches!(&r, Err(CambioError::Invalida(e)) if e.contains("no se puede leer el valor actual de validation_only")),
+        matches!(&r, Err(CambioError::Invalida(e))
+            if e.tiene_clave("motivo-sin-valor-anterior") && e.detalle() == Some("validation_only")),
         "{r:?}"
     );
     // Web básica sin secretos cuya lectura no muestra el campo.

@@ -17,8 +17,8 @@ use super::columnas::{Fila, Tipo, id_de_mac};
 use crate::ajustes_router::{AjusteVista, GrupoVista, RedCasa, preparar_accion};
 use crate::t;
 use crate::ui::comun::Insignia;
-use crate::ui::explorador::texto_error;
 use crate::ui::i18n::traducir;
+use crate::ui::texto_error;
 use leptos::{ev, prelude::*, task::spawn_local};
 
 /// Título del detalle de la fila nueva.

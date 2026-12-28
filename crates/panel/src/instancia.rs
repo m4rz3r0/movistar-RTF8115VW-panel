@@ -2,7 +2,7 @@
 //! credenciales del router (la contraseña cifrada con la clave maestra) y los
 //! parámetros de la instancia.
 
-use crate::{config, crypto::HistoryKey, state::AppState};
+use crate::{changes::Motivo, config, crypto::HistoryKey, state::AppState};
 use hgu::deteccion::RedDetectada;
 use serde_json::Value;
 use sqlx::SqlitePool;
@@ -12,10 +12,6 @@ pub mod claves {
     pub const SOLO_LECTURA: &str = "solo_lectura";
     pub const IDIOMA: &str = "idioma";
     pub const ZONA_HORARIA: &str = "zona_horaria";
-    pub const DNS_PREFERIDOS: &str = "dns_preferidos";
-    pub const DISPOSITIVOS_CONFIANZA: &str = "dispositivos_confianza";
-    pub const MANTENIMIENTO: &str = "mantenimiento";
-    pub const SERVIDOR_PROPIO: &str = "servidor_propio";
     /// Versión de firmware (`SWVersion`) que el usuario confirmó aunque no
     /// esté probada.
     pub const FIRMWARE_CONFIRMADO: &str = "firmware_confirmado";
@@ -25,15 +21,20 @@ pub mod claves {
     /// Conexión a internet elegida a mano (nombre, p. ej. `ip2`): manda sobre
     /// la detectada.
     pub const WAN_MANUAL: &str = "wan_manual";
+    /// Modelo del router (`ModelName`) de la última vez que se leyó: al
+    /// arrancar, el panel sabe qué puede escribir antes de volver a leerlo
+    /// ([`super::restaurar_modelo`]).
+    pub const MODELO: &str = "modelo_router";
     /// Marca de la migración [`super::migrar_zona_utc_por_defecto`] (ya
     /// hecha).
     pub const MIGRACION_ZONA_UTC: &str = "migracion.zona_utc_por_defecto";
 }
 
-/// Versiones de firmware con las que se ha probado el panel (`SWVersion` de
-/// `cbGetSummary`). Con otra, el panel queda en solo lectura hasta que se
-/// confirme (ver [`fijar_modo_firmware`]).
-pub const FIRMWARES_PROBADOS: &[&str] = &["ES_g14.17_RTF_TEF001_V9.17_V034"];
+/// Cada firmware se ha verificado solo en el modelo que lo acompaña.
+pub const ROUTERS_PROBADOS: &[(&str, &str)] = &[
+    ("RTF8115VW", "ES_g14.17_RTF_TEF001_V9.17_V034"),
+    ("RTF8316VW", "GL_g1.18_R8316_V2.19"),
+];
 
 /// URL, usuario y contraseña del router. `Debug` no muestra la contraseña.
 #[derive(Clone, PartialEq, Eq)]
@@ -93,6 +94,16 @@ pub async fn leer_credenciales(
         usuario,
         contrasena,
     }))
+}
+
+/// La dirección de la web del router; vacía sin configurar.
+pub async fn direccion_router(db: &SqlitePool) -> String {
+    sqlx::query_scalar("SELECT url FROM router_credenciales WHERE id = 1")
+        .fetch_optional(db)
+        .await
+        .ok()
+        .flatten()
+        .unwrap_or_default()
 }
 
 /// Guarda (o sustituye) las credenciales del router, con la contraseña
@@ -217,25 +228,36 @@ pub async fn migrar_zona_utc_por_defecto(db: &SqlitePool) -> Result<bool, String
     Ok(quitada)
 }
 
-/// ¿Se ha probado el panel con esta versión de firmware?
-pub fn firmware_probado(firmware: &str) -> bool {
-    FIRMWARES_PROBADOS.contains(&firmware)
+/// Un modelo desconocido nunca admite escrituras.
+pub fn modelo_probado(modelo: &str) -> bool {
+    ROUTERS_PROBADOS.iter().any(|(m, _)| *m == modelo)
 }
 
-/// Fija el modo de escritura según el firmware del router: solo lectura si
-/// no es uno de [`FIRMWARES_PROBADOS`] ni el confirmado
-/// ([`claves::FIRMWARE_CONFIRMADO`] guarda la versión que se confirmó: otra
-/// sin probar vuelve a solo lectura). Devuelve si el firmware está probado.
-/// La aplican el asistente al guardar el router y el sondeo cada vez que lee
-/// un firmware distinto.
-pub async fn fijar_modo_firmware(db: &SqlitePool, firmware: &str) -> Result<bool, String> {
-    let probado = firmware_probado(firmware);
-    let confirmado = !firmware.is_empty()
-        && leer(db, claves::FIRMWARE_CONFIRMADO)
-            .await
-            .as_ref()
-            .and_then(Value::as_str)
-            == Some(firmware);
+/// Conocer ambos por separado no basta.
+pub fn router_probado(modelo: &str, firmware: &str) -> bool {
+    ROUTERS_PROBADOS.contains(&(modelo, firmware))
+}
+
+/// Permite las operaciones comprobadas en este modelo si también se probó
+/// su firmware o el administrador confirmó expresamente esta combinación.
+/// Una confirmación antigua sin modelo se debe renovar.
+pub async fn fijar_modo_firmware(
+    db: &SqlitePool,
+    catalogo: &catalogo::Catalogo,
+    modelo: &str,
+    firmware: &str,
+) -> Result<bool, String> {
+    // Lo que se escribe, función a función, depende del modelo
+    // (`comprobada_en` del catálogo).
+    if !modelo.is_empty() {
+        catalogo.fijar_modelo(modelo);
+        escribir(db, claves::MODELO, &Value::String(modelo.to_owned())).await?;
+    }
+    let probado = router_probado(modelo, firmware);
+    let confirmado = modelo_probado(modelo)
+        && !firmware.is_empty()
+        && leer(db, claves::FIRMWARE_CONFIRMADO).await
+            == Some(serde_json::json!([modelo, firmware]));
     escribir(
         db,
         claves::SOLO_LECTURA,
@@ -245,7 +267,19 @@ pub async fn fijar_modo_firmware(db: &SqlitePool, firmware: &str) -> Result<bool
     Ok(probado)
 }
 
-/// ¿Está el panel en solo lectura (firmware no probado sin confirmar)?
+/// Fija en el `catalogo` el modelo guardado de la última lectura del router
+/// ([`claves::MODELO`]), si lo hay: al arrancar, antes de la primera
+/// lectura, el panel ya escribe solo lo comprobado en ese modelo.
+pub async fn restaurar_modelo(db: &SqlitePool, catalogo: &catalogo::Catalogo) {
+    if let Some(Value::String(modelo)) = leer(db, claves::MODELO).await
+        && !modelo.is_empty()
+    {
+        catalogo.fijar_modelo(&modelo);
+    }
+}
+
+/// ¿Está el panel en solo lectura (modelo sin probar, o firmware sin probar
+/// y sin confirmar)?
 pub async fn solo_lectura(db: &SqlitePool) -> bool {
     leer(db, claves::SOLO_LECTURA).await == Some(Value::Bool(true))
 }
@@ -257,27 +291,26 @@ pub async fn solo_lectura(db: &SqlitePool) -> bool {
 /// o si, al terminar, hay un cambio aplicándose o vigilándose
 /// (`ChangeManager::ocupado`): la detección se descarta para que su red de
 /// seguridad no cambie de conexión a mitad (el sondeo vuelve a detectar
-/// después). Pasa con las detecciones que siguen en segundo plano (la del
-/// arranque, la de guardar las credenciales).
-pub async fn detectar_y_guardar(state: &AppState) -> Result<RedDetectada, String> {
+/// después). Esto afecta a las detecciones que siguen en segundo plano (la
+/// del arranque, la de guardar las credenciales).
+pub async fn detectar_y_guardar(state: &AppState) -> Result<RedDetectada, Motivo> {
     let red = hgu::deteccion::detectar(&state.hgu, crate::series::now())
         .await
-        .map_err(|e| format!("no se puede detectar la red del router: {e}"))?;
+        .map_err(|e| Motivo::de_router(&e))?;
     if state.cambios().is_some_and(|m| m.ocupado()) {
-        return Err(
-            "red del router: se descarta la detección, hay un cambio en curso (se volverá a \
-             detectar después)"
-                .to_owned(),
-        );
+        return Err(Motivo::new(DETECCION_DESCARTADA));
     }
     let anterior = state.red();
     for cambio in cambios_de_red(anterior.as_ref(), &red) {
         tracing::info!("red del router: {cambio}");
     }
     state.red_actual().fijar_detectada(red.clone());
+    let interno = |e: String| Motivo::new(crate::changes::motivo::INTERNO).tecnico(e);
     let valor = serde_json::to_value(&red)
-        .map_err(|e| format!("no se puede guardar la red detectada: {e}"))?;
-    escribir(&state.db, claves::RED_DETECTADA, &valor).await?;
+        .map_err(|e| interno(format!("no se puede guardar la red detectada: {e}")))?;
+    escribir(&state.db, claves::RED_DETECTADA, &valor)
+        .await
+        .map_err(interno)?;
     Ok(red)
 }
 
@@ -289,13 +322,17 @@ pub async fn detectar_y_guardar(state: &AppState) -> Result<RedDetectada, String
 /// configuración ([`config::Config::espera_deteccion`]).
 pub const ESPERA_DETECCION: std::time::Duration = std::time::Duration::from_secs(5);
 
+/// La detección de la red se descarta porque hay un cambio en curso (se
+/// vuelve a detectar después). Clave i18n.
+const DETECCION_DESCARTADA: &str = "motivo-deteccion-descartada";
+
 /// [`detectar_y_guardar`] en segundo plano, esperando como mucho `espera`.
 /// Un fallo solo se registra: el sondeo lo vuelve a intentar.
 pub async fn detectar_sin_esperar_mucho(state: &AppState, espera: std::time::Duration) {
     let s = state.clone();
     let tarea = tokio::spawn(async move {
         if let Err(e) = detectar_y_guardar(&s).await {
-            tracing::warn!("{e}");
+            tracing::warn!("red del router: {e}");
         }
     });
     if !espera.is_zero() && tokio::time::timeout(espera, tarea).await.is_err() {
@@ -370,6 +407,7 @@ fn cambios_de_red(antes: Option<&RedDetectada>, ahora: &RedDetectada) -> Vec<Str
 /// `detectar_al_arrancar`).
 pub async fn arrancar_router(state: &AppState) -> Result<(), String> {
     let cfg = &state.cfg;
+    restaurar_modelo(&state.db, &state.catalogo).await;
     let presentes = [
         ("RP_ROUTER_URL", cfg.router_url.is_some()),
         ("RP_ROUTER_USER", cfg.router_user.is_some()),

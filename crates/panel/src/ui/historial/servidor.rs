@@ -8,8 +8,8 @@ use crate::{
     ui::explorador::{
         PreparadoVista, ruta_funcion,
         servidor::{
-            Ocultar, campo_cambio, con_estado, error_cambio, error_tecnico, estado, gestor,
-            interno, nota_legible, riesgo, vista_preparado,
+            Ocultar, campo_cambio, error_cambio, error_tecnico, estado, fallo, gestor, interno,
+            nota_legible, riesgo, vista_preparado,
         },
     },
 };
@@ -406,18 +406,6 @@ pub async fn pagina(
     })
 }
 
-/// Deshacer un alta o una baja de usuarios del router exige la ventana de
-/// reautenticación, como crearlos o borrarlos; si no, 401.
-pub async fn exigir_reauth_si_usuarios(
-    state: &AppState,
-    change_id: i64,
-) -> Result<(), ServerFnError> {
-    if gestor(state)?.es_de_usuarios_el_cambio(change_id).await {
-        crate::auth::require_reauth().await?;
-    }
-    Ok(())
-}
-
 pub async fn deshacer(state: &AppState, change_id: i64) -> Result<PreparadoVista, ServerFnError> {
     let g = gestor(state)?;
     match g.deshacer(change_id).await {
@@ -434,10 +422,10 @@ pub async fn deshacer(state: &AppState, change_id: i64) -> Result<PreparadoVista
             }
             Ok(v)
         }
-        Err(CambioError::Invalida(m)) if m == crate::changes::DESHACER_SOLO_TAPADOS => {
+        Err(CambioError::Invalida(m)) if m.tiene_clave(crate::changes::DESHACER_SOLO_TAPADOS) => {
             let (_, tapados) = g.tapados_del_cambio(change_id).await;
             let e = crate::ajustes_router::servidor::etiquetas_de_campos(state);
-            Err(con_estado(
+            Err(fallo(
                 StatusCode::BAD_REQUEST,
                 crate::t!(
                     "cambio-sin-deshacer-tapado",
@@ -445,9 +433,9 @@ pub async fn deshacer(state: &AppState, change_id: i64) -> Result<PreparadoVista
                 ),
             ))
         }
-        Err(CambioError::Invalida(m)) => Err(con_estado(
+        Err(CambioError::Invalida(m)) => Err(fallo(
             StatusCode::BAD_REQUEST,
-            crate::t!("historial-error-deshacer", motivo = m),
+            crate::t!("historial-error-deshacer", motivo = m.texto()),
         )),
         Err(e) => Err(error_cambio(e)),
     }

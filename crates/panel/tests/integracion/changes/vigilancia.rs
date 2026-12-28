@@ -20,7 +20,7 @@ async fn escritura_sin_respuesta_aplicada_se_vigila() {
     let nota = c.nota.unwrap_or_default();
     let es = Nota::texto(&nota, Idioma::Es);
     assert!(
-        es.contains("no confirmó") && es.contains("releído: aplicada"),
+        es.contains("no confirmó") && es.contains("al volver a leerlo, ya estaba aplicado"),
         "{es}"
     );
     let en = Nota::texto(&nota, Idioma::En);
@@ -66,7 +66,7 @@ async fn escritura_sin_respuesta_no_aplicada_queda_fallida() {
     p.sim.control.no_answer_next_write(false);
     let r = m.confirmar_ligado(&prep.token, None, "admin").await;
     assert!(
-        matches!(&r, Err(CambioError::Router(e)) if e.contains("no se aplicó")),
+        matches!(&r, Err(CambioError::Router(e)) if e.to_string().contains("no se aplicó")),
         "{r:?}"
     );
     let ultimo = m.historial(1).await.remove(0);
@@ -208,7 +208,11 @@ async fn crear_con_dos_instancias_nuevas_no_borra_nada() {
     let Err(CambioError::Verificacion(v)) = r else {
         panic!("{r:?}");
     };
-    assert!(v.iter().any(|m| m.contains("2 instancias nuevas")), "{v:?}");
+    assert!(
+        v.iter().any(|m| m.tiene_clave("motivo-nuevas-varias")
+            && m.en(i18n::Idioma::Es).contains("2 elementos")),
+        "{v:?}"
+    );
     let ultimo = m.historial(1).await.remove(0);
     assert_eq!(ultimo.estado, Estado::Fallido);
     assert_eq!(p.sim.control.writes().len(), 1, "no se borra nada");

@@ -4,8 +4,8 @@
 
 use crate::comun::ConfirmarLigado;
 use crate::comun::{
-    Panel, PanelPrueba, aplicar, body_text, esperar_final, esperar_hasta, fijar, get_con_cookie,
-    llamar, ok, valores_de,
+    Panel, PanelPrueba, aplicar, body_text, es, esperar_final, esperar_hasta, esperar_libre, fijar,
+    get_con_cookie, llamar, ok, reautenticar, valores_de,
 };
 use serde_json::{Value, json};
 use std::time::Duration;
@@ -15,14 +15,14 @@ const POOL: &str = "rtm_cfg_dhcpv4_svr_pool_id";
 
 /// Pide la página `n` del historial.
 async fn pagina(p: &Panel, cookie: &str, n: u32) -> Value {
-    ok(p, "historial", json!({ "pagina": n }), cookie).await
+    ok(p, "history", json!({ "pagina": n }), cookie).await
 }
 
 /// Alta de una reserva estática; devuelve el id del cambio ya aplicado.
 async fn alta_reserva(p: &Panel, cookie: &str, ip: &str, mac: &str) -> i64 {
     let f = ok(
         p,
-        "formulario",
+        "explorer_form",
         json!({ "funcion": LEASES, "instancia": null, "claves": [[POOL, "0"]] }),
         cookie,
     )
@@ -93,7 +93,7 @@ async fn historial_lista_cambios_en_orden() {
     assert_eq!(c["usuario"], crate::comun::PANEL_USER);
     assert_eq!(c["estado"], "Aplicado");
     assert_eq!(c["puede_deshacer"], true);
-    assert_eq!(c["ruta"], "/explorador/lan_dhcp/cbDhcpV4SvrPoolSetStatic");
+    assert_eq!(c["ruta"], "/explorer/lan-dhcp/cbDhcpV4SvrPoolSetStatic");
     assert!(
         c["resumen"].as_str().unwrap().contains("campos:"),
         "{}",
@@ -117,7 +117,7 @@ async fn deshacer_desde_historial() {
     assert_eq!(
         crate::comun::ok(
             &p,
-            "instancias",
+            "explorer_instances",
             json!({ "funcion": LEASES, "claves": [[POOL, "0"]] }),
             &cookie
         )
@@ -129,14 +129,14 @@ async fn deshacer_desde_historial() {
     );
 
     // Deshacer una alta es borrar la instancia: el diálogo lo sabe.
-    let prep = ok(&p, "deshacer", json!({ "change_id": id }), &cookie).await;
+    let prep = ok(&p, "undo_change", json!({ "change_id": id }), &cookie).await;
     assert_eq!(prep["funcion"], LEASES);
     assert_eq!(prep["borrar"], true);
     assert!(prep["instancia"].is_string());
     assert!(!prep["campos"].as_array().unwrap().is_empty());
     let nuevo = ok(
         &p,
-        "confirmar_cambio",
+        "confirm_change",
         json!({ "token": prep["token"], "palabra": null }),
         &cookie,
     )
@@ -162,10 +162,16 @@ async fn deshacer_desde_historial() {
     assert_eq!(c[0]["puede_deshacer"], true, "{}", c[0]);
 
     // El servidor lo impone, no solo el botón.
-    let (status, body) = llamar(&p, "deshacer", json!({ "change_id": id }), Some(&cookie)).await;
+    let (status, body) = llamar(&p, "undo_change", json!({ "change_id": id }), Some(&cookie)).await;
     assert_eq!(status, 400, "{body}");
     assert!(body.contains("deshecho"), "{body}");
-    let (status, _) = llamar(&p, "deshacer", json!({ "change_id": 999 }), Some(&cookie)).await;
+    let (status, _) = llamar(
+        &p,
+        "undo_change",
+        json!({ "change_id": 999 }),
+        Some(&cookie),
+    )
+    .await;
     assert_eq!(status, 400);
 }
 
@@ -183,7 +189,7 @@ async fn sin_boton_en_lo_que_no_se_puede_deshacer() {
         let pag = pagina(&p, &cookie, 1).await;
         assert_eq!(cambios(&pag)[0]["puede_deshacer"], false, "{estado}");
         let (status, body) =
-            llamar(&p, "deshacer", json!({ "change_id": id }), Some(&cookie)).await;
+            llamar(&p, "undo_change", json!({ "change_id": id }), Some(&cookie)).await;
         assert_eq!(status, 400, "{estado}: {body}");
     }
     sqlx::query("UPDATE changes SET estado = 'aplicado' WHERE id = ?")
@@ -207,7 +213,7 @@ async fn secretos_enmascarados_y_deshacer_los_restaura() {
     let clave = antes.children[0].text_of("key_phrase").unwrap().to_owned();
     let f = ok(
         &p,
-        "formulario",
+        "explorer_form",
         json!({ "funcion": "cbSetWifiAccPt", "instancia": null,
                 "claves": [["dpm_cfg_wifi_acc_pt_id", "1"]] }),
         &cookie,
@@ -231,7 +237,7 @@ async fn secretos_enmascarados_y_deshacer_los_restaura() {
     assert_eq!(c["campos"][0]["despues"], "Secreto");
     assert_eq!(c["campos"][0]["antes"], "Secreto");
 
-    let prep = ok(&p, "deshacer", json!({ "change_id": id }), &cookie).await;
+    let prep = ok(&p, "undo_change", json!({ "change_id": id }), &cookie).await;
     let texto = prep.to_string();
     assert!(!texto.contains("clave-nueva-muy-secreta"), "{texto}");
     assert!(!texto.contains(&clave), "{texto}");
@@ -304,15 +310,15 @@ async fn paginacion_en_los_limites() {
 #[tokio::test]
 async fn exige_sesion_y_sirve_la_pagina() {
     let (p, cookie) = PanelPrueba::nuevo().arrancar_con_gestor().await;
-    let (status, _) = llamar(&p, "historial", json!({ "pagina": 1 }), None).await;
+    let (status, _) = llamar(&p, "history", json!({ "pagina": 1 }), None).await;
     assert_eq!(status, 401);
-    let (status, _) = llamar(&p, "deshacer", json!({ "change_id": 1 }), None).await;
+    let (status, _) = llamar(&p, "undo_change", json!({ "change_id": 1 }), None).await;
     assert_eq!(status, 401);
-    let resp = get_con_cookie(&p.app, "/historial", &cookie).await;
+    let resp = get_con_cookie(&p.app, "/history", &cookie).await;
     assert_eq!(resp.status(), 200);
     let html = body_text(resp).await;
     assert!(html.contains("Historial"), "{html}");
-    assert_eq!(crate::comun::get(&p.app, "/historial").await.status(), 303);
+    assert_eq!(crate::comun::get(&p.app, "/history").await.status(), 303);
 }
 
 /// Un grupo es una sola fila con la lista de sus pasos: resumen humano
@@ -389,7 +395,7 @@ async fn grupo_es_una_fila_con_sus_pasos() {
     assert_eq!(c[1]["pasos"], json!([]));
 
     // Deshacer el grupo: un solo diálogo con los campos de los dos pasos.
-    let d = ok(&p, "deshacer", json!({ "change_id": id }), &cookie).await;
+    let d = ok(&p, "undo_change", json!({ "change_id": id }), &cookie).await;
     let campos: Vec<&str> = d["campos"]
         .as_array()
         .unwrap()
@@ -397,4 +403,60 @@ async fn grupo_es_una_fila_con_sus_pasos() {
         .map(|c| c["nombre"].as_str().unwrap())
         .collect();
     assert_eq!(campos, ["ipv4_addr", "adm_state"], "en orden inverso");
+}
+
+/// El panel ya no gestiona las cuentas de la web del router. Lo que se hizo
+/// con ellas sigue en el Historial con sus textos, no se puede deshacer y no
+/// se escribe nada, tampoco desde la Biblioteca.
+#[tokio::test]
+async fn las_cuentas_del_router_de_antes_siguen_en_el_historial() {
+    let (p, cookie) = PanelPrueba::nuevo().arrancar_con_gestor().await;
+    reautenticar(&p, &cookie).await;
+    let upnp = json!({ "funcion": "cbSetUpnpCfg", "instancia": null,
+        "valores": [["adm_state", "1"]], "borrar": false });
+    let id = aplicar(&p, &cookie, upnp).await;
+    assert_eq!(esperar_final(&p, &cookie, id).await["estado"], "Aplicado");
+    esperar_libre(&p).await;
+    let escritas = p.sim.control.writes().len();
+    // Como lo dejó la 1.4.2 al crear una cuenta.
+    let (titulo, nota) = (
+        "ajuste-seguridad-usuarios_router-titulo",
+        "usuarios-router-nota-revertido",
+    );
+    let diff = r#"[{"nombre":"rqUser","antes":"","despues":"***","secreto":false}]"#;
+    for (sql, texto) in [
+        (
+            "UPDATE changes SET funcion = 'cbAddUser', operacion = 'crear', \
+             instancia = 'prueba1', diff = ?, titulo = ?, nota = ?",
+            format!(r#"i18n:[{{"clave":"{nota}"}}]"#),
+        ),
+        (
+            "UPDATE cambio_pasos SET funcion = 'cbAddUser', operacion = 'crear', \
+             instancia = 'prueba1', diff = ?, etiqueta = ?, solicitud = ?",
+            "{}".to_owned(),
+        ),
+    ] {
+        let q = sqlx::query(sql).bind(diff).bind(titulo).bind(texto);
+        q.execute(&p.state.db).await.unwrap();
+    }
+    let html = body_text(get_con_cookie(&p.app, "/history", &cookie).await).await;
+    assert!(
+        html.contains(&es(titulo)) && html.contains(&es(nota)),
+        "{html}"
+    );
+    assert!(!p.state.cambios().unwrap().se_puede_deshacer(id).await);
+    for (endpoint, cuerpo) in [
+        ("undo_change", json!({ "change_id": id })),
+        ("undo_setting", json!({ "cambio": id })),
+        (
+            "prepare_change",
+            json!({ "peticion": { "funcion": "cbAddUser", "instancia": null, "borrar": false,
+                "valores": [["rqUser", "prueba1"], ["rqPwd", "clave-prueba-1"],
+                    ["rqGroup", "user"]] } }),
+        ),
+    ] {
+        let (status, body) = llamar(&p, endpoint, cuerpo, Some(&cookie)).await;
+        assert!((400..500).contains(&status), "{endpoint}: {status} {body}");
+    }
+    assert_eq!(p.sim.control.writes().len(), escritas);
 }

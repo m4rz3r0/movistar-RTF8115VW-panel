@@ -1,4 +1,5 @@
-//! Pruebas del cortafuegos de la tarjeta: el ping por versión, lo pendiente (solo lo abierto a cualquiera) y la regla del panel.
+//! Pruebas del cortafuegos de la tarjeta: el ping por versión, lo
+//! pendiente (solo lo abierto a cualquiera) y la regla del panel.
 
 use super::*;
 
@@ -131,12 +132,16 @@ fn la_regla_desactivada_tiene_su_motivo() {
     let t = texto(&f, p, &problema(&f, p), true);
     assert!(!t.contains("pase más desapercibido"), "{t}");
     // Activa y con el ping del operador abierto, que no basta; sin él,
-    // «ya puesta».
+    // «ya está puesta».
     let f = con_regla(filtros());
     assert!(motivo_regla(&f).unwrap().contains("sigue respondiendo"));
     let mut solo_regla = con_regla(filtros());
     solo_regla[0].reglas.remove(8);
-    assert!(motivo_regla(&solo_regla).unwrap().contains("ya puesta"));
+    assert!(
+        motivo_regla(&solo_regla)
+            .unwrap()
+            .contains("ya está puesta")
+    );
     assert!(motivo_regla(&filtros()).is_none());
 }
 

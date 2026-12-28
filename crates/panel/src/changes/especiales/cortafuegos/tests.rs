@@ -1,4 +1,5 @@
-//! Pruebas de la regla «sin ping» en el gestor: la exención del bloqueo, la baja y sus guardas.
+//! Pruebas de la regla «sin ping» en el gestor: la exención del bloqueo, la
+//! baja y sus guardas.
 
 use super::*;
 

@@ -20,13 +20,15 @@ pub const ID_TARJETA: &str = "router-cambiar-contrasena";
 /// Tarjeta para cambiar la contraseña del router. Al cambiarla, la tarjeta
 /// de las credenciales pasa a tener la nueva: `contrasena_panel` es su
 /// campo y `guardada`, la que tiene guardada el panel. Con el panel en
-/// `solo_lectura` (firmware sin confirmar), la tarjeta se ve desactivada y
-/// dice por qué (el servidor también lo rechaza).
+/// `solo_lectura` (firmware sin confirmar) o sin estar `comprobada` en este
+/// modelo de router, la tarjeta se ve desactivada y dice por qué (el servidor
+/// también lo rechaza).
 #[component]
 pub fn CambiarContrasena(
     contrasena_panel: RwSignal<String>,
     guardada: RwSignal<String>,
     solo_lectura: RwSignal<bool>,
+    comprobada: bool,
 ) -> impl IntoView {
     let reauth = expect_context::<Reautenticacion>();
     let nueva = RwSignal::new(String::new());
@@ -38,7 +40,7 @@ pub fn CambiarContrasena(
     let nueva_mala = RwSignal::new(false);
     let titulo = NodeRef::<html::H2>::new();
     let dialogo = NodeRef::<html::Dialog>::new();
-    let bloqueada = Signal::derive(move || pendiente.get() || solo_lectura.get());
+    let bloqueada = Signal::derive(move || pendiente.get() || solo_lectura.get() || !comprobada);
 
     // Con el enlace desde Ajustes → Seguridad (`#router-cambiar-contrasena`):
     // la tarjeta llega dentro de la carga de la página, después de que el
@@ -134,15 +136,14 @@ pub fn CambiarContrasena(
                     <span class="nota" id="router-contrasena-nueva-ayuda">{ayuda}</span>
                 </div>
                 {move || {
-                    solo_lectura
-                        .get()
-                        .then(|| {
-                            view! {
-                                <p class="nota-solo-lectura">
-                                    {t!("contrasena-router-solo-lectura")}
-                                </p>
-                            }
-                        })
+                    let motivo = if !comprobada {
+                        t!("contrasena-router-error-sin-comprobar")
+                    } else if solo_lectura.get() {
+                        t!("contrasena-router-solo-lectura")
+                    } else {
+                        return None;
+                    };
+                    Some(view! { <p class="nota-solo-lectura">{motivo}</p> })
                 }}
                 {mensajes(error, aviso)}
                 <div class="botones">

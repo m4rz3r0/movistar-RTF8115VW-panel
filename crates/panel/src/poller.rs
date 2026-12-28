@@ -3,8 +3,11 @@
 //! Una sola tarea lee el estado cada 10 s (`cbGetSummary`, `cbGetStatistic`,
 //! `cbGetWanIPIntf`) y cada 60 s los hosts, concesiones DHCP, WiFi y el
 //! estado de TR-069. Guarda la última instantánea para las páginas, una
-//! muestra por lectura en `samples_raw`, los cortes de la conexión a internet
-//! ([`AppState::wan`]) en `wan_events`, y compacta las series cada 10 min.
+//! muestra por lectura en `samples_raw`, los cortes en `wan_events` y compacta
+//! las series cada 10 min. Un corte es la conexión a internet caída
+//! ([`AppState::wan`]), el router sin contestar (desde el segundo fallo de red
+//! seguido, contado desde el primero) o un reinicio del router (su tiempo
+//! encendido baja entre dos lecturas).
 //!
 //! Vuelve a detectar la red del router ([`instancia::detectar_y_guardar`])
 //! cada [`DETECCION_CADA`] o en cuanto la conexión a internet deja de
@@ -33,14 +36,14 @@
 //! [`PauseGuard`] devuelta, el sondeo no hace peticiones al router.
 
 use crate::{
-    changes::plan::wan_arriba,
+    changes::{Motivo, plan::wan_arriba},
     instancia,
     series::{self, Sample},
     state::AppState,
 };
 use hgu::{
     Error,
-    models::{DhcpLease, IfaceCounters, LanHost, StaticLease, Summary, WanConn, WifiStatus},
+    models::{DhcpLease, Fibra, IfaceCounters, LanHost, StaticLease, Summary, WanConn, WifiStatus},
     read,
 };
 use std::{
@@ -72,12 +75,12 @@ fn lan_bytes(ms: i64, counters: &[IfaceCounters]) -> Option<LanBytes> {
 ///
 /// El router reenvía el tráfico de internet por hardware y no lo cuenta en
 /// `ip2`, así que se mide en los puertos LAN y los puntos de acceso: lo que
-/// el router **envía** a los dispositivos (Σ tx) es la bajada y lo que
-/// **recibe** de ellos (Σ rx), la subida. Incluye el tráfico entre
-/// dispositivos de puertos distintos del router.
+/// el router envía a los dispositivos (Σ tx) es la bajada y lo que recibe
+/// de ellos (Σ rx), la subida. Incluye el tráfico entre dispositivos de
+/// puertos distintos del router.
 ///
 /// Si alguna interfaz ha reiniciado su contador (ha bajado) o el conjunto de
-/// interfaces ha cambiado, la muestra entera queda sin tasa: sumar sólo las
+/// interfaces ha cambiado, la muestra entera queda sin tasa: sumar solo las
 /// demás daría un valor más bajo que parecería real; un hueco no engaña.
 fn lan_rates(prev: &LanBytes, cur: &LanBytes) -> (Option<f64>, Option<f64>) {
     if prev.1.len() != cur.1.len() {
@@ -99,6 +102,10 @@ fn lan_rates(prev: &LanBytes, cur: &LanBytes) -> (Option<f64>, Option<f64>) {
         series::rate((prev.0, 0), (cur.0, rx)),
     )
 }
+
+/// Fallos de red seguidos que hacen falta para registrar que el router no
+/// contesta: uno suelto no es un corte.
+const FALLOS_PARA_CORTE: u32 = 2;
 
 /// Intervalos del sondeo.
 #[derive(Clone, Debug)]
@@ -163,20 +170,22 @@ pub struct Snapshot {
     pub wifi: WifiStatus,
     /// `enableCWMP` de `cbGetTr69Config`; `None` si no se ha leído.
     pub tr69_activo: Option<bool>,
+    /// La fibra ([`read::fibra`]); `None` si no se ha leído o falló.
+    pub fibra: Option<Fibra>,
     /// Hora de la última lectura de 60 s; `None` si aún no la hay.
     pub slow_at: Option<i64>,
     /// Error del último ciclo, si falló (los datos son los anteriores).
-    pub error: Option<String>,
+    pub error: Option<Motivo>,
     /// Error de las últimas lecturas de 60 s, si fallaron (los datos de 60 s
     /// son los de `slow_at`).
-    pub slow_error: Option<String>,
+    pub slow_error: Option<Motivo>,
 }
 
 #[derive(Default)]
 struct Status {
     snapshot: Option<Snapshot>,
-    error: Option<String>,
-    slow_error: Option<String>,
+    error: Option<Motivo>,
+    slow_error: Option<Motivo>,
     failures: u32,
     /// El router no está configurado: no se ha intentado leer.
     sin_configurar: bool,
@@ -237,12 +246,12 @@ impl PollerHandle {
 
     /// Error del último ciclo, también antes de tener ningún dato (p. ej. la
     /// contraseña del router no es válida desde el arranque).
-    pub fn error(&self) -> Option<String> {
+    pub fn error(&self) -> Option<Motivo> {
         self.status().error.clone()
     }
 
     /// Error de las últimas lecturas de 60 s, si fallaron.
-    pub fn slow_error(&self) -> Option<String> {
+    pub fn slow_error(&self) -> Option<Motivo> {
         self.status().slow_error.clone()
     }
 
@@ -329,10 +338,13 @@ pub struct Poller {
     prev: Option<LanBytes>,
     last_slow: Option<Instant>,
     last_compact: Option<Instant>,
-    /// Firmware con el que se fijó el modo solo lectura por última vez.
-    firmware: Option<String>,
+    /// Modelo y firmware con los que se fijó el modo solo lectura por última
+    /// vez.
+    firmware: Option<(String, String)>,
     /// Último intento de detectar la red desde el sondeo.
     deteccion: Option<Instant>,
+    /// Hora del primer ciclo de la racha en que el router no contesta.
+    primer_fallo: Option<i64>,
 }
 
 /// Espera hasta el siguiente ciclo.
@@ -362,6 +374,7 @@ struct Slow {
     statics: Vec<StaticLease>,
     wifi: WifiStatus,
     tr69_activo: Option<bool>,
+    fibra: Option<Fibra>,
 }
 
 /// Ejecuta `fut` en su propia tarea; si entra en pánico lo registra y
@@ -409,6 +422,7 @@ impl Poller {
             last_compact: None,
             firmware: None,
             deteccion: None,
+            primer_fallo: None,
         }
     }
 
@@ -445,7 +459,7 @@ impl Poller {
                         poller = fresh();
                         let mut st = handle.status();
                         st.failures = st.failures.saturating_add(1);
-                        st.error = Some("error interno del sondeo".into());
+                        st.error = Some(Motivo::new(crate::changes::motivo::INTERNO));
                         let err = Error::Unexpected(String::new());
                         Next::Backoff(cfg.delay(st.failures, Some(&err)))
                     }
@@ -495,6 +509,7 @@ impl Poller {
             Err(Error::NoConfigurado) => {
                 self.prev = None;
                 self.last_slow = None;
+                self.primer_fallo = None;
                 let mut st = self.handle.status();
                 *st = Status {
                     sin_configurar: true,
@@ -504,16 +519,32 @@ impl Poller {
             }
             Err(e) => {
                 self.prev = None;
-                let mut st = self.handle.status();
-                st.sin_configurar = false;
-                st.failures = st.failures.saturating_add(1);
-                // Una vez por racha de fallos, con la cadena del error (sin
-                // secretos: ver `hgu::Error`).
-                if st.failures == 1 {
-                    tracing::warn!("el sondeo no puede leer el router: {e}");
+                let (fallos, next) = {
+                    let mut st = self.handle.status();
+                    st.sin_configurar = false;
+                    st.failures = st.failures.saturating_add(1);
+                    // Una vez por racha de fallos, con la cadena del error
+                    // (sin secretos: ver `hgu::Error`).
+                    if st.failures == 1 {
+                        tracing::warn!("el sondeo no puede leer el router: {e}");
+                    }
+                    st.error = Some(Motivo::de_router(&e));
+                    (
+                        st.failures,
+                        Next::Backoff(self.cfg.delay(st.failures, Some(&e))),
+                    )
+                };
+                // Sin respuesta (un fallo de red, no un rechazo): desde el
+                // segundo fallo seguido hay corte, contado desde el primero.
+                if matches!(e, Error::Network(_)) {
+                    let desde = *self.primer_fallo.get_or_insert(now);
+                    if fallos >= FALLOS_PARA_CORTE
+                        && let Err(e) = series::sin_respuesta(&self.state.db, desde).await
+                    {
+                        tracing::error!("no se puede registrar el corte: {e}");
+                    }
                 }
-                st.error = Some(e.to_string());
-                Next::Backoff(self.cfg.delay(st.failures, Some(&e)))
+                next
             }
         }
     }
@@ -559,22 +590,30 @@ impl Poller {
                 .get("cwmp_data")
                 .and_then(|n| n.text_of("enableCWMP"))
                 .map(|v| v == "1"),
+            // Solo se enseña: si falla, no tumba el resto de los datos.
+            fibra: read::fibra(c)
+                .await
+                .inspect_err(|e| tracing::debug!("sondeo: sin datos de la fibra ({e})"))
+                .ok(),
         })
     }
 
-    /// Actualiza la instantánea y guarda la muestra y el estado de la WAN.
-    /// El modo solo lectura sigue al firmware que se lee: se fija con la
-    /// primera lectura y cada vez que cambia (actualización del router), con
-    /// la misma regla que el asistente ([`instancia::fijar_modo_firmware`]).
-    async fn seguir_firmware(&mut self, firmware: &str) {
-        if firmware.is_empty() || self.firmware.as_deref() == Some(firmware) {
+    /// El modo solo lectura sigue al modelo y al firmware que se leen: se
+    /// fija con la primera lectura y cada vez que cambian (actualización o
+    /// cambio del router), con la misma regla que el asistente
+    /// ([`instancia::fijar_modo_firmware`]).
+    async fn seguir_firmware(&mut self, modelo: &str, firmware: &str) {
+        let leido = (modelo.to_owned(), firmware.to_owned());
+        if firmware.is_empty() || self.firmware.as_ref() == Some(&leido) {
             return;
         }
-        match instancia::fijar_modo_firmware(&self.state.db, firmware).await {
+        match instancia::fijar_modo_firmware(&self.state.db, &self.state.catalogo, modelo, firmware)
+            .await
+        {
             Ok(probado) => {
                 if self.firmware.is_some() || !probado {
                     tracing::info!(
-                        "firmware del router: {firmware}{}",
+                        "router: {modelo} con el firmware {firmware}{}",
                         if probado {
                             " (probado)"
                         } else {
@@ -582,7 +621,7 @@ impl Poller {
                         }
                     );
                 }
-                self.firmware = Some(firmware.to_owned());
+                self.firmware = Some(leido);
             }
             Err(e) => tracing::error!("no se puede fijar el modo según el firmware: {e}"),
         }
@@ -609,12 +648,16 @@ impl Poller {
         }
         self.deteccion = Some(Instant::now());
         if let Err(e) = instancia::detectar_y_guardar(&self.state).await {
-            tracing::warn!("{e}");
+            tracing::warn!("red del router: {e}");
         }
     }
 
+    /// Actualiza la instantánea y guarda la muestra y el estado de la WAN.
     async fn store(&mut self, now: i64, r: Reading) {
-        self.seguir_firmware(&r.summary.firmware).await;
+        self.primer_fallo = None;
+        let uptime = r.summary.uptime_s;
+        self.seguir_firmware(&r.summary.model, &r.summary.firmware)
+            .await;
         self.seguir_red(now, &r.wan).await;
         let wan_intf = self.state.wan_en(&r.wan);
         let wan_up = wan_arriba(&r.wan, wan_intf.as_deref());
@@ -627,8 +670,22 @@ impl Poller {
         };
         self.prev = bytes;
 
-        let sample = {
+        let vistos = match &r.slow {
+            Some(Ok(slow)) => slow.hosts.clone(),
+            _ => Vec::new(),
+        };
+        let (sample, reinicio) = {
             let mut st = self.handle.status();
+            // El tiempo encendido baja: el router se ha reiniciado desde la
+            // lectura anterior.
+            let reinicio = st
+                .snapshot
+                .as_ref()
+                .filter(|s| uptime < s.summary.uptime_s)
+                .map(|s| series::Reinicio {
+                    visto: s.at,
+                    encendido: now.saturating_sub(i64::try_from(uptime).unwrap_or(i64::MAX)),
+                });
             let mut snap = match st.snapshot.take() {
                 Some(mut s) => {
                     s.summary = r.summary;
@@ -648,6 +705,7 @@ impl Poller {
                     statics: Vec::new(),
                     wifi: WifiStatus::default(),
                     tr69_activo: None,
+                    fibra: None,
                     slow_at: None,
                     error: None,
                     slow_error: None,
@@ -661,13 +719,14 @@ impl Poller {
                     snap.statics = slow.statics;
                     snap.wifi = slow.wifi;
                     snap.tr69_activo = slow.tr69_activo;
+                    snap.fibra = slow.fibra;
                     snap.slow_at = Some(now);
                     st.slow_error = None;
                     self.last_slow = Some(Instant::now());
                 }
                 // Se conservan los datos anteriores y `last_slow` sigue
                 // igual: se reintentan en el ciclo siguiente.
-                Some(Err(e)) => st.slow_error = Some(e.to_string()),
+                Some(Err(e)) => st.slow_error = Some(Motivo::de_router(&e)),
                 None => {}
             }
             let s = &snap.summary;
@@ -699,12 +758,23 @@ impl Poller {
             st.failures = 0;
             st.sin_configurar = false;
             st.last_ok = Some(Instant::now());
-            sample
+            (sample, reinicio)
         };
 
         let db = &self.state.db;
         if let Err(e) = series::insert(db, &sample).await {
             tracing::error!("no se puede guardar la muestra: {e}");
+        }
+        if !vistos.is_empty()
+            && let Err(e) = crate::dispositivos::servidor::apuntar(db, &vistos, now).await
+        {
+            tracing::error!("no se pueden apuntar los dispositivos: {e}");
+        }
+        if reinicio.is_some() {
+            tracing::info!("el router se ha reiniciado: lleva {uptime} s encendido");
+        }
+        if let Err(e) = series::router_responde(db, now, reinicio).await {
+            tracing::error!("no se puede registrar la vuelta del router: {e}");
         }
         if let Err(e) = series::wan_state(db, wan_up, now).await {
             tracing::error!("no se puede registrar el estado de la WAN: {e}");
@@ -824,7 +894,7 @@ mod tests {
         assert_eq!(esperas, [20, 40, 60, 60, 60]);
         assert_eq!(cfg.delay(1000, Some(&net)), Duration::from_secs(60));
         assert_eq!(
-            cfg.delay(1, Some(&Error::Auth("no"))),
+            cfg.delay(1, Some(&Error::Auth(hgu::Rechazo::Credenciales))),
             Duration::from_secs(300)
         );
     }

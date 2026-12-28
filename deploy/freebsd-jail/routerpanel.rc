@@ -5,12 +5,8 @@
 # REQUIRE: DAEMON NETWORKING
 # KEYWORD: shutdown
 #
-# Panel del router (en su jail). Se instala como
-# /usr/local/etc/rc.d/routerpanel; lo activa routerpanel_enable="YES".
-#
-# Arranca la versión a la que apunta /usr/local/routerpanel/current. El enlace
-# se resuelve al arrancar: binario y web salen siempre de la misma versión
-# aunque el actualizador cambie «current» con el proceso en marcha.
+# Panel del router (en su jail). Va en su paquete, sin nada de la casa: eso se
+# dice en rc.conf, con las variables de abajo; lo activa routerpanel_enable="YES".
 
 . /etc/rc.subr
 
@@ -20,7 +16,8 @@ rcvar=routerpanel_enable
 load_rc_config $name
 : "${routerpanel_enable:=NO}"
 : "${routerpanel_user:=routerpanel}"
-: "${routerpanel_current:=/usr/local/routerpanel/current}"
+: "${routerpanel_programa:=/usr/local/bin/routerpanel}"
+: "${routerpanel_web:=/usr/local/share/routerpanel/site}"
 : "${routerpanel_log:=/var/log/routerpanel.log}"
 # Origen público del panel (RP_ORIGIN: uno o varios http(s)://equipo[:puerto]
 # separados por comas). No tiene valor por defecto: sin él el servicio no
@@ -66,11 +63,8 @@ routerpanel_start()
 		echo "${name}: falta routerpanel_origin en rc.conf: el origen público del panel (p. ej. sysrc routerpanel_origin=https://panel.example)."
 		return 1
 	fi
-	_dir=$(realpath "$routerpanel_current" 2>/dev/null)
-	if [ -z "$_dir" ] || [ ! -x "$_dir/panel" ]; then
-		echo "${name}: no hay ninguna versión instalada en $routerpanel_current."
-		return 1
-	fi
+	# Dentro guarda el panel su base de datos y su clave maestra.
+	install -d -o "$routerpanel_user" -m 700 /var/db/routerpanel /usr/local/etc/routerpanel
 	# Las tres variables del router van juntas o ninguna.
 	set --
 	if [ -f "$routerpanel_router_secret" ]; then
@@ -81,7 +75,7 @@ routerpanel_start()
 	if [ -n "$routerpanel_install_nets" ]; then
 		set -- "$@" RP_INSTALL_NETS="$routerpanel_install_nets"
 	fi
-	echo "Arrancando ${name} ($(basename "$_dir"))."
+	echo "Arrancando ${name}."
 	# -f suelta la entrada/salida de quien lo lanza (si no, un «service
 	# routerpanel start» por SSH no termina nunca); -H reabre el log con
 	# SIGHUP (newsyslog). El fichero lo abre el
@@ -95,13 +89,13 @@ routerpanel_start()
 		RP_ORIGIN="$routerpanel_origin" \
 		RP_LOG=info \
 		LEPTOS_OUTPUT_NAME=panel \
-		LEPTOS_SITE_ROOT="$_dir/site" \
+		LEPTOS_SITE_ROOT="$routerpanel_web" \
 		LEPTOS_SITE_PKG_DIR=pkg \
 		LEPTOS_SITE_ADDR="$routerpanel_listen" \
 		LEPTOS_ENV=PROD \
 		/usr/sbin/daemon -f -r -R 5 -u "$routerpanel_user" \
 		-P "$pidfile" -p "$child_pidfile" -H -o "$routerpanel_log" \
-		-t "$name" "$_dir/panel"
+		-t "$name" "$routerpanel_programa"
 }
 
 routerpanel_stop()
@@ -132,7 +126,7 @@ routerpanel_stop()
 routerpanel_status()
 {
 	if _alive "$pidfile"; then
-		echo "${name} está en marcha (pid $(cat "$child_pidfile" 2>/dev/null), $(basename "$(realpath "$routerpanel_current")"))."
+		echo "${name} está en marcha (pid $(cat "$child_pidfile" 2>/dev/null))."
 	else
 		echo "${name} está parado."
 		return 1

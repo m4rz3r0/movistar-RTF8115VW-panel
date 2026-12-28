@@ -69,7 +69,7 @@ impl ChangeManager {
             return fallo.error;
         }
         tracing::warn!(cambio = id, "revirtiendo lo aplicado");
-        let (fallos, aviso) = self.revertir_pasos(id, &escritos).await;
+        let fallos = self.revertir_pasos(id, &escritos).await;
         let (estado, e) = if fallos.is_empty() {
             (Estado::Fallido, texto.y(Nota::clave(nota::ERROR_REVERTIDO)))
         } else {
@@ -80,26 +80,21 @@ impl ChangeManager {
             };
             (estado, texto.y(detalle_reversion(multi, &fallos)))
         };
-        self.marcar(id, estado, Some(&e), aviso.as_ref()).await;
+        self.marcar(id, estado, Some(&e), None).await;
         self.cerrar_sin_revertir(id, &escritos, &fallos).await;
-        CambioError::Router(e.para_registro())
+        CambioError::Router(Motivo::de_nota(e))
     }
 
     /// Revierte `pasos` en orden inverso y marca cada uno. Devuelve los que
-    /// no se pudieron revertir y los avisos para la nota del cambio de lo
-    /// revertido o de lo que llegó a escribirse al intentarlo (un usuario
-    /// que vuelve con una contraseña que el panel no guarda).
+    /// no se pudieron revertir.
     pub(in crate::changes) async fn revertir_pasos(
         &self,
         id: i64,
         pasos: &[PasoEscrito],
-    ) -> (Vec<(usize, String, ErrorReversion)>, Option<Nota>) {
+    ) -> Vec<(usize, String, ErrorReversion)> {
         let mut fallos = Vec::new();
-        let mut avisos = Vec::new();
         for p in pasos.iter().rev() {
-            let (resultado, aviso) = self.revertir_plan(id, &p.plan).await;
-            avisos.extend(aviso);
-            match resultado {
+            match self.revertir_plan(id, &p.plan).await {
                 Ok(()) => {
                     self.marcar_paso(id, p.orden, EstadoPaso::Revertido, None)
                         .await
@@ -119,7 +114,7 @@ impl ChangeManager {
                 }
             }
         }
-        (fallos, Nota::juntar(avisos))
+        fallos
     }
 
     /// Con el grupo ya en su estado final: los pasos sin verificar que no se
@@ -141,53 +136,37 @@ impl ChangeManager {
 
     /// Escribe los valores anteriores de `plan` y verifica. Los fallos
     /// transitorios (router sin respuesta, relectura fallida) se reintentan
-    /// durante `alto`; los deterministas terminan en el acto. Con un aviso
-    /// para el Historial si lo revertido lo necesita
-    /// ([`nota::USUARIO_REVERTIDO`]), también si falla tras llegar a
-    /// escribir.
-    async fn revertir_plan(
-        &self,
-        id: i64,
-        plan: &Plan,
-    ) -> (Result<(), ErrorReversion>, Option<Nota>) {
-        let Some(mut req) = inversa(plan) else {
+    /// durante `alto`; los deterministas terminan en el acto.
+    async fn revertir_plan(&self, id: i64, plan: &Plan) -> Result<(), ErrorReversion> {
+        let Some(req) = inversa(plan) else {
             // Sin inversa, vale si el router ya muestra lo de antes (p. ej.
             // una creación sin instancia conocida que no llegó a hacerse).
-            let r = match plan.operacion {
+            return match plan.operacion {
                 Operacion::Accion => Err(ErrorReversion::SinInversa),
                 _ => match self.comprobar(plan, Lado::Anterior).await {
                     Comprobacion::Coincide(_) => Ok(()),
-                    _ if plan.operacion == Operacion::Crear => Err(ErrorReversion::Fallo(
-                        "no se sabe qué instancia se creó; revisa la lista en el router".into(),
-                    )),
+                    _ if plan.operacion == Operacion::Crear => {
+                        Err(ErrorReversion::Fallo(Motivo::new(CREADA_DESCONOCIDA)))
+                    }
                     _ => Err(ErrorReversion::SinInversa),
                 },
             };
-            return (r, None);
         };
-        // Un usuario borrado vuelve con una contraseña nueva aleatoria (la
-        // de antes no se puede leer). Aquí no hay cambio de deshacer que la
-        // guarde para el ojo: el Historial avisa de que hay que cambiarla.
-        let recrea = crate::changes::especiales::con_contrasena_nueva(&mut req);
         let fin = Instant::now() + self.tiempos.alto;
         // Plan del último intento que llegó a escribir (o pudo llegar).
         let mut enviado = None;
-        let resultado = loop {
+        loop {
             let error = match self.revertir_una_vez(&req, plan, &mut enviado).await {
-                Ok(()) => break Ok(()),
-                Err(FalloReversion::Definitivo(e)) => break Err(ErrorReversion::Fallo(e)),
+                Ok(()) => return Ok(()),
+                Err(FalloReversion::Definitivo(e)) => return Err(ErrorReversion::Fallo(e)),
                 Err(FalloReversion::Reintentar(e)) => e,
             };
             tracing::warn!(cambio = id, "reversión: {error}; se reintenta");
             if Instant::now() >= fin {
-                break Err(ErrorReversion::Fallo(error));
+                return Err(ErrorReversion::Fallo(error));
             }
             tokio::time::sleep(self.tiempos.intervalo).await;
-        };
-        // Solo si llegó a escribirse (aunque luego fallara: el alta pudo
-        // aplicarse); si el usuario ya estaba, sigue con su contraseña.
-        let aviso = (recrea && enviado.is_some()).then(|| Nota::clave(nota::USUARIO_REVERTIDO));
-        (resultado, aviso)
+        }
     }
 
     /// Vigila un grupo aplicado hasta un estado final, que devuelve.
@@ -264,9 +243,7 @@ impl ChangeManager {
         ok: Estado,
     ) -> Estado {
         tracing::warn!(cambio = ej.id, "{}; revirtiendo", motivo.para_registro());
-        let (fallos, aviso) = self.revertir_pasos(ej.id, &ej.pasos).await;
-        let nota = Nota::juntar(nota.cloned().into_iter().chain(aviso));
-        let nota = nota.as_ref();
+        let fallos = self.revertir_pasos(ej.id, &ej.pasos).await;
         if fallos.is_empty() {
             let e = motivo.y(Nota::clave(nota::ERROR_REVERTIDO));
             self.marcar(ej.id, ok, Some(&e), nota).await;
@@ -317,7 +294,13 @@ impl ChangeManager {
                     }),
                     Err(e) => {
                         completo = false;
-                        sin_plan.push((p.orden, p.funcion, ErrorReversion::Fallo(e)));
+                        sin_plan.push((
+                            p.orden,
+                            p.funcion,
+                            ErrorReversion::Fallo(
+                                Motivo::new(nota::ERROR_PASO_ILEGIBLE).tecnico(e),
+                            ),
+                        ));
                     }
                 },
                 EstadoPaso::Pendiente
@@ -377,12 +360,11 @@ impl ChangeManager {
         let m = self.clone();
         let h = tokio::spawn(async move {
             let motivo = || Nota::clave(nota::ERROR_INTERRUMPIDO);
-            let (mut fallos, aviso) = m.revertir_pasos(id, &escritos).await;
-            let aviso = aviso.as_ref();
+            let mut fallos = m.revertir_pasos(id, &escritos).await;
             fallos.extend(sin_plan);
             if fallos.is_empty() && escritos.is_empty() {
                 let e = motivo().y(Nota::clave(nota::ERROR_NINGUN_PASO));
-                m.marcar(id, Estado::Fallido, Some(&e), aviso).await;
+                m.marcar(id, Estado::Fallido, Some(&e), None).await;
             } else if fallos.is_empty() {
                 // Cortado mientras se vigilaba: como una vigilancia fallida.
                 let ok = if aplicando {
@@ -391,11 +373,10 @@ impl ChangeManager {
                     Estado::Revertido
                 };
                 let e = motivo().y(Nota::clave(nota::ERROR_REVERTIDO));
-                m.marcar(id, ok, Some(&e), aviso).await;
+                m.marcar(id, ok, Some(&e), None).await;
             } else {
                 let e = motivo().y(detalle_reversion(true, &fallos));
-                m.marcar(id, Estado::RevertidoParcial, Some(&e), aviso)
-                    .await;
+                m.marcar(id, Estado::RevertidoParcial, Some(&e), None).await;
                 m.cerrar_sin_revertir(id, &escritos, &fallos).await;
             }
             drop(reserva);
@@ -418,3 +399,6 @@ impl ChangeManager {
         *lock(&self.tarea) = Some(h.abort_handle());
     }
 }
+
+/// No se sabe qué instancia creó el paso que hay que revertir (clave i18n).
+const CREADA_DESCONOCIDA: &str = "motivo-creada-desconocida";

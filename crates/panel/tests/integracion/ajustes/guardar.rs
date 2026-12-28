@@ -123,26 +123,20 @@ async fn segundo_durante_la_vigilancia(primero: (&str, Value), segundo: (&str, V
     let (p, cookie) = panel_vigilando().await;
     let g = resumen(&p, &cookie, primero.0, primero.1).await;
     let id = confirmar(&p, &cookie, &g, &[]).await;
-    let c = ok(&p, "estado_cambio", json!({ "id": id }), &cookie).await;
+    let c = ok(&p, "change_status", json!({ "id": id }), &cookie).await;
     assert_eq!(c["estado"], "Vigilando", "{c}");
     let g2 = resumen(&p, &cookie, segundo.0, segundo.1).await;
     let id2 = confirmar(&p, &cookie, &g2, &[]).await;
-    let c2 = ok(&p, "estado_cambio", json!({ "id": id2 }), &cookie).await;
+    let c2 = ok(&p, "change_status", json!({ "id": id2 }), &cookie).await;
     assert_eq!(c2["estado"], "EnCola", "{c2}");
     crate::comun::esperar_hasta(Duration::from_secs(5), "no se vigila", async || {
-        ok(&p, "estado_cambio", json!({ "id": id }), &cookie).await["terminable"] == true
+        ok(&p, "change_status", json!({ "id": id }), &cookie).await["terminable"] == true
     })
     .await;
-    let (status, body) = llamar(
-        &p,
-        "terminar_vigilancia",
-        json!({ "id": id }),
-        Some(&cookie),
-    )
-    .await;
+    let (status, body) = llamar(&p, "end_monitoring", json!({ "id": id }), Some(&cookie)).await;
     assert_eq!(status, 200, "{body}");
     let c2 = crate::comun::esperar_hasta_con(Duration::from_secs(5), async || {
-        let c = ok(&p, "estado_cambio", json!({ "id": id2 }), &cookie).await;
+        let c = ok(&p, "change_status", json!({ "id": id2 }), &cookie).await;
         if c["estado"] == "Vigilando" {
             Ok(c)
         } else {
@@ -185,7 +179,7 @@ async fn guardar_lo_mismo_da_409_ya_esta_asi() {
     let (status, body) =
         preparar_ajuste(&p, &cookie, "wifi.red_24", json!({ "nombre": ssid })).await;
     assert_eq!(status, 409, "{body}");
-    assert!(body.contains("Ya está así"), "{body}");
+    assert!(body.contains(&es("ajustes-error-sin-cambios")), "{body}");
 }
 
 #[tokio::test]
@@ -202,7 +196,7 @@ async fn solo_lectura_da_403() {
     )
     .await;
     assert_eq!(status, 403, "{body}");
-    assert!(body.contains("solo se pueden consultar"), "{body}");
+    assert!(body.contains(&es("ajustes-solo-lectura")), "{body}");
     assert!(p.sim.control.writes().is_empty());
 }
 
@@ -213,11 +207,13 @@ async fn valor_invalido_da_400_en_el_idioma() {
     let (status, body) =
         preparar_ajuste(&p, &cookie, "wifi.red_24", json!({ "nombre": largo })).await;
     assert_eq!(status, 400, "{body}");
-    assert!(body.contains("Demasiado largo"), "{body}");
-    let en = format!("{cookie}; rp_lang=en");
-    let (status, body) = preparar_ajuste(&p, &en, "wifi.red_24", json!({ "nombre": "" })).await;
+    let nombre = es("ajuste-wifi-red_24-nombre");
+    let largo = es_con("ajustes-error-largo", &[("max", 32.into())]);
+    assert!(body.contains(&format!("{nombre}: {largo}")), "{body}");
+    let (status, body) = preparar_ajuste(&p, &cookie, "wifi.red_24", json!({ "nombre": "" })).await;
     assert_eq!(status, 400, "{body}");
-    assert!(body.contains("cannot be left empty"), "{body}");
+    let vacio = es("ajustes-error-vacio");
+    assert!(body.contains(&format!("{nombre}: {vacio}")), "{body}");
     // Ajuste o campo que no existen.
     let (status, body) =
         preparar_ajuste(&p, &cookie, "wifi.no_existe", json!({ "nombre": "x" })).await;
@@ -272,7 +268,7 @@ async fn guardar_exige_sesion() {
     let (p, _) = PanelPrueba::nuevo().arrancar_con_gestor().await;
     let (status, body) = llamar(
         &p,
-        "preparar_ajuste",
+        "prepare_setting",
         json!({ "p": { "ajuste": "wifi.red_24", "instancia": null, "borrar": false, "valores": { "nombre": "x" } } }),
         None,
     )
@@ -285,12 +281,12 @@ async fn borrar_en_un_ajuste_que_no_es_lista_da_400() {
     let (p, cookie) = PanelPrueba::nuevo().arrancar_con_gestor().await;
     let (status, body) = llamar(
         &p,
-        "preparar_ajuste",
+        "prepare_setting",
         json!({ "p": { "ajuste": "wifi.red_24", "instancia": null, "borrar": true, "valores": {} } }),
         Some(&cookie),
     )
     .await;
     assert_eq!(status, 400, "{body}");
-    assert!(body.contains("no ha podido preparar"), "{body}");
+    assert!(body.contains(&es("ajustes-error-invalida")), "{body}");
     assert!(p.sim.control.writes().is_empty());
 }

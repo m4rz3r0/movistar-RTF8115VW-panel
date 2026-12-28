@@ -2,11 +2,14 @@
 
 ## Marco
 comun-saltar = Saltar al contenido
-comun-marca-inicio = RTF8115VW, inicio
-comun-marca-sub = Panel del router
-comun-menu = Menú
+comun-marca-inicio = { $marca }, inicio
+# La marca mientras el panel no ha leído el modelo del router.
+comun-marca-router = Router
 comun-nav-principal = Principal
-comun-nav-estado = Estado
+comun-nav-casa = Casa
+comun-nav-wifi = Wifi
+comun-nav-puertos = Puertos
+comun-nav-graficas = Gráficas
 comun-nav-ajustes = Ajustes
 comun-nav-mejoras = Mejoras
 # Solo para lectores de pantalla: el contador de la entrada «Mejoras».
@@ -16,33 +19,31 @@ comun-nav-mejoras-pendientes = { $n ->
 }
 comun-nav-historial = Historial
 comun-nav-biblioteca = Biblioteca
-comun-nav-router = Configuración del router
 # Solo para lectores de pantalla, tras el nombre de usuario del menú (que
 # abre «Ajustes del panel»).
-comun-usuario-ajustes = Ajustes del panel
 comun-salir = Salir
 comun-idioma = Idioma
 # Cada idioma, con su propio nombre (igual en todos los ficheros).
 comun-idioma-es = Español
 comun-idioma-en = English
 comun-no-encontrada = Página no encontrada
-comun-volver-al-estado = Volver al estado
+comun-volver-al-estado = Ir a la portada
 comun-cargando = Cargando…
 
 ## Errores
-comun-error-conexion = No se puede contactar con el panel
+comun-error-conexion = No hay conexión con casa. Comprueba la wifi y vuelve a intentarlo.
 # Guardada en el Historial (router.ftl): no se renombra ni se borra.
-comun-error-interno = Error interno del panel
-comun-error-interno-id = Error interno del panel (id { $id })
-comun-error-sesion = Sesión no iniciada o caducada
-comun-error-idioma = No se puede cambiar el idioma; inténtalo de nuevo
+comun-error-interno = Algo ha fallado en el panel
+comun-error-interno-id = Algo ha fallado en el panel (código { $id })
+comun-error-sesion = La sesión ha caducado. Vuelve a entrar.
+comun-error-idioma = No se ha podido cambiar el idioma. Prueba otra vez.
 
 ## Valores
 comun-si = Sí
 comun-no = No
 comun-valor-oculto = (valor oculto)
-secreto-ver = Mostrar { $campo }
-secreto-ocultar = Ocultar { $campo }
+secreto-ver = Mostrar «{ $campo }»
+secreto-ocultar = Ocultar «{ $campo }»
 secreto-sin-leer = El router no deja leerla
 comun-sin-valor = sin valor
 comun-sin-datos = Sin datos
@@ -59,6 +60,12 @@ comun-col-hora = Hora
 comun-col-inicio = Inicio
 comun-col-fin = Fin
 comun-col-duracion = Duración
+comun-col-causa = Causa
+comun-causa-sin-internet = No había internet
+comun-causa-sin-respuesta = El router no respondía
+comun-causa-sin-respuesta-min = el router no respondía
+comun-causa-reinicio = El router se reinició a { LAS($hora) }
+comun-causa-reinicio-min = el router se reinició a { LAS($hora) }
 comun-sin-datos-intervalo = Sin datos en este intervalo
 comun-ver-datos-tabla = Ver los datos en una tabla
 comun-ver-cortes-tabla = Ver los cortes en una tabla

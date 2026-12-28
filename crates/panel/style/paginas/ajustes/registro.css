@@ -31,7 +31,6 @@
   margin: 0;
   padding: var(--esp-3);
   overflow: auto;
-  border: 1px solid var(--borde);
   border-radius: var(--radio);
   background: var(--sup2);
   color: var(--texto);

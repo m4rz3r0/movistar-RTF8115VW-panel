@@ -22,7 +22,7 @@ static FUNCIONES: LazyLock<catalogo::Catalogo> =
 /// Valor legible actual del campo `campo` del ajuste `ajuste` según
 /// `leer_tema` (`{"Texto": …}`, `{"Opcion": …}`…).
 async fn legible(p: &Panel, cookie: &str, a: &Ajuste, campo: &str) -> Value {
-    let tema = ok(p, "leer_tema", json!({ "tema": a.tema.slug() }), cookie).await;
+    let tema = ok(p, "get_topic", json!({ "tema": a.tema.slug() }), cookie).await;
     let ajuste = crate::comun::ajustes_de(&tema)
         .into_iter()
         .find(|x| x["id"] == a.id.as_str())
@@ -140,7 +140,7 @@ fn otro_valor(c: &Campo, actual: &Value, n: u32) -> (String, Option<Value>) {
 async fn aplicar(p: &Panel, cookie: &str, grupo: &Value, que: &str) -> i64 {
     let id = ok(
         p,
-        "confirmar_ajuste",
+        "confirm_setting",
         json!({ "token": grupo["token"], "desmarcados": [] }),
         cookie,
     )
@@ -254,7 +254,7 @@ async fn ida_y_vuelta(tema: Tema) {
             }
             let (status, body) = llamar(
                 &p,
-                "preparar_ajuste",
+                "prepare_setting",
                 json!({ "p": { "ajuste": a.id, "instancia": null, "borrar": false, "valores": valores } }),
                 Some(&cookie),
             )
@@ -274,18 +274,13 @@ async fn ida_y_vuelta(tema: Tema) {
                 None => assert_eq!(crudo(&p, a, &c.lee).await, nuevo, "{que}"),
             }
             hermanos_iguales(&que, &tocados, &todo_antes, &foto(&p, &cookie, a).await);
-            let (status, body) = llamar(
-                &p,
-                "deshacer_ajuste",
-                json!({ "cambio": id }),
-                Some(&cookie),
-            )
-            .await;
+            let (status, body) =
+                llamar(&p, "undo_setting", json!({ "cambio": id }), Some(&cookie)).await;
             if tapado(c) {
                 // Solo cambió ella, y su valor anterior es el vacío que dio
                 // el router: no hay nada que volver atrás, y se dice por qué.
                 assert_eq!(status, 400, "{que}: deshacer: {body}");
-                assert!(body.contains("no se puede volver atrás"), "{que}: {body}");
+                assert!(body.contains("no se puede deshacer"), "{que}: {body}");
                 continue;
             }
             assert_eq!(status, 200, "{que}: deshacer: {body}");

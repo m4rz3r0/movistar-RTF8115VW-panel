@@ -3,9 +3,17 @@ resolver = "3"
 members = ["crates/*", "tools/gen-catalogo", "tools/comprobar-publicacion"]
 
 [workspace.package]
+# La del panel, que es la que se publica (paquete.toml).
+version = "1.5.1"
 edition = "2024"
-rust-version = "1.88"
+rust-version = "1.94"
 license = "MIT"
+
+# Lints de todos los crates (cada uno los hereda con `[lints] workspace = true`).
+[workspace.lints.rust]
+# Sin código `unsafe` en el panel: lo que haga falta de bajo nivel lo ponen
+# las dependencias. `forbid` no deja que un crate lo vuelva a permitir.
+unsafe_code = "forbid"
 
 [workspace.dependencies]
 roxmltree = "0.20"
@@ -21,10 +29,12 @@ leptos = "0.8.22"
 leptos_axum = "0.8.10"
 leptos_meta = "0.8"
 leptos_router = "0.8"
-sqlx = { version = "0.8.6", default-features = false, features = ["runtime-tokio", "sqlite", "macros", "migrate"] }
+sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "sqlite", "migrate"] }
 tower = "0.5"
+tower-http = { version = "0.6", default-features = false, features = ["fs"] }
 wasm-bindgen = "=0.2.129"
 web-sys = "0.3.106"
+wasm-bindgen-futures = "0.4"
 console_error_panic_hook = "0.1"
 serde_json = "1"
 tempfile = "3"
@@ -47,12 +57,13 @@ tracing-subscriber = { version = "0.3", default-features = false, features = ["f
 debug = "line-tables-only"
 # La información de depuración en ficheros aparte (.dwo junto a los objetos de
 # target/debug/deps), no dentro de cada binario: los nombres de función de
-# Leptos y Axum dejaban ~400 MB de .debug_str en cada uno de los binarios de
-# pruebas, y tocar la biblioteca reescribía ~15 GB. Medido con
+# Leptos y Axum dejaban ~400 MB de .debug_str en cada binario de pruebas, y
+# tocar la biblioteca reescribía ~15 GB. Medido con
 # `cargo test -p panel --features ssr --no-run`, cada variante con su target:
 # en frío, 146 → 117 s; tras cambiar un literal de changes/mod.rs, 147 y
-# 132 → 13 y 36 s; target, 22 → 12 GB; un binario de pruebas, 636 → 235 MB. Los backtraces siguen dando fichero y línea. Un
-# binario copiado a otro equipo los pierde (los .dwo se quedan aquí).
+# 132 → 13 y 36 s; target, 22 → 12 GB; un binario de pruebas, 636 → 235 MB.
+# Los backtraces siguen dando fichero y línea; un binario copiado a otro
+# equipo los pierde (los .dwo se quedan aquí).
 split-debuginfo = "unpacked"
 
 [profile.dev.package."*"]

@@ -65,7 +65,7 @@ pub(crate) async fn llamada(
 async fn preparar(p: &Panel, cookie: &str, ajuste: &str, valores: Value) -> (u16, String) {
     llamar(
         p,
-        "preparar_ajuste",
+        "prepare_setting",
         json!({ "p": { "ajuste": ajuste, "instancia": null, "borrar": false, "valores": valores } }),
         Some(cookie),
     )

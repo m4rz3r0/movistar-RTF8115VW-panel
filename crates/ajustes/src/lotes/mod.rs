@@ -163,7 +163,6 @@ pub struct Destino {
 /// Un paso ya expandido: uno por red con `para_cada`, uno solo si no.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PasoExpandido {
-    /// Id del paso.
     pub paso: String,
     pub tema: Tema,
     /// Id del elemento (`red-24`) con `para_cada`.

@@ -179,7 +179,7 @@ fn config_local_sin_claves_de_ajuste() {
     escribir(
         &dir,
         "deploy/config.local",
-        "TRABAJOS_COMPILACION=4\nUID_COMPILAR=4\n",
+        "TRABAJOS_COMPILACION=4\nPRECOMPILADAS_ESPERA=4\nUID_COMPILAR=4\n",
     );
     escribir(&dir, "a.md", "con 4 trabajos\n");
     let s = arbol_solo(&dir, &casa, None, "a.md");
@@ -188,6 +188,7 @@ fn config_local_sin_claves_de_ajuste() {
         "{}",
         s.stdout
     );
+    assert!(!s.stdout.contains("[config:PRECOMPILADAS_ESPERA]"));
     // El mismo valor en otra clave sigue contando.
     assert!(s.stdout.contains("[config:UID_COMPILAR]"), "{}", s.stdout);
 }

@@ -33,7 +33,7 @@ async fn volver_con_la_clave_tapada_la_pide() {
     let (p, cookie) = PanelPrueba::nuevo().arrancar_con_gestor().await;
     tomar_foto(&p).await;
     escribir_voz(&p, &[("vad_state", "1")]).await;
-    let c = ok(&p, "comparar_con_partida", json!({}), &cookie).await;
+    let c = ok(&p, "compare_with_baseline", json!({}), &cookie).await;
     let d = del_ajuste(&c, "telefono.linea");
     assert_eq!(d.len(), 1, "{c}");
     let v = &d[0]["cambio"]["Valor"];
@@ -52,14 +52,14 @@ async fn volver_con_la_clave_tapada_la_pide() {
     // vacía.
     for sin in [None, Some(""), Some("   ")] {
         let (status, body) =
-            llamar(&p, "preparar_volver_a_partida", pedir(sin), Some(&cookie)).await;
+            llamar(&p, "prepare_restore_baseline", pedir(sin), Some(&cookie)).await;
         assert_eq!(status, 400, "{body}");
-        assert!(body.contains("escríbela para guardar"), "{body}");
+        assert!(body.contains(&es("ajustes-secreto-tapado-pedir")), "{body}");
     }
     // Con ella, se aplica y la clave queda escrita.
     let g = ok(
         &p,
-        "preparar_volver_a_partida",
+        "prepare_restore_baseline",
         pedir(Some(CLAVE_VOZ)),
         &cookie,
     )
@@ -93,7 +93,7 @@ async fn volver_con_la_clave_tapada_la_pide() {
 
     // Lo que no va con una clave tapada no la pide.
     cambiar_upnp(&p, &cookie, true).await;
-    let c = ok(&p, "comparar_con_partida", json!({}), &cookie).await;
+    let c = ok(&p, "compare_with_baseline", json!({}), &cookie).await;
     let v = &del_ajuste(&c, "puertos.upnp")[0]["cambio"]["Valor"];
     assert_eq!(v["pide"], Value::Null);
 }

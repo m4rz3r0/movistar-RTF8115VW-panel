@@ -1,6 +1,6 @@
 /*
  * Sistema visual del panel: temas oscuro y claro (el servidor elige con
- * <html data-tema>), acento ámbar, tipografía técnica servida desde el
+ * <html data-tema>), acento frambuesa, tipografía técnica servida desde el
  * propio binario. Sin estilos en línea (CSP
  * `style-src 'self'`): todo color y tamaño sale de aquí.
  *
@@ -25,7 +25,6 @@
 @import "componentes/glifo.css";
 @import "componentes/marca.css";
 @import "componentes/barra.css";
-@import "componentes/resumen.css";
 @import "componentes/indicadores.css";
 @import "componentes/graficas.css";
 @import "componentes/tablas.css";
@@ -37,6 +36,8 @@
 @import "componentes/pros-contras.css";
 @import "componentes/dialogos.css";
 @import "componentes/de-donde.css";
+@import "paginas/casa.css";
+@import "paginas/indice.css";
 @import "paginas/historial.css";
 @import "paginas/mejoras.css";
 @import "paginas/ajustes-panel.css";

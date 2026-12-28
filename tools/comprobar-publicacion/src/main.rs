@@ -11,9 +11,10 @@
 //! Opciones comunes:
 //! - `--sin-locales`: no lee las listas locales del dueño (CI);
 //! - `--listas DIR` (o `$RP_PUBLICACION_LISTAS`): dónde están las listas de
-//!   secretos locales y `deploy/config.local`. Por defecto, la raíz del repositorio principal
-//!   (el padre de `git rev-parse --git-common-dir`), que también vale desde un
-//!   worktree enlazado; fuera de un repositorio, el directorio revisado;
+//!   secretos locales y `deploy/config.local`. Por defecto, la raíz del
+//!   repositorio principal (el padre de `git rev-parse --git-common-dir`),
+//!   que también vale desde un worktree enlazado; fuera de un repositorio, el
+//!   directorio revisado;
 //! - `--exigir-listas` (el gancho `pre-push`): si falta una lista obligatoria
 //!   ([`ListasLocales::faltan`]), es un error y sale con 2;
 //! - `--nombre-ref NOMBRE` (con `--diff` y `--historial`, repetible): revisa
@@ -22,10 +23,11 @@
 //! Usa las excepciones de `tools/publicacion-permitidos.txt`: con `--arbol`,
 //! la del directorio revisado; con `--diff`, la del final del rango; con
 //! `--historial`, la de la primera `--rev` (o de `HEAD`). Así una excepción
-//! sin confirmar no vale para lo que se sube. Imprime un hallazgo por línea, `ruta:linea  regla  [detalle]`,
-//! sin el valor encontrado. Sale con 0 si no hay hallazgos, con 1 si los hay
-//! y con 2 si el uso es incorrecto, la lista de permitidos no es válida o git
-//! falla.
+//! sin confirmar no vale para lo que se sube.
+//!
+//! Imprime un hallazgo por línea, `ruta:linea  regla  [detalle]`, sin el
+//! valor encontrado. Sale con 0 si no hay hallazgos, con 1 si los hay y con 2
+//! si el uso es incorrecto, la lista de permitidos no es válida o git falla.
 //!
 //! Nunca repite sus argumentos en la salida: una ruta, un rango o un nombre
 //! de ref pueden contener un dato.

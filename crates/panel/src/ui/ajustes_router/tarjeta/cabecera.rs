@@ -6,8 +6,7 @@ use super::super::rejilla::Pagina;
 use crate::ajustes_router::{ElementoVista, InterruptorVista, PeticionAjuste, preparar_ajuste};
 use crate::t;
 use crate::ui::comun::{Glifo, IconoEmision, Insignia, Interruptor};
-use crate::ui::explorador::texto_error;
-use crate::ui::i18n::traducir;
+use crate::ui::texto_error;
 use ajustes::ValorLegible;
 use leptos::{prelude::*, task::spawn_local};
 use std::collections::BTreeMap;
@@ -111,18 +110,18 @@ pub(super) fn cabecera(e: &ElementoVista, nombre: &str, titulo: String) -> impl 
     let (estado, texto) = (e.estado, e.texto_estado.clone());
     // Sin un estado que decir (la contraseña del router), sin insignia,
     // salvo mientras cambia.
+    // Tampoco si solo diría que todo está bien o lo que ya dice el
+    // interruptor.
+    let texto = if e.interruptor.is_some() || texto == t!("ajustes-estado-como-se-recomienda") {
+        String::new()
+    } else {
+        texto
+    };
     let insignia = move || {
         let (estado, texto) = s.insignia(&id).unwrap_or((estado, texto.clone()));
         (!texto.is_empty()).then(|| view! { <Insignia estado texto /> })
     };
-    let papel = e.papel.as_deref().map(|k| traducir(k, None));
-    let ssid = e
-        .ssid
-        .clone()
-        .map(|s| view! { <span class="tarjeta-ssid mono">{s}</span> });
-    let sub = (papel.is_some() || ssid.is_some()).then(|| {
-        view! { <p class="tarjeta-papel">{papel.map(|p| view! { <span>{p}</span> })} {ssid}</p> }
-    });
+    let sub = super::datos::linea(e);
     let interruptor = e.interruptor.clone().map(|i| interruptor(e, i, nombre));
     view! {
         <div class="tarjeta-cabecera">
@@ -132,10 +131,13 @@ pub(super) fn cabecera(e: &ElementoVista, nombre: &str, titulo: String) -> impl 
             }}
             <div class="tarjeta-nombre">
                 <h2 id=titulo>{nombre.to_owned()}</h2>
-                {sub}
+                <p class="tarjeta-linea">{sub}</p>
             </div>
             <span class="tarjeta-insignia">{insignia}</span>
             {interruptor}
+            <svg class="trazo tarjeta-flecha" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                <path d="M9 5l7 7-7 7" />
+            </svg>
         </div>
     }
 }

@@ -15,7 +15,7 @@ async fn apagar_y_encender_una_alg_como_la_web() {
     let form = || async {
         ok(
             &p,
-            "formulario",
+            "explorer_form",
             json!({ "funcion": FUNCION, "instancia": null, "claves": [] }),
             &cookie,
         )
@@ -32,7 +32,7 @@ async fn apagar_y_encender_una_alg_como_la_web() {
     fijar(&mut valores, "h323_enable", nuevo);
     let prep = ok(
         &p,
-        "preparar_cambio",
+        "prepare_change",
         json!({ "peticion": { "funcion": FUNCION, "instancia": null,
                               "valores": valores, "borrar": false } }),
         &cookie,
@@ -40,7 +40,7 @@ async fn apagar_y_encender_una_alg_como_la_web() {
     .await;
     let id = ok(
         &p,
-        "confirmar_cambio",
+        "confirm_change",
         json!({ "token": prep["token"], "palabra": null }),
         &cookie,
     )
@@ -78,7 +78,7 @@ async fn apagar_y_encender_una_alg_como_la_web() {
 async fn confirmar(p: &crate::comun::Panel, cookie: &str, prep: &serde_json::Value) -> i64 {
     let id = ok(
         p,
-        "confirmar_cambio",
+        "confirm_change",
         json!({ "token": prep["token"], "palabra": null }),
         cookie,
     )
@@ -98,7 +98,7 @@ async fn deshacer_el_loopback_vuelve_con_su_variante() {
     let (p, cookie) = PanelPrueba::nuevo().arrancar_con_gestor().await;
     let f = ok(
         &p,
-        "formulario",
+        "explorer_form",
         json!({ "funcion": LOOPBACK, "instancia": null, "claves": [] }),
         &cookie,
     )
@@ -112,7 +112,7 @@ async fn deshacer_el_loopback_vuelve_con_su_variante() {
     fijar(&mut valores, "adm_state", nuevo);
     let prep = ok(
         &p,
-        "preparar_cambio",
+        "prepare_change",
         json!({ "peticion": { "funcion": LOOPBACK, "instancia": null,
                               "valores": valores, "borrar": false } }),
         &cookie,
@@ -120,13 +120,13 @@ async fn deshacer_el_loopback_vuelve_con_su_variante() {
     .await;
     let id = confirmar(&p, &cookie, &prep).await;
 
-    let deshacer = ok(&p, "deshacer", json!({ "change_id": id }), &cookie).await;
+    let deshacer = ok(&p, "undo_change", json!({ "change_id": id }), &cookie).await;
     confirmar(&p, &cookie, &deshacer).await;
     let (_, ps) = p.sim.control.writes().pop().unwrap();
     assert!(ps.iter().all(|(k, _)| k != "h323_enable"), "{ps:?}");
     let f = ok(
         &p,
-        "formulario",
+        "explorer_form",
         json!({ "funcion": LOOPBACK, "instancia": null, "claves": [] }),
         &cookie,
     )
@@ -151,7 +151,7 @@ async fn prefijo_ula_por_presencia() {
     let valores = [("ss_ipv6_prefix_adm_state", "0")];
     let prep = ok(
         &p,
-        "preparar_cambio",
+        "prepare_change",
         json!({ "peticion": { "funcion": IPV6, "instancia": null,
                               "valores": valores, "borrar": false } }),
         &cookie,
@@ -188,7 +188,7 @@ async fn ajuste(
 ) -> i64 {
     let g = ok(
         p,
-        "preparar_ajuste",
+        "prepare_setting",
         json!({ "p": { "ajuste": ajuste, "instancia": null, "borrar": false, "valores": valores } }),
         cookie,
     )
@@ -198,7 +198,7 @@ async fn ajuste(
 
 /// Lo deshace desde Ajustes.
 async fn deshacer_ajuste(p: &crate::comun::Panel, cookie: &str, id: i64) {
-    let d = ok(p, "deshacer_ajuste", json!({ "cambio": id }), cookie).await;
+    let d = ok(p, "undo_setting", json!({ "cambio": id }), cookie).await;
     aplicar_ajuste(p, cookie, &d).await;
 }
 

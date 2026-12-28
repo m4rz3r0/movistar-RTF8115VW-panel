@@ -1,4 +1,6 @@
-//! Cortafuegos de la web oculta del router: la lista de filtros de `scbidirectionalflt_ls.asp`, la regla «sin ping» del panel y lo abierto desde internet.
+//! Cortafuegos de la web oculta del router: la lista de filtros de
+//! `scbidirectionalflt_ls.asp`, la regla «sin ping» del panel y lo abierto
+//! desde internet.
 //!
 //! La página trae todos los filtros en `var filter = [...]` (JSON). Cada
 //! filtro (`FID`, `Name`…) lleva sus reglas (`rule`, con su `RID`). Las
@@ -9,7 +11,8 @@
 //! Se escribe por GET con la carga del editor (`scbidirectionalflt_ed.asp`,
 //! `btnApplyRule`): el alta, [`carga_sin_ping`] en [`ALTA`]; la baja,
 //! `item=<FID>|<RID>` ([`item`]) en [`BAJA`], como `removeClick`. Las demás
-//! cargas (reglas y filtros, altas y ediciones) están en [`carga`].
+//! cargas (reglas y filtros, altas y ediciones) están en el submódulo
+//! `carga`, reexportadas aquí.
 
 use crate::client::Client;
 use crate::error::Error;
@@ -336,7 +339,6 @@ pub fn abiertos(f: &[Filtro]) -> Vec<Abierto> {
     out
 }
 
-/// Lee los filtros del router.
 pub async fn leer(c: &Client) -> Result<Vec<Filtro>, Error> {
     analizar(&c.basic_page(PAGINA_LISTA).await?)
 }

@@ -1,9 +1,8 @@
-//! Asistente de primera instalación (`/instalar`): administrador, router,
+//! Asistente de primera instalación (`/setup`): administrador, router,
 //! lectura inicial y, para terminar, enlace a los parámetros opcionales de la
 //! instancia.
 
 use super::comun::{EstadoVisual, Insignia};
-use super::mensaje_del_servidor;
 use crate::instalar::{
     EstadoInstalacion, InfoRouter, ResumenFoto, crear_admin, fase_instalacion, guardar_router,
     lectura_inicial, probar_router, url_sugerida,
@@ -12,6 +11,7 @@ use crate::t;
 use crate::ui::contrasena_campo::CampoContrasena;
 use crate::ui::i18n::SelectorIdioma;
 use crate::ui::router::resumen_red;
+use crate::ui::texto_error;
 use leptos::{ev::SubmitEvent, prelude::*, task::spawn_local};
 
 /// Longitud mínima de la contraseña del panel (la misma que comprueba el
@@ -36,14 +36,6 @@ impl Paso {
     }
 }
 
-fn texto_error(e: &ServerFnError) -> String {
-    match e {
-        ServerFnError::ServerError(m) => mensaje_del_servidor(m),
-        _ => t!("comun-error-conexion"),
-    }
-}
-
-/// Página del asistente.
 #[component]
 pub fn PaginaInstalar() -> impl IntoView {
     let fase = Resource::new(|| (), |_| fase_instalacion());
@@ -51,7 +43,8 @@ pub fn PaginaInstalar() -> impl IntoView {
         <main class="acceso">
             <section class="acceso-tarjeta instalar" aria-labelledby="instalar-titulo">
                 <div class="acceso-cabeza">
-                    <p class="acceso-marca">"RTF8115VW"</p>
+                    <img class="acceso-logo" src="/icono.svg" alt="" width="56" height="56" />
+                    <p class="acceso-marca">{crate::ui::modelo::marca()}</p>
                     <SelectorIdioma />
                 </div>
                 <h1 id="instalar-titulo">{t!("instalar-titulo")}</h1>
@@ -201,6 +194,8 @@ fn PasoAdmin(paso: RwSignal<Paso>, token: RwSignal<String>) -> impl IntoView {
 fn detectado(i: &InfoRouter) -> impl IntoView + use<> {
     let (estado, nota) = if i.probado {
         (EstadoVisual::Emite, t!("instalar-firmware-probado"))
+    } else if !i.modelo_probado {
+        (EstadoVisual::Atencion, t!("instalar-modelo-no-probado"))
     } else {
         (EstadoVisual::Atencion, t!("instalar-firmware-no-probado"))
     };

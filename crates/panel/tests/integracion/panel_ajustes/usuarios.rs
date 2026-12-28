@@ -3,7 +3,7 @@
 use super::*;
 
 async fn usuarios(p: &Panel, cookie: &str) -> Vec<String> {
-    let v = ok(p, "leer_panel", json!({}), cookie).await;
+    let v = ok(p, "get_panel_settings", json!({}), cookie).await;
     serde_json::from_value(v["usuarios"].clone()).unwrap()
 }
 
@@ -13,7 +13,7 @@ async fn no_se_borra_el_ultimo_usuario() {
     let cookie = sesion(&p).await;
     let (status, _) = llamar(
         &p,
-        "borrar_usuario",
+        "delete_panel_user",
         json!({ "usuario": PANEL_USER }),
         Some(&cookie),
     )
@@ -23,7 +23,7 @@ async fn no_se_borra_el_ultimo_usuario() {
     // Ni el último ni uno mismo.
     let (status, body) = llamar(
         &p,
-        "borrar_usuario",
+        "delete_panel_user",
         json!({ "usuario": PANEL_USER }),
         Some(&cookie),
     )
@@ -31,7 +31,7 @@ async fn no_se_borra_el_ultimo_usuario() {
     assert_eq!(status, 400, "{body}");
     ok(
         &p,
-        "crear_usuario",
+        "create_panel_user",
         json!({ "usuario": "otro", "contrasena": "otra contraseña larga" }),
         &cookie,
     )
@@ -39,7 +39,7 @@ async fn no_se_borra_el_ultimo_usuario() {
     assert_eq!(usuarios(&p, &cookie).await, [PANEL_USER, "otro"]);
     let (status, body) = llamar(
         &p,
-        "borrar_usuario",
+        "delete_panel_user",
         json!({ "usuario": PANEL_USER }),
         Some(&cookie),
     )
@@ -47,7 +47,7 @@ async fn no_se_borra_el_ultimo_usuario() {
     assert_eq!(status, 400, "uno mismo: {body}");
     let (status, _) = llamar(
         &p,
-        "crear_usuario",
+        "create_panel_user",
         json!({ "usuario": "otro", "contrasena": "otra contraseña larga" }),
         Some(&cookie),
     )
@@ -55,7 +55,7 @@ async fn no_se_borra_el_ultimo_usuario() {
     assert_eq!(status, 409, "ya existe");
     let (status, _) = llamar(
         &p,
-        "crear_usuario",
+        "create_panel_user",
         json!({ "usuario": "corta", "contrasena": "corta" }),
         Some(&cookie),
     )
@@ -63,7 +63,7 @@ async fn no_se_borra_el_ultimo_usuario() {
     assert_eq!(status, 400);
     let (status, _) = llamar(
         &p,
-        "borrar_usuario",
+        "delete_panel_user",
         json!({ "usuario": "nadie" }),
         Some(&cookie),
     )
@@ -82,9 +82,15 @@ async fn no_se_borra_el_ultimo_usuario() {
     .await;
     assert_eq!(resp.status(), 200);
     let cookie_otro = set_cookie(&resp).split(';').next().unwrap().to_owned();
-    ok(&p, "borrar_usuario", json!({ "usuario": "otro" }), &cookie).await;
+    ok(
+        &p,
+        "delete_panel_user",
+        json!({ "usuario": "otro" }),
+        &cookie,
+    )
+    .await;
     assert_eq!(usuarios(&p, &cookie).await, [PANEL_USER]);
-    let (status, _) = llamar(&p, "leer_panel", json!({}), Some(&cookie_otro)).await;
+    let (status, _) = llamar(&p, "get_panel_settings", json!({}), Some(&cookie_otro)).await;
     assert_eq!(status, 401);
 }
 
@@ -93,19 +99,23 @@ async fn cambiar_contrasena_propia_mantiene_la_sesion() {
     let p = PanelPrueba::nuevo().arrancar().await;
     let cookie = sesion(&p).await;
     let nueva = json!({ "usuario": PANEL_USER, "contrasena": "contraseña nueva y larga" });
-    let (status, _) = llamar(&p, "cambiar_contrasena", nueva.clone(), Some(&cookie)).await;
+    let (status, _) = llamar(&p, "change_panel_password", nueva.clone(), Some(&cookie)).await;
     assert_eq!(status, 401);
     reautenticar(&p, &cookie).await;
-    let mut req = post_json("/api/cambiar_contrasena", &nueva.to_string(), "127.0.0.1");
+    let mut req = post_json(
+        "/api/change_panel_password",
+        &nueva.to_string(),
+        "127.0.0.1",
+    );
     req.headers_mut().insert("cookie", cookie.parse().unwrap());
     let resp = send(&p.app, req).await;
     assert_eq!(resp.status(), 200);
     // Las sesiones viejas se cierran; la respuesta trae una nueva.
     let nueva_cookie = set_cookie(&resp).split(';').next().unwrap().to_owned();
     assert_ne!(nueva_cookie, cookie);
-    let (status, _) = llamar(&p, "leer_panel", json!({}), Some(&cookie)).await;
+    let (status, _) = llamar(&p, "get_panel_settings", json!({}), Some(&cookie)).await;
     assert_eq!(status, 401);
-    ok(&p, "leer_panel", json!({}), &nueva_cookie).await;
+    ok(&p, "get_panel_settings", json!({}), &nueva_cookie).await;
     let resp = send(
         &p.app,
         post_form(
@@ -121,10 +131,10 @@ async fn cambiar_contrasena_propia_mantiene_la_sesion() {
 #[tokio::test]
 async fn leer_panel_no_devuelve_contrasena() {
     let p = PanelPrueba::nuevo().arrancar().await;
-    let (status, _) = llamar(&p, "leer_panel", json!({}), None).await;
+    let (status, _) = llamar(&p, "get_panel_settings", json!({}), None).await;
     assert_eq!(status, 401);
     let cookie = sesion(&p).await;
-    let (status, body) = llamar(&p, "leer_panel", json!({}), Some(&cookie)).await;
+    let (status, body) = llamar(&p, "get_panel_settings", json!({}), Some(&cookie)).await;
     assert_eq!(status, 200, "{body}");
     assert!(!body.contains(PASS), "{body}");
     let v: Value = serde_json::from_str(&body).unwrap();
@@ -132,11 +142,6 @@ async fn leer_panel_no_devuelve_contrasena() {
     assert_eq!(v["router"]["usuario"], USER);
     assert_eq!(v["usuarios"], json!([PANEL_USER]));
     assert_eq!(v["solo_lectura"], false);
-    assert_eq!(
-        v.get("dns_preferidos"),
-        None,
-        "lo usarán las recomendaciones"
-    );
     // Sin zona guardada, la peninsular.
     assert_eq!(v["zona_horaria"], "Europe/Madrid");
     // La página tampoco la lleva.
@@ -144,7 +149,7 @@ async fn leer_panel_no_devuelve_contrasena() {
     assert_eq!(resp.status(), 200);
     let html = body_text(resp).await;
     assert!(!html.contains(PASS));
-    assert!(html.contains("Ajustes del panel"), "{html}");
+    assert!(html.contains(&es("panel-titulo")), "{html}");
 }
 
 /// Falla algún login del usuario del panel desde otra IP: el freno por
@@ -169,12 +174,16 @@ async fn cambiar_contrasena_propia_con_usuario_frenado() {
     reautenticar(&p, &cookie).await;
     frenar_usuario(&p).await;
     let nueva = json!({ "usuario": PANEL_USER, "contrasena": "contraseña nueva y larga" });
-    let mut req = post_json("/api/cambiar_contrasena", &nueva.to_string(), "127.0.0.1");
+    let mut req = post_json(
+        "/api/change_panel_password",
+        &nueva.to_string(),
+        "127.0.0.1",
+    );
     req.headers_mut().insert("cookie", cookie.parse().unwrap());
     let resp = send(&p.app, req).await;
     assert_eq!(resp.status(), 200);
     let nueva_cookie = set_cookie(&resp).split(';').next().unwrap().to_owned();
-    ok(&p, "leer_panel", json!({}), &nueva_cookie).await;
+    ok(&p, "get_panel_settings", json!({}), &nueva_cookie).await;
 }
 
 #[tokio::test]
@@ -185,7 +194,7 @@ async fn contrasena_demasiado_larga() {
     let larga = "x".repeat(1025);
     let (status, body) = llamar(
         &p,
-        "crear_usuario",
+        "create_panel_user",
         json!({ "usuario": "otro", "contrasena": larga }),
         Some(&cookie),
     )
@@ -194,17 +203,17 @@ async fn contrasena_demasiado_larga() {
     assert_eq!(usuarios(&p, &cookie).await, [PANEL_USER]);
     let (status, body) = llamar(
         &p,
-        "cambiar_contrasena",
+        "change_panel_password",
         json!({ "usuario": PANEL_USER, "contrasena": larga }),
         Some(&cookie),
     )
     .await;
     assert_eq!(status, 400, "{body}");
     // Sigue entrando con la de antes, y con 1024 bytes justos se puede.
-    ok(&p, "leer_panel", json!({}), &cookie).await;
+    ok(&p, "get_panel_settings", json!({}), &cookie).await;
     ok(
         &p,
-        "crear_usuario",
+        "create_panel_user",
         json!({ "usuario": "otro", "contrasena": "x".repeat(1024) }),
         &cookie,
     )

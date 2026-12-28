@@ -1,6 +1,6 @@
-//! Validación de un valor legible sin el catálogo: la usan `a_router` en el
-//! servidor y la página de Ajustes en el navegador, así los dos aplican las
-//! mismas reglas y los mismos límites (en bytes UTF-8 para los textos).
+//! Validación de un valor legible sin el catálogo. La usan `a_router` en el
+//! servidor y la página de Ajustes en el navegador, para que los dos apliquen
+//! las mismas reglas y los mismos límites (en bytes UTF-8 para los textos).
 
 use std::fmt;
 use std::net::Ipv4Addr;
@@ -93,7 +93,7 @@ pub struct Limites {
     pub opcional: bool,
 }
 
-/// Admite `opcional`: un campo que se puede dejar vacío.
+/// Tipos que admiten `opcional` (campo que se puede dejar vacío).
 pub(crate) fn admite_opcional(t: TipoCampo) -> bool {
     !matches!(t, TipoCampo::Opcion | TipoCampo::Booleano)
 }

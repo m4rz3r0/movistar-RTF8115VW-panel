@@ -1,7 +1,7 @@
 //! La página de un tema de una sola lectura (`leer_tema`): elementos con su
 //! estado, resumen, recomendación principal y lecturas que fallan solas.
 
-use crate::comun::{Panel, PanelPrueba, aplicar_ajuste, leer, ok, sesion};
+use crate::comun::{Panel, PanelPrueba, aplicar_ajuste, es, es_con, leer, ok, sesion};
 use regex::Regex;
 use serde_json::{Value, json};
 
@@ -13,16 +13,6 @@ fn elemento<'a>(pagina: &'a Value, id: &str) -> &'a Value {
         .iter()
         .find(|e| e["id"] == id)
         .unwrap_or_else(|| panic!("falta el elemento {id}: {pagina}"))
-}
-
-/// Dato de la franja de resumen con la clave `clave`.
-fn resumen<'a>(pagina: &'a Value, clave: &str) -> &'a Value {
-    pagina["resumen"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|d| d["clave"] == clave)
-        .unwrap_or_else(|| panic!("falta {clave} en el resumen: {pagina}"))
 }
 
 /// Escribe en el punto de acceso `id` del simulador, como lo haría el router.
@@ -93,18 +83,6 @@ async fn pagina_wifi_con_las_redes_apagadas() {
         // Ninguna acción de las redes se aplica a una radio.
         assert_eq!(e["acciones"], json!([]), "{e}");
     }
-    assert_eq!(
-        resumen(&pagina, "ajustes-resumen-wifi-redes")["cifra"],
-        "0 de 3"
-    );
-    assert_eq!(
-        resumen(&pagina, "ajustes-resumen-wifi-radios")["cifra"],
-        "2 de 2"
-    );
-    assert_eq!(
-        resumen(&pagina, "ajustes-resumen-wifi-conectados")["cifra"],
-        "0"
-    );
     let acciones: Vec<&str> = pagina["acciones"]
         .as_array()
         .unwrap()
@@ -134,7 +112,7 @@ async fn recomendacion_principal_prefiere_el_riesgo() {
     // La red está apagada (encenderla también es una recomendación, y va
     // antes en el catálogo), pero el WPS es un riesgo.
     let r = &elemento(&pagina, "red-24")["recomendacion"];
-    assert_eq!(r["boton"], "Quitar WPS", "{r}");
+    assert_eq!(r["boton"], "Quitar el WPS", "{r}");
     // Qué pasa ahora, además de para quién es lo recomendado.
     assert!(
         r["problema"]
@@ -163,8 +141,6 @@ async fn recomendacion_principal_prefiere_el_riesgo() {
         "{r}"
     );
     assert_eq!(r["boton"], "Encender", "{r}");
-    let pendientes = resumen(&pagina, "ajustes-resumen-recomendaciones");
-    assert_eq!(pendientes["atencion"], true, "{pendientes}");
 }
 
 #[tokio::test]
@@ -197,57 +173,6 @@ async fn pagina_con_lectura_fallida() {
             .unwrap()
             .is_empty()
     );
-    // El resumen sigue, sin contar lo que no se ha leído: dos redes que se
-    // pueden leer, ninguna encendida, y la tercera dicha aparte.
-    let redes = resumen(&pagina, "ajustes-resumen-wifi-redes");
-    assert_eq!(redes["cifra"], "0 de 2", "{redes}");
-    assert!(
-        redes["detalle"]
-            .as_str()
-            .is_some_and(|d| d.contains("1 no se ha podido leer")),
-        "{redes}"
-    );
-    assert_eq!(redes["atencion"], true, "{redes}");
-    // Las radios, todas leídas: nada aparte.
-    let radios = resumen(&pagina, "ajustes-resumen-wifi-radios");
-    assert_eq!(radios["cifra"], "2 de 2", "{radios}");
-    assert!(
-        !radios["detalle"]
-            .as_str()
-            .is_some_and(|d| d.contains("leer")),
-        "{radios}"
-    );
-}
-
-/// Una radio que no se ha podido leer no cuenta ni como encendida ni como
-/// apagada en la franja: se dice aparte (en los dos idiomas).
-#[tokio::test]
-async fn resumen_sin_contar_una_radio_sin_leer() {
-    let p = PanelPrueba::nuevo().arrancar().await;
-    let cookie = sesion(&p).await;
-    p.sim
-        .control
-        .fail_reads_con("cbGetWifi", "dpm_cfg_wifi_0i", "1", true);
-    let pagina = leer(&p, &cookie, "wifi").await;
-    assert_eq!(elemento(&pagina, "radio-5")["texto_estado"], "Sin leer");
-    let radios = resumen(&pagina, "ajustes-resumen-wifi-radios");
-    assert_eq!(radios["cifra"], "1 de 1", "{radios}");
-    assert!(
-        radios["detalle"]
-            .as_str()
-            .is_some_and(|d| d.contains("1 no se ha podido leer")),
-        "{radios}"
-    );
-    let en = format!("{cookie}; rp_lang=en");
-    let pagina = leer(&p, &en, "wifi").await;
-    let radios = resumen(&pagina, "ajustes-resumen-wifi-radios");
-    assert_eq!(radios["cifra"], "1 of 1", "{radios}");
-    assert!(
-        radios["detalle"]
-            .as_str()
-            .is_some_and(|d| d.contains("1 couldn't be read")),
-        "{radios}"
-    );
 }
 
 /// Nombres de la API (`cbXxx`) en el JSON de la página fuera de los
@@ -271,18 +196,10 @@ fn nombres_de_la_api(pagina: &Value) -> Vec<String> {
 async fn pagina_sin_nombres_de_la_api() {
     let p = PanelPrueba::nuevo().arrancar().await;
     let cookie = sesion(&p).await;
-    let en = format!("{cookie}; rp_lang=en");
-    for (idioma, c) in [("es", &cookie), ("en", &en)] {
-        let pagina = ok(&p, "leer_tema", json!({ "tema": "wifi" }), c).await;
-        assert_eq!(nombres_de_la_api(&pagina), Vec::<String>::new(), "{idioma}");
-        // Los detalles técnicos sí los llevan.
-        assert!(pagina.to_string().contains("cbSetWifiAccPt"), "{idioma}");
-        let redes = resumen(&pagina, "ajustes-resumen-wifi-redes")["cifra"].as_str();
-        assert_eq!(
-            redes,
-            Some(if idioma == "es" { "0 de 3" } else { "0 of 3" })
-        );
-    }
+    let pagina = ok(&p, "get_topic", json!({ "tema": "wifi" }), &cookie).await;
+    assert_eq!(nombres_de_la_api(&pagina), Vec::<String>::new());
+    // Los detalles técnicos sí los llevan.
+    assert!(pagina.to_string().contains("cbSetWifiAccPt"));
 }
 
 /// Un ajuste que no está en ningún elemento declarado (la lista de reglas
@@ -305,7 +222,6 @@ async fn ajustes_sueltos_son_elementos() {
         reglas["acciones"],
         json!(["activar_regla", "desactivar_regla", "borrar_regla"])
     );
-    assert_eq!(pagina["resumen"], json!([]));
     // Las tarjetas de encima no tienen acciones de la lista.
     assert_eq!(elemento(&pagina, "upnp")["acciones"], json!([]));
 }
@@ -338,11 +254,11 @@ async fn volver_a_leer_sin_la_cache() {
     )
     .await
     .unwrap();
-    let cacheada = ok(&p, "leer_tema", json!({ "tema": "wifi" }), &cookie).await;
+    let cacheada = ok(&p, "get_topic", json!({ "tema": "wifi" }), &cookie).await;
     assert_eq!(ssid(&cacheada), antes);
     let fresca = ok(
         &p,
-        "leer_tema",
+        "get_topic",
         json!({ "tema": "wifi", "fresca": true }),
         &cookie,
     )
@@ -359,12 +275,12 @@ async fn apagada_desde_segun_el_historial() {
         json!({ "p": { "ajuste": "wifi.red_24", "instancia": null, "borrar": false,
                        "valores": { "activa": valor } } })
     };
-    let g = ok(&p, "preparar_ajuste", preparar("true"), &cookie).await;
+    let g = ok(&p, "prepare_setting", preparar("true"), &cookie).await;
     aplicar_ajuste(&p, &cookie, &g).await;
     let encendida = leer(&p, &cookie, "wifi").await;
     assert!(elemento(&encendida, "red-24")["pie"]["apagada_desde"].is_null());
     let antes = panel::series::now();
-    let g = ok(&p, "preparar_ajuste", preparar("false"), &cookie).await;
+    let g = ok(&p, "prepare_setting", preparar("false"), &cookie).await;
     aplicar_ajuste(&p, &cookie, &g).await;
     let pagina = leer(&p, &cookie, "wifi").await;
     let desde = elemento(&pagina, "red-24")["pie"]["apagada_desde"]
@@ -387,7 +303,8 @@ async fn ipv6_apagado_sin_recomendacion_de_anuncios() {
     let ipv6 = elemento(&pagina, "ipv6");
     assert_eq!(ipv6["interruptor"]["encendido"], false, "{ipv6}");
     assert!(ipv6["recomendacion"].is_null(), "{ipv6}");
-    assert_eq!(ipv6["texto_estado"], "Como se recomienda", "{ipv6}");
+    let como = es("ajustes-estado-como-se-recomienda");
+    assert_eq!(ipv6["texto_estado"], como, "{ipv6}");
     let anuncios = ipv6["ajustes"][0]["campos"]
         .as_array()
         .unwrap()
@@ -398,7 +315,7 @@ async fn ipv6_apagado_sin_recomendacion_de_anuncios() {
 }
 
 /// «Ahora: …» de un sí/no sin textos propios se lee natural, con su nombre
-/// y sin «, Sí» (en los dos idiomas).
+/// y sin «, Sí».
 #[tokio::test]
 async fn ahora_de_un_si_no_se_lee_natural() {
     let p = PanelPrueba::nuevo().arrancar().await;
@@ -411,9 +328,9 @@ async fn ahora_de_un_si_no_se_lee_natural() {
         .unwrap();
     let pagina = leer(&p, &cookie, "puertos").await;
     let reco = &elemento(&pagina, "upnp")["recomendacion"];
-    assert_eq!(reco["problema"], "Ahora: UPnP activado.", "{reco}");
-    let en = format!("{cookie}; rp_lang=en");
-    let pagina = leer(&p, &en, "puertos").await;
-    let reco = &elemento(&pagina, "upnp")["recomendacion"];
-    assert_eq!(reco["problema"], "Currently on: UPnP on.", "{reco}");
+    let ahora = es_con(
+        "ajustes-recomendacion-ahora-si",
+        &[("campo", es("ajuste-puertos-upnp-activo").into())],
+    );
+    assert_eq!(reco["problema"], ahora, "{reco}");
 }

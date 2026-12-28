@@ -1,4 +1,4 @@
-//! Historial (`/historial`): los cambios hechos desde el panel y los
+//! Historial (`/history`): los cambios hechos desde el panel y los
 //! secretos revelados, del más reciente al más antiguo, 25 por página.
 //!
 //! Cada cambio muestra fecha (en la zona de la instancia), usuario, función
@@ -17,14 +17,14 @@
 pub(crate) mod servidor;
 
 use crate::t;
+use crate::ui::rutas;
+use crate::ui::texto_error;
 use crate::ui::{
     charts::{formato_fecha, hora_local},
     comun::{EstadoVisual, Insignia},
     explorador::{
         CampoCambio, DialogoCambio, EstadoDeCambio, PreparadoVista, RiesgoCambio, TablaDiff, Valor,
-        texto_error,
     },
-    panel_ajustes::{DialogoReautenticar, Reautenticacion, repetible},
     vigilancia::BotonesEnCurso,
 };
 use leptos::prelude::*;
@@ -264,7 +264,7 @@ pub fn fecha_hora(ts: i64, con_segundos: bool) -> String {
 
 /// Página `pagina` (desde 1) del historial: cambios y revelados del más
 /// reciente al más antiguo.
-#[server(endpoint = "historial", input = Json)]
+#[server(endpoint = "history", input = Json)]
 pub async fn historial(pagina: u32) -> Result<PaginaHistorial, ServerFnError> {
     // Lleva los datos sensibles de los cambios en claro.
     crate::ui::explorador::servidor::sin_guardar();
@@ -275,14 +275,12 @@ pub async fn historial(pagina: u32) -> Result<PaginaHistorial, ServerFnError> {
 
 /// Prepara el cambio inverso de `change_id` (solo uno aplicado que nadie
 /// haya deshecho). Se confirma con `confirmar_cambio`, como cualquier otro.
-/// El de un alta o una baja de usuarios del router exige reautenticación.
-#[server(endpoint = "deshacer", input = Json)]
+#[server(endpoint = "undo_change", input = Json)]
 pub async fn deshacer(change_id: i64) -> Result<PreparadoVista, ServerFnError> {
     // Lleva los datos sensibles de los cambios en claro.
     crate::ui::explorador::servidor::sin_guardar();
     crate::auth::require_user().await?;
     let state = crate::ui::explorador::servidor::app_state()?;
-    servidor::exigir_reauth_si_usuarios(&state, change_id).await?;
     let v = servidor::deshacer(&state, change_id).await?;
     crate::ui::explorador::servidor::ligar_a_la_sesion(&v.token).await?;
     Ok(v)
@@ -292,7 +290,7 @@ pub async fn deshacer(change_id: i64) -> Result<PreparadoVista, ServerFnError> {
 /// enseñarlos censurados con el ojo en su detalle desplegado. Solo descifra
 /// ese cambio. Exige sesión; la respuesta va con `no-store`. Vacío si el
 /// cambio no existe o no cambió ningún secreto.
-#[server(endpoint = "secretos_del_cambio", input = Json)]
+#[server(endpoint = "change_secrets", input = Json)]
 pub async fn secretos_del_cambio(cambio: i64) -> Result<Vec<SecretoDelCambio>, ServerFnError> {
     crate::ui::explorador::servidor::sin_guardar();
     crate::auth::require_user().await?;
@@ -327,7 +325,7 @@ fn IconoOjo() -> impl IntoView {
 
 fn enlace_vinculo(texto: String, v: Vinculo) -> impl IntoView {
     view! {
-        <A href=format!("/historial?pagina={}#cambio-{}", v.pagina, v.id)>
+        <A href=format!("{}?pagina={}#cambio-{}", rutas::HISTORY, v.pagina, v.id)>
             {format!("{texto} #{}", v.id)}
         </A>
     }
@@ -716,10 +714,10 @@ fn FilaCambio(
 #[component]
 fn Paginacion(pagina: u32, paginas: u32, hay_mas: bool, total: u32) -> impl IntoView {
     let reciente = (pagina > 1).then(|| {
-        view! { <A href=format!("/historial?pagina={}", pagina - 1)>{t!("historial-mas-recientes")}</A> }
+        view! { <A href=format!("{}?pagina={}", rutas::HISTORY, pagina - 1)>{t!("historial-mas-recientes")}</A> }
     });
     let antiguo = hay_mas.then(|| {
-        view! { <A href=format!("/historial?pagina={}", pagina + 1)>{t!("historial-mas-antiguos")}</A> }
+        view! { <A href=format!("{}?pagina={}", rutas::HISTORY, pagina + 1)>{t!("historial-mas-antiguos")}</A> }
     });
     view! {
         <nav class="paginacion" aria-label=t!("historial-paginas")>
@@ -805,7 +803,7 @@ fn ListaHistorial(
                         <p class="pagina-sub">
                             {t!("historial-pagina-vacia")}
                             " "
-                            <A href="/historial">{t!("historial-volver-recientes")}</A>
+                            <A href=rutas::HISTORY>{t!("historial-volver-recientes")}</A>
                         </p>
                     }
                     .into_any()
@@ -839,7 +837,7 @@ fn ListaHistorial(
     }
 }
 
-/// Página `/historial`.
+/// Página `/history`.
 #[component]
 pub fn PaginaHistorial() -> impl IntoView {
     let consulta = use_query_map();
@@ -881,25 +879,19 @@ pub fn PaginaHistorial() -> impl IntoView {
         });
     });
 
-    // Deshacer un alta o una baja de usuarios del router pide la contraseña
-    // del panel y se repite al darla.
-    let (reauth, dialogo_reauth) = Reautenticacion::de_la_pagina();
     let deshacer_cambio = move |id: i64| {
         if preparando.get_untracked() {
             return;
         }
-        let pedir = repetible(move |yo| {
-            error.set(None);
-            preparando.set(true);
-            spawn_local(async move {
-                match deshacer(id).await {
-                    Ok(p) => preparado.set(Some((id, p))),
-                    Err(e) => reauth.tratar(&e, error, yo),
-                }
-                preparando.set(false);
-            });
+        error.set(None);
+        preparando.set(true);
+        spawn_local(async move {
+            match deshacer(id).await {
+                Ok(p) => preparado.set(Some((id, p))),
+                Err(e) => error.set(Some(texto_error(&e))),
+            }
+            preparando.set(false);
         });
-        pedir.run(());
     };
     let refrescar = move || tick.update(|t| *t += 1);
 
@@ -920,18 +912,10 @@ pub fn PaginaHistorial() -> impl IntoView {
     };
 
     view! {
-        <header class="pagina-cabecera">
-            <div>
-                <h1>{t!("historial-titulo")}</h1>
-                <p class="pagina-sub">{t!("historial-sub")}</p>
-            </div>
-        </header>
+        <crate::ui::indice::Cabecera titulo=t!("historial-titulo") />
         <p class="error-formulario" role="alert">
             {move || error.get()}
         </p>
-        {move || {
-            (dialogo_reauth && reauth.abierto()).then(|| view! { <DialogoReautenticar /> })
-        }}
         <Transition fallback=|| view! { <p class="pagina-sub">{t!("comun-cargando")}</p> }>
             <ListaHistorial
                 datos

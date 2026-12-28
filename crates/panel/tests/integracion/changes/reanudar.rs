@@ -3,6 +3,9 @@
 use super::*;
 use crate::comun::ConfirmarLigado;
 
+/// La lectura de las reservas.
+const LEASES_LEIDAS: &str = "cbDhcpV4SvrPoolGetStatic";
+
 #[tokio::test]
 async fn reanuda_tras_reinicio() {
     let p = panel_rapido(Duration::from_millis(500)).await;
@@ -96,6 +99,77 @@ async fn reanuda_con_la_wan_de_antes_del_cambio() {
     let c = esperar_estado(&b, id, Estado::Revertido).await;
     assert!(crate::comun::legible(&c.error.unwrap()).contains("WAN"));
     assert_eq!(ip_de_lease(&p, "0").await.as_deref(), Some("192.168.1.68"));
+}
+
+/// Un cambio que un gestor dejó a medias al cortarse, y lo que se lee de él.
+async fn a_medias() -> (Panel, i64) {
+    let p = panel_rapido(Duration::from_millis(500)).await;
+    let lento = Tiempos {
+        bajo: Duration::from_secs(60),
+        ..tiempos_rapidos()
+    };
+    let a = gestor(&p, lento).await;
+    let prep = a.preparar(lease0("192.168.1.80")).await.unwrap();
+    let id = a
+        .confirmar_ligado(&prep.token, None, "admin")
+        .await
+        .unwrap();
+    a.detener();
+    (p, id)
+}
+
+/// Sin poder leer lo cambiado se vigila igual: con internet caído, se
+/// revierte.
+#[tokio::test]
+async fn reanuda_y_vigila_aunque_no_se_pueda_leer() {
+    let (p, id) = a_medias().await;
+    p.sim.control.set_wan_up(false);
+    p.sim.control.fail_reads(LEASES_LEIDAS, true);
+    let paciente = Tiempos {
+        alto: Duration::from_secs(60),
+        ..tiempos_rapidos()
+    };
+    let b = ChangeManager::new(p.state.clone(), paciente);
+    b.reanudar_pendientes().await;
+    p.sim.control.fail_reads(LEASES_LEIDAS, false);
+    let c = esperar_estado(&b, id, Estado::Revertido).await;
+    assert!(crate::comun::legible(&c.error.unwrap()).contains("WAN"));
+    assert_eq!(ip_de_lease(&p, "0").await.as_deref(), Some("192.168.1.68"));
+}
+
+/// Si el router tarda en contestar se le espera: lo que no llegó a aplicarse
+/// no se da por aplicado.
+#[tokio::test]
+async fn reanuda_y_espera_a_que_el_router_conteste() {
+    let (p, id) = a_medias().await;
+    let de_antes = [
+        (POOL, "0"),
+        ("rtm_dhcpv4_svr_pool_static_id", "0"),
+        ("ipv4_addr", "192.168.1.68"),
+    ];
+    let hgu = &p.state.hgu;
+    hgu.write("dhcp.asp", LEASES, &de_antes).await.unwrap();
+    p.sim.control.fail_reads(LEASES_LEIDAS, true);
+    let paciente = Tiempos {
+        bajo: Duration::from_secs(60),
+        ..tiempos_rapidos()
+    };
+    let b = ChangeManager::new(p.state.clone(), paciente);
+    let leidas = || {
+        let r = p.sim.control.reads();
+        r.iter().filter(|(f, _)| f == LEASES_LEIDAS).count()
+    };
+    let antes = leidas();
+    tokio::join!(b.reanudar_pendientes(), async {
+        esperar_hasta(Duration::from_secs(20), "lecturas fallidas", async || {
+            leidas() > antes + 1
+        })
+        .await;
+        p.sim.control.fail_reads(LEASES_LEIDAS, false);
+    });
+    let c = b.cambio(id).await.unwrap();
+    assert_eq!(c.estado, Estado::Fallido);
+    assert!(crate::comun::legible(&c.error.unwrap()).contains("interrumpido antes de aplicar"));
 }
 
 #[tokio::test]

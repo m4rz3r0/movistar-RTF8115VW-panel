@@ -1,6 +1,6 @@
-//! La cabeza de cada columna del detalle: su título (por nivel, «Opciones» o el del propio ajuste), su descripción y su ayuda.
+//! La cabeza de cada columna del detalle: su título (por nivel, «Opciones»
+//! o el del propio ajuste), su descripción y su ayuda.
 
-use super::super::piezas::ayuda;
 use crate::ajustes_router::AjusteVista;
 use crate::t;
 use crate::ui::i18n::traducir;
@@ -8,7 +8,7 @@ use ajustes::Nivel;
 use leptos::prelude::*;
 
 /// Título de la columna de un ajuste, por su nivel.
-fn titulo_columna(n: Nivel) -> String {
+pub(super) fn titulo_columna(n: Nivel) -> String {
     match n {
         Nivel::Basico => t!("ajustes-detalle-basico"),
         Nivel::Avanzado => t!("ajustes-nivel-avanzado"),
@@ -37,7 +37,7 @@ fn titulo(unica: bool, acompana: bool) -> Titulo {
     }
 }
 
-/// Título, descripción y ayuda de la columna del ajuste `a` (`id`, el id
+/// Título y descripción de la columna del ajuste `a` (`id`, el id
 /// de su título). Lo oculto dice qué significa. La única columna de un
 /// elemento se titula «Opciones» (su nivel solo dice algo junto a otras);
 /// la de la fibra, con su título (ver [`Titulo`]).
@@ -55,10 +55,9 @@ pub(super) fn cabeza_columna(
     let oculto = (a.nivel == Nivel::Oculto)
         .then(|| view! { <p class="detalle-nota-oculto">{t!("ajustes-nivel-oculto-desc")}</p> });
     view! {
-        <h3 id=id>{titulo}</h3>
+        <h3 id=id class:solo-lector=!acompana>{titulo}</h3>
         {oculto}
         <p class="ajuste-desc">{traducir(&format!("{}-desc", a.clave), None)}</p>
-        {ayuda(a)}
     }
 }
 

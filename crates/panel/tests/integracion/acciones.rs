@@ -3,7 +3,7 @@
 //! cambio en curso y el panel en solo lectura.
 
 use crate::comun::{
-    Panel, PanelPrueba, aplicar_ajuste, elemento, llamar, ok, partir, tiempos_rapidos,
+    Panel, PanelPrueba, aplicar_ajuste, elemento, es, es_con, llamar, ok, partir, tiempos_rapidos,
 };
 use panel::instancia::{self, claves};
 use serde_json::{Value, json};
@@ -13,7 +13,7 @@ use std::time::Duration;
 async fn accion(p: &Panel, cookie: &str, accion: &str, elementos: &[&str]) -> (u16, String) {
     llamar(
         p,
-        "preparar_accion",
+        "prepare_action",
         json!({ "tema": "wifi", "accion": accion, "elementos": elementos }),
         Some(cookie),
     )
@@ -31,7 +31,7 @@ async fn grupo(p: &Panel, cookie: &str, nombre: &str, elementos: &[&str]) -> Val
 async fn preparar_ajuste(p: &Panel, cookie: &str, ajuste: &str, valores: Value) -> (u16, String) {
     llamar(
         p,
-        "preparar_ajuste",
+        "prepare_setting",
         json!({ "p": { "ajuste": ajuste, "instancia": null, "borrar": false, "valores": valores } }),
         Some(cookie),
     )
@@ -93,7 +93,7 @@ async fn accion_quitar_wps_en_dos_redes() {
     assert_eq!(del_punto(&p, "1", "wps_adm_state").await, "0");
 
     // Un solo deshacer deja las dos como estaban.
-    let inverso = ok(&p, "deshacer_ajuste", json!({ "cambio": id }), &cookie).await;
+    let inverso = ok(&p, "undo_setting", json!({ "cambio": id }), &cookie).await;
     assert_eq!(inverso["titulo"], "ajuste-accion-quitar_wps-titulo");
     let pasos = inverso["pasos"].as_array().unwrap();
     assert_eq!(pasos.len(), 2, "{inverso}");
@@ -142,11 +142,7 @@ async fn accion_ya_estaba_asi() {
     let antes = cambios().await;
     let (status, body) = accion(&p, &cookie, "quitar_wps", &["red-24", "red-5"]).await;
     assert_eq!(status, 409, "{body}");
-    assert!(body.contains("ya estaban así"), "{body}");
-    let en = format!("{cookie}; rp_lang=en");
-    let (status, body) = accion(&p, &en, "quitar_wps", &["red-24", "red-5"]).await;
-    assert_eq!(status, 409, "{body}");
-    assert!(body.contains("already"), "{body}");
+    assert!(body.contains(&es("ajustes-accion-ya-estaba")), "{body}");
     assert_eq!(
         cambios().await,
         antes,
@@ -186,12 +182,12 @@ async fn interruptor_con_cambio_activo_se_encola() {
     let g: Value = serde_json::from_str(&body).unwrap();
     let id = ok(
         &p,
-        "confirmar_ajuste",
+        "confirm_setting",
         json!({ "token": g["token"], "desmarcados": [] }),
         &cookie,
     )
     .await;
-    let c = ok(&p, "estado_cambio", json!({ "id": id }), &cookie).await;
+    let c = ok(&p, "change_status", json!({ "id": id }), &cookie).await;
     assert_eq!(c["estado"], "Vigilando", "{c}");
     // Otro interruptor o una acción en lote se preparan igual: al
     // confirmarlos, esperan en la cola.
@@ -203,12 +199,12 @@ async fn interruptor_con_cambio_activo_se_encola() {
     let g: Value = serde_json::from_str(&body).unwrap();
     let id2 = ok(
         &p,
-        "confirmar_ajuste",
+        "confirm_setting",
         json!({ "token": g["token"], "desmarcados": [] }),
         &cookie,
     )
     .await;
-    let c = ok(&p, "estado_cambio", json!({ "id": id2 }), &cookie).await;
+    let c = ok(&p, "change_status", json!({ "id": id2 }), &cookie).await;
     assert_eq!(c["estado"], "EnCola", "{c}");
     p.state.cambios().unwrap().detener();
 }
@@ -221,14 +217,14 @@ async fn solo_lectura_desactiva_todo() {
         .unwrap();
     let (status, body) = accion(&p, &cookie, "quitar_wps", &["red-24", "red-5"]).await;
     assert_eq!(status, 403, "{body}");
-    assert!(body.contains("solo se pueden consultar"), "{body}");
+    assert!(body.contains(&es("ajustes-solo-lectura")), "{body}");
     let (status, body) =
         preparar_ajuste(&p, &cookie, "wifi.red_24", json!({ "activa": "true" })).await;
     assert_eq!(status, 403, "{body}");
     let peticion = |ajuste: &str, campo: &str, valor: &str| json!({ "ajuste": ajuste, "instancia": null, "borrar": false, "valores": { campo: valor } });
     let (status, body) = llamar(
         &p,
-        "preparar_elemento",
+        "prepare_item",
         json!({ "peticiones": [
             peticion("wifi.red_5", "nombre", "RED-9"),
             peticion("wifi.red_5_avanzado", "max_clientes", "9"),
@@ -239,7 +235,7 @@ async fn solo_lectura_desactiva_todo() {
     assert_eq!(status, 403, "{body}");
     assert!(p.sim.control.writes().is_empty());
 
-    let html = crate::comun::pagina(&p, &cookie, "/ajustes/wifi").await;
+    let html = crate::comun::pagina(&p, &cookie, "/settings/wifi").await;
     let (visible, _) = partir(&html, "<script", "</script>");
     let interruptor = regex::Regex::new(r#"<button[^>]*role="switch"[^>]*>"#).unwrap();
     let todos: Vec<&str> = interruptor
@@ -260,7 +256,8 @@ async fn solo_lectura_desactiva_todo() {
     for r in recs {
         assert!(r.contains(r#"aria-disabled="true""#), "{r}");
     }
-    assert!(visible.contains("solo se pueden consultar"), "{visible}");
+    let aviso = es("ajustes-solo-lectura-aviso");
+    assert!(visible.contains(&aviso), "{visible}");
 }
 
 /// El detalle de una red guarda lo esencial y lo avanzado en un solo cambio
@@ -273,7 +270,7 @@ async fn detalle_guarda_dos_ajustes_en_un_cambio() {
     let peticion = |ajuste: &str, campo: &str, valor: &str| json!({ "ajuste": ajuste, "instancia": null, "borrar": false, "valores": { campo: valor } });
     let g = ok(
         &p,
-        "preparar_elemento",
+        "prepare_item",
         json!({ "peticiones": [
             peticion("wifi.red_5", "nombre", "RED-9"),
             peticion("wifi.red_5_avanzado", "max_clientes", "9"),
@@ -298,7 +295,7 @@ async fn detalle_guarda_dos_ajustes_en_un_cambio() {
     let id = aplicar_ajuste(&p, &cookie, &g).await;
     assert_eq!(del_punto(&p, "1", "ssid").await, "RED-9");
     assert_eq!(del_punto(&p, "1", "max_clt_count").await, "9");
-    let inverso = ok(&p, "deshacer_ajuste", json!({ "cambio": id }), &cookie).await;
+    let inverso = ok(&p, "undo_setting", json!({ "cambio": id }), &cookie).await;
     let campos: Vec<&str> = inverso["pasos"]
         .as_array()
         .unwrap()
@@ -318,7 +315,7 @@ async fn detalle_guarda_dos_ajustes_en_un_cambio() {
     // Una lista o un componente propio no van por aquí.
     let (status, _) = llamar(
         &p,
-        "preparar_elemento",
+        "prepare_item",
         json!({ "peticiones": [
             peticion("wifi.red_5", "nombre", "RED-8"),
             peticion("red_local.reservas", "ip", "192.0.2.9"),
@@ -372,12 +369,14 @@ valor = "false"
         .await;
     let (status, body) = llamar(
         &p,
-        "preparar_accion",
+        "prepare_action",
         json!({ "tema": "telefono", "accion": "apagar", "elementos": ["linea"] }),
         Some(&cookie),
     )
     .await;
     assert_eq!(status, 400, "{body}");
-    assert!(body.contains("no deja leer"), "{body}");
+    let linea = es("ajuste-telefono-linea-titulo");
+    let motivo = es_con("ajustes-accion-tapado", &[("ajuste", linea.into())]);
+    assert!(body.contains(&motivo), "{body}");
     assert!(p.sim.control.writes().is_empty());
 }

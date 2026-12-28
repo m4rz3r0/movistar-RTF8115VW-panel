@@ -86,6 +86,25 @@ fn claves_i18n_completas_en_los_dos_sentidos() {
     }
 }
 
+/// El reparto de direcciones y su DNS avisan antes de aplicarse: la vigilancia no
+/// ve que los dispositivos se quedan sin red al renovar la dirección.
+#[test]
+fn lo_que_reparte_el_router_avisa() {
+    let c = cargar();
+    let mut ids = Vec::new();
+    for a in c.todos() {
+        let escribe = |f: &str| f == "cbSetDhcpv4ServerPool";
+        if a.campos
+            .iter()
+            .any(|c| c.escribible().is_some_and(|e| escribe(&e.funcion)))
+        {
+            assert!(a.efecto.is_some(), "{} sin efecto", a.id);
+            ids.push(a.id.as_str());
+        }
+    }
+    assert_eq!(ids, ["red_local.dhcp", "red_local.dns_casa"]);
+}
+
 /// Encender o apagar una red o una radio dice «Encendida» y «Apagada», no
 /// «Sí» y «No»: sus textos de valor los pide el catálogo.
 #[test]
@@ -137,7 +156,7 @@ fn claves_de_elementos_en_los_dos_idiomas() {
 fn ajustes_minimos_presentes() {
     use Nivel::{Avanzado, Basico, Oculto};
     let c = cargar();
-    let filas: [(&str, Nivel, bool, Option<Componente>); 36] = [
+    let filas: [(&str, Nivel, bool, Option<Componente>); 35] = [
         ("wifi.red_24", Basico, false, None),
         ("wifi.red_24_avanzado", Avanzado, false, None),
         ("wifi.red_5", Basico, false, None),
@@ -184,12 +203,6 @@ fn ajustes_minimos_presentes() {
             Some(Componente::ContrasenaRouter),
         ),
         (
-            "seguridad.usuarios_router",
-            Avanzado,
-            true,
-            Some(Componente::UsuariosRouter),
-        ),
-        (
             "seguridad.cortafuegos",
             Avanzado,
             true,
@@ -227,17 +240,6 @@ fn ajustes_minimos_presentes() {
     let pwd = c.ajuste("seguridad.contrasena_router").unwrap();
     assert!(pwd.campos.is_empty());
     assert_eq!(pwd.leer.funcion, "cbGetUserList");
-    // Los usuarios del router solo se leen.
-    let usuarios = c.ajuste("seguridad.usuarios_router").unwrap();
-    assert!(!usuarios.campos.is_empty());
-    assert!(
-        usuarios
-            .campos
-            .iter()
-            .all(|x| x.escribe.is_none() && x.solo_lectura.is_some()),
-        "{:#?}",
-        usuarios.campos
-    );
     // La conexión a internet y la fibra solo se leen.
     for id in ["internet.conexion", "internet.fibra"] {
         let a = c.ajuste(id).unwrap();
@@ -704,7 +706,18 @@ fn wifi_avanzado_lee_pmf_wps_y_separada() {
             .iter()
             .map(|o| (o.valor.as_str(), o.clave.as_str()))
             .collect();
-        assert_eq!(pmf, [("0", "desactivada")], "{}", a.id);
+        // Sigue siendo de solo lectura: reconoce también los valores del
+        // RTF8316VW (opcional y obligatoria).
+        assert_eq!(
+            pmf,
+            [
+                ("0", "desactivada"),
+                ("1", "opcional"),
+                ("2", "obligatoria")
+            ],
+            "{}",
+            a.id
+        );
         assert_eq!(campo("wps_bloqueo").tipo, ajustes::TipoCampo::Booleano);
         let renovacion = campo("renovacion_clave");
         let e = renovacion
@@ -909,4 +922,92 @@ fn estados_de_voz_traducidos() {
             }
         }
     }
+}
+
+/// El RTF8316VW da la fibra, el registro remoto y el espejo de puerto con
+/// otros nombres: se leen con los de `lee`, y lo que trae `lee` manda.
+#[test]
+fn nombres_del_rtf8316vw_se_leen_como_los_del_8115() {
+    let c = cargar();
+    let leidos = |pares: &[(&str, &str)]| -> std::collections::BTreeMap<String, String> {
+        pares
+            .iter()
+            .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
+            .collect()
+    };
+    let fibra = c.ajuste("internet.fibra").expect("internet.fibra");
+    let mut l = leidos(&[
+        ("OnuStatus", "5"),
+        ("OnuSerialNumber", "serie-de-prueba"),
+        ("OnuAsciiPassword", "clave-de-prueba"),
+        ("OnuHexPassword", "636c617665"),
+    ]);
+    fibra.con_nombres_de_otros_modelos(&mut l);
+    assert_eq!(l["Opstatus"], "5");
+    assert_eq!(l["GponSerialNumber"], "serie-de-prueba");
+    assert_eq!(l["Password"], "clave-de-prueba");
+
+    let mut l = leidos(&[("Opstatus", "1"), ("OnuStatus", "5")]);
+    fibra.con_nombres_de_otros_modelos(&mut l);
+    assert_eq!(l["Opstatus"], "1", "lo que trae `lee` manda");
+
+    for (ajuste, nuevo, viejo, valor) in [
+        ("sistema.registro", "remote_svr", "remote_ip", "192.0.2.7"),
+        ("sistema.diagnostico", "mirror_port", "dst_lan_port", "2"),
+    ] {
+        let Some(a) = c.ajuste(ajuste) else {
+            panic!("falta el ajuste {ajuste}");
+        };
+        let mut l = leidos(&[(nuevo, valor)]);
+        a.con_nombres_de_otros_modelos(&mut l);
+        assert_eq!(l.get(viejo).map(String::as_str), Some(valor), "{ajuste}");
+    }
+}
+
+/// La seguridad WPA2/WPA3 y el modo WiFi 7 del RTF8316VW se reconocen al leer
+/// (sin mirar el cifrado que los acompaña), pero no se escriben.
+#[test]
+fn valores_del_rtf8316vw_se_ven_pero_no_se_escriben() {
+    let c = cargar();
+    let leidos = |pares: &[(&str, &str)]| -> std::collections::BTreeMap<String, String> {
+        pares
+            .iter()
+            .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
+            .collect()
+    };
+    for red in ["wifi.red_24", "wifi.red_5", "wifi.invitados"] {
+        let seguridad = c.ajuste(red).and_then(|a| a.campo("seguridad")).expect(red);
+        for (auth, enc, clave) in [
+            ("11", "4", "wpa2_wpa3"),
+            ("10", "9", "wpa3"),
+            ("8", "", "owe"),
+        ] {
+            assert_eq!(
+                ajustes::a_legible(
+                    seguridad,
+                    &leidos(&[("authentication", auth), ("encryption", enc)])
+                ),
+                ajustes::ValorLegible::Opcion(clave.into()),
+                "{red} {clave}"
+            );
+            assert_eq!(
+                ajustes::a_router(seguridad, clave),
+                Err(ajustes::ErrorValor::SoloLectura),
+                "{red} {clave}"
+            );
+        }
+        assert!(ajustes::a_router(seguridad, "wpa2").is_ok(), "{red}");
+    }
+    let modo = c
+        .ajuste("wifi.radio_24_avanzado")
+        .and_then(|a| a.campo("modo"))
+        .expect("modo 2,4");
+    assert_eq!(
+        ajustes::a_legible(modo, &leidos(&[("standard", "110")])),
+        ajustes::ValorLegible::Opcion("be".into())
+    );
+    assert_eq!(
+        ajustes::a_router(modo, "be"),
+        Err(ajustes::ErrorValor::SoloLectura)
+    );
 }

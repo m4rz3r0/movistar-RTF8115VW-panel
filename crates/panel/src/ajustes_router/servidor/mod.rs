@@ -11,6 +11,7 @@ mod fuentes;
 mod guardar;
 mod historial;
 mod lectura;
+mod lecturas_peticion;
 mod mejoras;
 mod pagina;
 mod puertos;
@@ -25,7 +26,7 @@ pub(super) use guardar::{confirmar_ajuste, preparar_ajuste, preparar_elemento};
 pub(super) use historial::deshacer_ajuste;
 pub(crate) use historial::etiquetas_de_campos;
 pub(super) use mejoras::{contar_mejoras, leer_mejoras, preparar_lote};
-pub(super) use pagina::leer_tema;
+pub(super) use pagina::{leer_tema, leer_wifi_para_pasar};
 
 /// `v` con su token ligado al usuario de la sesión
 /// ([`crate::ui::explorador::servidor::ligar_a_la_sesion`]).
@@ -88,10 +89,10 @@ pub(crate) fn error_ajuste(e: CambioError) -> ServerFnError {
     match e {
         E::SinCambios => fallo(StatusCode::CONFLICT, t!("ajustes-error-sin-cambios")),
         E::EnCurso => fallo(StatusCode::CONFLICT, t!("biblioteca-error-en-curso")),
-        E::Bloqueada(m) if m == BLOQUEO_SOLO_LECTURA => {
+        E::Bloqueada(m) if m.tiene_clave(BLOQUEO_SOLO_LECTURA) => {
             fallo(StatusCode::FORBIDDEN, t!("ajustes-solo-lectura"))
         }
-        E::Bloqueada(m) if m == BLOQUEO_SECRETO_TAPADO => {
+        E::Bloqueada(m) if m.tiene_clave(BLOQUEO_SECRETO_TAPADO) => {
             fallo(StatusCode::FORBIDDEN, t!("cambio-error-secreto-tapado"))
         }
         E::Bloqueada(m) => {

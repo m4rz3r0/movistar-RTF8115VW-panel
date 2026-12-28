@@ -6,6 +6,7 @@
 //! nunca llevan secretos: de las redes WiFi solo se envía si tienen clave, no
 //! la clave.
 
+use crate::dispositivos::Tipo;
 use crate::t;
 use leptos::prelude::*;
 use serde::{Deserialize, Serialize};
@@ -80,20 +81,29 @@ pub struct HostVista {
     /// «WiFi 5 GHz · SSID» si está asociado a una red del router; «Cable» si
     /// está activo y no lo está; `None` si está inactivo.
     pub interfaz: Option<String>,
+    pub via: Via,
+    /// Potencia con la que lo oye el router, por WiFi (dBm).
+    pub rssi: Option<i32>,
+    pub tipo: Tipo,
+    /// El nombre lo ha puesto el usuario; `del_router`, el que da él.
+    pub puesto: bool,
+    pub del_router: String,
+    /// La última vez que se vio, si el panel lo ha apuntado.
+    pub visto: Option<i64>,
+    /// Apareció hace poco y nadie le ha puesto nombre.
+    pub nuevo: bool,
 }
 
-/// Concesión DHCP o reserva fija.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct LeaseVista {
-    pub ip: String,
-    pub mac: String,
-    pub nombre: String,
-    /// Reserva fija.
-    pub fijo: bool,
-    /// Una reserva fija puede estar desactivada.
-    pub activa: bool,
-    /// Segundos que le quedaban a la concesión en la lectura.
-    pub caduca_s: Option<u64>,
+/// Por dónde llega un dispositivo a la red.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Via {
+    /// No está conectado.
+    #[default]
+    Ninguna,
+    Cable,
+    Wifi24,
+    Wifi5,
+    Invitados,
 }
 
 /// Red WiFi (SSID) sin su clave.
@@ -152,7 +162,6 @@ pub struct EstadoVista {
     /// De ellos, asociados a la WiFi del router.
     pub clientes_wifi: u32,
     pub hosts: Vec<HostVista>,
-    pub leases: Vec<LeaseVista>,
     pub wifi: Vec<RedWifiVista>,
     /// Hora de los datos de clientes y WiFi.
     pub lentos_at: Option<i64>,
@@ -164,6 +173,29 @@ pub struct EstadoVista {
     /// no (los tiempos de conexión no siguen creciendo sin datos).
     pub medido_hasta: i64,
     pub avisos: Vec<Aviso>,
+    /// La fibra, de la última lectura de 60 s; `None` si no se ha leído.
+    #[serde(default)]
+    pub fibra: Option<FibraVista>,
+    /// El panel sabe reiniciar este modelo.
+    #[serde(default)]
+    pub puede_reiniciar: bool,
+    /// El panel sabe fijar la IP de un dispositivo en este modelo.
+    #[serde(default)]
+    pub puede_fijar: bool,
+    /// La dirección de la web del propio router.
+    #[serde(default)]
+    pub web_router: String,
+}
+
+/// La fibra (`hgu::models::Fibra`): estado de la ONT (1…7, O5 es
+/// «operativa») y, si el router los da, el modo PON y los datos ópticos.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct FibraVista {
+    pub estado: Option<u8>,
+    pub modo_pon: Option<String>,
+    pub rx_dbm: Option<f32>,
+    pub tx_dbm: Option<f32>,
+    pub temperatura_c: Option<f32>,
 }
 
 /// Muestra de las series.
@@ -183,10 +215,11 @@ pub struct SampleVista {
 pub struct CorteVista {
     pub desde: i64,
     pub hasta: Option<i64>,
+    pub causa: crate::ui::charts::CausaCorte,
 }
 
 /// Estado actual del router (última instantánea del sondeo).
-#[server(endpoint = "estado_actual")]
+#[server(endpoint = "current_status")]
 pub async fn estado_actual() -> Result<EstadoVista, ServerFnError> {
     crate::auth::require_user().await?;
     let state = servidor::app_state()?;
@@ -196,6 +229,7 @@ pub async fn estado_actual() -> Result<EstadoVista, ServerFnError> {
             crate::series::now(),
         ));
     }
+    let fichas = crate::dispositivos::servidor::para_pintar(&state.db).await;
     let p = &state.poller;
     let ultimo = crate::series::ultimo_corte(&state.db)
         .await
@@ -203,15 +237,18 @@ pub async fn estado_actual() -> Result<EstadoVista, ServerFnError> {
     let muestra = crate::series::ultima_muestra(&state.db)
         .await
         .map_err(servidor::interno)?;
-    Ok(servidor::vista(
+    let mut v = servidor::vista(
         p.latest(),
-        p.error(),
+        p.error().map(|m| m.texto()),
         p.healthy(),
         ultimo,
         muestra,
         &state.catalogo,
         crate::series::now(),
-    ))
+    );
+    crate::dispositivos::servidor::poner(&mut v, &fichas);
+    v.web_router = crate::instancia::direccion_router(&state.db).await;
+    Ok(v)
 }
 
 /// Muestras del `rango` (hasta ahora).
@@ -237,7 +274,7 @@ pub async fn series(rango: Rango) -> Result<Vec<SampleVista>, ServerFnError> {
 }
 
 /// Cortes de la conexión que tocan el `rango`.
-#[server(endpoint = "cortes")]
+#[server(endpoint = "outages")]
 pub async fn cortes(rango: Rango) -> Result<Vec<CorteVista>, ServerFnError> {
     crate::auth::require_user().await?;
     let state = servidor::app_state()?;
@@ -249,6 +286,7 @@ pub async fn cortes(rango: Rango) -> Result<Vec<CorteVista>, ServerFnError> {
         .map(|c| CorteVista {
             desde: c.desde,
             hasta: c.hasta,
+            causa: servidor::causa(&c),
         })
         .collect())
 }
@@ -259,36 +297,17 @@ pub(crate) mod servidor {
     use crate::{
         poller::Snapshot,
         series::{Sample, WanEvento},
-        state::AppState,
         ui::charts::{formato_decimal, formato_fecha_hora, formato_hora},
     };
     use catalogo::Catalogo;
     use hgu::models::WifiStatus;
-    use std::{collections::HashSet, fmt, net::Ipv4Addr};
+    use std::net::Ipv4Addr;
 
     /// Distancia máxima entre la última muestra y la instantánea (3
     /// intervalos de 10 s).
     const MUESTRA_VIGENTE_S: i64 = 30;
 
-    pub fn app_state() -> Result<AppState, ServerFnError> {
-        use_context::<AppState>().ok_or_else(|| ServerFnError::new("falta el estado del panel"))
-    }
-
-    /// Registra el error con un id y devuelve un mensaje genérico con ese id.
-    pub fn interno(e: impl fmt::Display) -> ServerFnError {
-        let mut id = [0u8; 4];
-        // Sin generador aleatorio, los milisegundos: el id solo sirve para
-        // encontrar el registro.
-        if getrandom::fill(&mut id).is_err() {
-            id = (crate::series::now_ms() as u32).to_be_bytes();
-        }
-        let id: String = id.iter().map(|b| format!("{b:02x}")).collect();
-        tracing::error!(id, "error interno en la página de estado: {e}");
-        if let Some(resp) = use_context::<leptos_axum::ResponseOptions>() {
-            resp.set_status(axum::http::StatusCode::INTERNAL_SERVER_ERROR);
-        }
-        ServerFnError::new(t!("comun-error-interno-id", id = id))
-    }
+    pub use crate::servidor::{app_state, interno};
 
     pub fn rango(r: Rango) -> crate::series::Rango {
         match r {
@@ -316,15 +335,30 @@ pub(crate) mod servidor {
             .map_or_else(|| t!("estado-codigo", codigo = codigo), |(_, e)| e.clone())
     }
 
+    /// Seguridades del RTF8316VW que el catálogo (del RTF8115VW) no tiene:
+    /// solo para enseñarlas, no se ofrecen para escribir.
+    const SEGURIDAD_OTROS_MODELOS: [(&str, &str); 2] =
+        [("10", "WPA3-SAE"), ("11", "WPA2-PSK/WPA3-SAE")];
+
     /// Seguridad legible (`"3/4"` ⇒ «WPA2-PSK · AES») y si la red tiene clave
-    /// (autenticación con clave o WEP).
-    fn seguridad(cat: &Catalogo, codigos: &str) -> (String, bool) {
+    /// (autenticación con clave o WEP). Las abiertas con OWE (`8`, y `9`, que
+    /// admite también sin cifrar) no tienen clave.
+    pub(super) fn seguridad(cat: &Catalogo, codigos: &str) -> (String, bool) {
         let (auth, enc) = codigos.split_once('/').unwrap_or((codigos, ""));
         let wep = matches!(enc, "1" | "2");
-        if auth == "0" && !wep {
-            return (t!("estado-wifi-abierta"), false);
+        match auth {
+            "0" if !wep => return (t!("estado-wifi-abierta"), false),
+            "8" => return (t!("estado-wifi-owe"), false),
+            "9" => return (t!("estado-wifi-abierta-owe"), false),
+            _ => {}
         }
-        let mut texto = opcion(cat, "authentication", auth);
+        let mut texto = SEGURIDAD_OTROS_MODELOS
+            .iter()
+            .find(|(c, _)| *c == auth)
+            .map_or_else(
+                || opcion(cat, "authentication", auth),
+                |(_, e)| (*e).to_owned(),
+            );
         if !enc.is_empty() && enc != "0" {
             texto = format!("{texto} · {}", opcion(cat, "encryption", enc));
         }
@@ -361,11 +395,34 @@ pub(crate) mod servidor {
         })
     }
 
+    /// Por dónde llega la estación `mac`. El punto de acceso con el mismo id
+    /// que su radio es la red principal; los demás son de invitados.
+    fn via(wifi: &WifiStatus, mac: &str) -> Via {
+        let Some(st) = wifi.stations.iter().find(|s| misma_mac(&s.mac, mac)) else {
+            return Via::Cable;
+        };
+        match st.ap_id.as_str() {
+            "0" => Via::Wifi24,
+            "1" => Via::Wifi5,
+            _ => Via::Invitados,
+        }
+    }
+
     /// Vista con el router sin configurar: sin datos ni avisos.
     pub fn vista_sin_configurar(cat: &Catalogo, ahora: i64) -> EstadoVista {
         EstadoVista {
             sin_configurar: true,
             ..vista(None, None, false, None, None, cat, ahora)
+        }
+    }
+
+    /// Causa de un corte guardado, para la vista.
+    pub fn causa(c: &WanEvento) -> crate::ui::charts::CausaCorte {
+        use crate::{series::Motivo, ui::charts::CausaCorte};
+        match (c.motivo, c.reinicio) {
+            (Motivo::Wan, _) => CausaCorte::SinInternet,
+            (Motivo::SinRespuesta, _) | (Motivo::Reinicio, None) => CausaCorte::SinRespuesta,
+            (Motivo::Reinicio, Some(t)) => CausaCorte::Reinicio(t),
         }
     }
 
@@ -408,13 +465,16 @@ pub(crate) mod servidor {
                 clientes: 0,
                 clientes_wifi: 0,
                 hosts: Vec::new(),
-                leases: Vec::new(),
                 wifi: Vec::new(),
                 lentos_at: None,
                 bajada_bps: None,
                 subida_bps: None,
                 medido_hasta: ahora,
                 avisos,
+                fibra: None,
+                puede_reiniciar: false,
+                puede_fijar: false,
+                web_router: String::new(),
             };
         };
 
@@ -501,45 +561,30 @@ pub(crate) mod servidor {
                 interfaz: h
                     .active
                     .then(|| interfaz_wifi(&s.wifi, &h.mac).unwrap_or_else(|| t!("estado-cable"))),
+                via: if h.active {
+                    via(&s.wifi, &h.mac)
+                } else {
+                    Via::Ninguna
+                },
+                rssi: s
+                    .wifi
+                    .stations
+                    .iter()
+                    .find(|st| h.active && misma_mac(&st.mac, &h.mac))
+                    .and_then(|st| st.rssi),
+                tipo: Tipo::default(),
+                puesto: false,
+                del_router: String::new(),
+                visto: None,
+                nuevo: false,
             })
             .collect();
         hosts.sort_by_key(|h| (!h.activo, orden_ip(&h.ip)));
         let clientes = hosts.iter().filter(|h| h.activo).count();
         let clientes_wifi = hosts
             .iter()
-            .filter(|h| h.activo && h.interfaz.as_deref().is_some_and(|i| i.starts_with("WiFi")))
+            .filter(|h| matches!(h.via, Via::Wifi24 | Via::Wifi5 | Via::Invitados))
             .count();
-
-        let mut leases: Vec<LeaseVista> = s
-            .statics
-            .iter()
-            .map(|st| LeaseVista {
-                ip: st.ip.clone(),
-                mac: st.mac.clone(),
-                nombre: nombre_de(&st.mac),
-                fijo: true,
-                activa: st.enabled,
-                caduca_s: s
-                    .leases
-                    .iter()
-                    .find(|l| misma_mac(&l.mac, &st.mac))
-                    .and_then(|l| l.expires_s),
-            })
-            .collect();
-        let mut vistas: HashSet<String> = leases.iter().map(|l| l.mac.to_lowercase()).collect();
-        for l in &s.leases {
-            if vistas.insert(l.mac.to_lowercase()) {
-                leases.push(LeaseVista {
-                    ip: l.ip.clone(),
-                    mac: l.mac.clone(),
-                    nombre: nombre_de(&l.mac),
-                    fijo: false,
-                    activa: true,
-                    caduca_s: l.expires_s,
-                });
-            }
-        }
-        leases.sort_by_key(|l| orden_ip(&l.ip));
 
         let wifi: Vec<RedWifiVista> = s
             .wifi
@@ -613,20 +658,34 @@ pub(crate) mod servidor {
             clientes: n(clientes),
             clientes_wifi: n(clientes_wifi),
             hosts,
-            leases,
             wifi,
             lentos_at: s.slow_at,
             bajada_bps: tasas.and_then(|m| m.rx_bps),
             subida_bps: tasas.and_then(|m| m.tx_bps),
             medido_hasta: if sano { ahora } else { s.at },
             avisos,
+            fibra: s.fibra.as_ref().map(|f| FibraVista {
+                estado: f.estado,
+                modo_pon: f.modo_pon.clone(),
+                rx_dbm: f.rx_dbm,
+                tx_dbm: f.tx_dbm,
+                temperatura_c: f.temperatura_c,
+            }),
+            puede_reiniciar: cat.funcion("cbReboot").is_some_and(|f| cat.escribible(f)),
+            puede_fijar: cat
+                .funcion("cbDhcpV4SvrPoolSetStatic")
+                .is_some_and(|f| cat.escribible(f)),
+            web_router: String::new(),
         }
     }
 }
 
 #[cfg(all(test, feature = "ssr"))]
 mod tests {
-    use super::{servidor::vista, *};
+    use super::{
+        servidor::{seguridad, vista},
+        *,
+    };
     use crate::{
         poller::Snapshot,
         series::{Sample, WanEvento},
@@ -739,6 +798,7 @@ mod tests {
                 }],
             },
             tr69_activo: Some(false),
+            fibra: None,
             slow_at: Some(AHORA - 30),
             error: None,
             slow_error: None,
@@ -764,15 +824,6 @@ mod tests {
         assert_eq!(v.hosts[1].interfaz.as_deref(), Some("WiFi 2,4 GHz · casa"));
         assert_eq!(v.hosts[2].interfaz, None);
         // La reserva fija y su concesión son una sola fila.
-        assert_eq!(v.leases.len(), 2);
-        let fija = &v.leases[0];
-        assert!(fija.fijo && fija.activa);
-        // Sin nombre en la lista de hosts, el de la concesión.
-        assert_eq!(
-            (fija.nombre.as_str(), fija.caduca_s),
-            ("servidor", Some(60))
-        );
-        assert!(!v.leases[1].fijo);
         // Redes: seguridad legible, sin clave si es abierta, radio apagado.
         assert_eq!(v.wifi[0].seguridad, "WPA2-PSK · AES");
         assert!(v.wifi[0].con_clave && v.wifi[0].activa);
@@ -798,7 +849,10 @@ mod tests {
         let aviso = v
             .avisos
             .iter()
-            .find(|a| a.texto.contains("Conexión a internet sin detectar"))
+            .find(|a| {
+                a.texto
+                    .contains("No se ha detectado la conexión a internet")
+            })
             .expect("aviso");
         assert_eq!(aviso.nivel, Nivel::Aviso);
         s.wan[0].up = false;
@@ -806,22 +860,70 @@ mod tests {
         assert!(!v.internet_up);
     }
 
+    /// Las seguridades del RTF8316VW se nombran aunque el catálogo no las
+    /// tenga; las abiertas con OWE no llevan clave.
+    #[test]
+    fn seguridades_del_rtf8316vw() {
+        let c = cat();
+        assert_eq!(seguridad(&c, "3/4"), ("WPA2-PSK · AES".into(), true));
+        assert_eq!(
+            seguridad(&c, "11/4"),
+            ("WPA2-PSK/WPA3-SAE · AES".into(), true)
+        );
+        assert_eq!(seguridad(&c, "10/4"), ("WPA3-SAE · AES".into(), true));
+        assert!(!seguridad(&c, "8/4").1);
+        assert!(!seguridad(&c, "9/0").1);
+        assert!(!seguridad(&c, "8/4").0.contains("código"));
+    }
+
+    /// La fibra pasa a la vista tal cual, sin serie ni contraseñas (el
+    /// modelo de `hgu` no las tiene); sin leerla, no hay fibra.
+    #[test]
+    fn la_fibra_pasa_a_la_vista() {
+        let v = vista(Some(snapshot()), None, true, None, None, &cat(), AHORA);
+        assert_eq!(v.fibra, None);
+        let mut s = snapshot();
+        s.fibra = Some(hgu::models::Fibra {
+            estado: Some(5),
+            modo_pon: Some("GPON/XGS-PON".into()),
+            rx_dbm: Some(-17.3),
+            tx_dbm: Some(3.0),
+            temperatura_c: Some(42.7),
+        });
+        let v = vista(Some(s), None, true, None, None, &cat(), AHORA);
+        assert_eq!(
+            v.fibra,
+            Some(FibraVista {
+                estado: Some(5),
+                modo_pon: Some("GPON/XGS-PON".into()),
+                rx_dbm: Some(-17.3),
+                tx_dbm: Some(3.0),
+                temperatura_c: Some(42.7),
+            })
+        );
+    }
+
     #[test]
     fn avisos_de_wps_tr69_y_datos_lentos() {
         let mut s = snapshot();
         s.tr69_activo = Some(true);
-        s.slow_error = Some("error de red: x".into());
+        s.slow_error = Some(crate::changes::Motivo::de_router(&hgu::Error::Network(
+            "x".into(),
+        )));
         let v = vista(Some(s), None, true, None, None, &cat(), AHORA);
         let textos: Vec<&str> = v.avisos.iter().map(|a| a.texto.as_str()).collect();
         assert_eq!(textos.len(), 3, "{textos:?}");
-        assert!(textos[0].contains("desactualizados"), "{textos:?}");
-        assert!(textos[0].contains("las "), "{textos:?}");
+        assert!(textos[0].contains("pueden ser antiguos"), "{textos:?}");
+        assert!(textos[0].contains("la 0"), "{textos:?}");
         // Solo la red activa con WPS (la de 5 GHz tiene el radio apagado).
-        assert!(textos[1].starts_with("WPS activo en casa:"), "{textos:?}");
+        assert!(
+            textos[1].starts_with("El WPS está activo en casa."),
+            "{textos:?}"
+        );
         assert!(!textos[1].contains("casa-5"), "{textos:?}");
         assert_eq!(
             textos[2],
-            "Telefónica puede gestionar el router en remoto (TR-069)."
+            "Telefónica puede cambiar los ajustes del router a distancia (TR-069)."
         );
         assert_eq!(v.avisos[2].nivel, Nivel::Info);
     }
@@ -844,7 +946,7 @@ mod tests {
         let hora = crate::ui::charts::formato_hora(AHORA - 5, false);
         assert!(
             a.texto
-                .starts_with(&format!("Sin conexión con el router desde las {hora}")),
+                .starts_with(&format!("No hay conexión con el router desde la {hora}")),
             "{}",
             a.texto
         );
@@ -867,7 +969,7 @@ mod tests {
         );
         assert_eq!(
             v.avisos[0].texto,
-            "Sin conexión con el router: error de red: x"
+            "No hay conexión con el router: error de red: x"
         );
     }
 
@@ -883,25 +985,16 @@ mod tests {
         // Sin cortes registrados: solo el arranque del router.
         assert_eq!(con(None, true), (None, None, Some(arranque)));
         // Corte cerrado después del arranque: conectado desde que acabó.
-        let cerrado = WanEvento {
-            desde: AHORA - 600,
-            hasta: Some(AHORA - 300),
-        };
+        let cerrado = WanEvento::wan(AHORA - 600, Some(AHORA - 300));
         assert_eq!(
             con(Some(cerrado.clone()), true),
             (Some(AHORA - 300), None, Some(arranque))
         );
         // Corte anterior al arranque: no dice nada de la conexión actual.
-        let viejo = WanEvento {
-            desde: arranque - 600,
-            hasta: Some(arranque - 300),
-        };
+        let viejo = WanEvento::wan(arranque - 600, Some(arranque - 300));
         assert_eq!(con(Some(viejo), true), (None, None, Some(arranque)));
         // Caída: desde el corte abierto.
-        let abierto = WanEvento {
-            desde: AHORA - 120,
-            hasta: None,
-        };
+        let abierto = WanEvento::wan(AHORA - 120, None);
         assert_eq!(
             con(Some(abierto), false),
             (None, Some(AHORA - 120), Some(arranque))
@@ -942,10 +1035,7 @@ mod tests {
 
     #[test]
     fn sin_router_los_tiempos_se_cuentan_hasta_el_ultimo_dato() {
-        let corte = WanEvento {
-            desde: AHORA - 600,
-            hasta: Some(AHORA - 300),
-        };
+        let corte = WanEvento::wan(AHORA - 600, Some(AHORA - 300));
         let v = vista(
             Some(snapshot()),
             None,

@@ -1,4 +1,5 @@
-//! Lotes de mejoras en el servidor: el estado de cada paso con las lecturas del router, el contador y sus server fns.
+//! Lotes de mejoras en el servidor: el estado de cada paso con las
+//! lecturas del router, el contador y sus funciones de servidor.
 
 mod calculo;
 mod dns;
@@ -163,23 +164,38 @@ impl Lecturas {
     }
 }
 
-/// Los pasos de `l` que el panel escribe: sin los que tocan un campo cuya
-/// función no está comprobada en el router real (la lista blanca del
-/// catálogo), que no salen en Mejoras.
-fn pasos_que_escribe(state: &AppState, l: &Lote) -> Vec<PasoExpandido> {
-    let comprobado = |d: &ajustes::Destino| {
+/// ¿Escribe el panel todo lo que toca el paso `p`? No si la función de
+/// alguno de sus campos no está comprobada en el router real (la lista
+/// blanca del catálogo).
+fn lo_escribe(state: &AppState, p: &PasoExpandido) -> bool {
+    p.destinos.iter().all(|d| {
         state
             .ajustes
             .ajuste(&d.ajuste)
             .and_then(|a| a.campo(&d.campo))
             .and_then(|c| c.escribe.as_ref())
             .and_then(|e| state.catalogo.funcion(&e.funcion))
-            .is_some_and(|f| f.comprobada())
-    };
+            .is_some_and(|f| state.catalogo.escribible(f))
+    })
+}
+
+/// Los pasos de `l` que el panel escribe: los únicos que se ofrecen.
+fn pasos_que_escribe(state: &AppState, l: &Lote) -> Vec<PasoExpandido> {
     pasos_del_lote(&state.ajustes, l)
         .into_iter()
-        .filter(|p| p.destinos.iter().all(comprobado))
+        .filter(|p| lo_escribe(state, p))
         .collect()
+}
+
+/// Los demás, por su clave de traducción y sin repetir (uno por red).
+fn pasos_que_no_escribe(state: &AppState, l: &Lote) -> Vec<String> {
+    let mut claves: Vec<String> = pasos_del_lote(&state.ajustes, l)
+        .iter()
+        .filter(|p| !lo_escribe(state, p))
+        .map(|p| clave_paso(&p.paso))
+        .collect();
+    claves.dedup();
+    claves
 }
 
 /// Clave del título del ajuste del elemento de un paso repetido por
@@ -247,6 +263,8 @@ pub(crate) async fn calcular(state: &AppState, fresca: bool) -> (Vec<LoteVista>,
             avisos: l
                 .avisos
                 .iter()
+                // El de la gestión remota solo tiene sentido si se apaga aquí.
+                .filter(|a| *a != "tr069" || pasos.iter().any(|(p, _)| p.paso == "gestion_remota"))
                 .map(|a| format!("mejoras-aviso-{a}"))
                 .collect(),
             consejos: l
@@ -254,6 +272,7 @@ pub(crate) async fn calcular(state: &AppState, fresca: bool) -> (Vec<LoteVista>,
                 .iter()
                 .map(|c| format!("mejoras-consejo-{c}"))
                 .collect(),
+            fuera: pasos_que_no_escribe(state, l),
         })
         .collect();
     (vistas, pendientes)
@@ -292,6 +311,7 @@ pub(in crate::ajustes_router) async fn leer_mejoras(
         pendientes,
         solo_lectura: instancia::solo_lectura(&state.db).await,
         proveedores: proveedores(&state.ajustes),
+        web_router: instancia::direccion_router(&state.db).await,
     })
 }
 

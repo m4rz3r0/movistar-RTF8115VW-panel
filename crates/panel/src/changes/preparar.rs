@@ -92,13 +92,13 @@ impl ChangeManager {
         e: &hgu::Error,
         pausa: &mut Option<crate::poller::PauseGuard>,
     ) -> SinRespuesta {
-        let sin_confirmar = format!("el router no confirmó la escritura ({e})");
-        // El texto del cliente del router (con la función) va a lo técnico.
+        // Lo que dijo el cliente del router (con la función) va a lo técnico.
         let nota = |otra: Nota| {
             Nota::clave(nota::SIN_CONFIRMAR)
-                .tecnico(e.to_string())
+                .tecnico(Motivo::tecnico_de(e))
                 .y(otra)
         };
+        let diferencias = |v: Vec<Motivo>| Nota::juntar(v.iter().map(Motivo::nota));
         let fin = Instant::now() + self.tiempos.vigilancia(plan.funcion.riesgo);
         loop {
             match self.comprobar(plan, Lado::Nuevo).await {
@@ -113,25 +113,30 @@ impl ChangeManager {
                 }
                 Comprobacion::Difiere(v) => {
                     return match self.comprobar(plan, Lado::Anterior).await {
-                        Comprobacion::Coincide(_) => SinRespuesta::Fallido(format!(
-                            "{sin_confirmar}; el router sigue con los valores de antes: no se aplicó"
-                        )),
+                        Comprobacion::Coincide(_) => {
+                            SinRespuesta::Fallido(nota(Nota::clave(nota::SIGUE_COMO_ANTES)))
+                        }
                         // Al crear, sin saber cuál es la instancia nueva no
                         // se podría revertir ni deshacer: no se toca nada.
-                        _ if plan.operacion == Operacion::Crear => SinRespuesta::CreacionIncierta(
-                            format!("{sin_confirmar}; {}", v.join("; ")),
-                        ),
-                        _ => SinRespuesta::OtrosValores(format!(
-                            "{sin_confirmar}; el router muestra otros valores: {}",
-                            v.join("; ")
-                        )),
+                        _ if plan.operacion == Operacion::Crear => {
+                            let otra =
+                                diferencias(v).unwrap_or_else(|| Nota::clave(nota::OTROS_VALORES));
+                            SinRespuesta::CreacionIncierta(nota(otra))
+                        }
+                        _ => {
+                            let otra = Nota::clave(nota::OTROS_VALORES);
+                            SinRespuesta::OtrosValores(nota(match diferencias(v) {
+                                Some(d) => otra.y(d),
+                                None => otra,
+                            }))
+                        }
                     };
                 }
                 Comprobacion::SinLectura(l) => {
                     if Instant::now() >= fin {
                         return SinRespuesta::Aplicada(
                             Comprobacion::Limitada,
-                            nota(Nota::clave(nota::SIN_RELEER).tecnico(l.to_string())),
+                            nota(Nota::clave(nota::SIN_RELEER).y(l.nota())),
                         );
                     }
                     // No congelar el sondeo durante los reintentos.
@@ -174,10 +179,9 @@ impl ChangeManager {
     }
 
     /// Motivo por el que `original` ya no se puede deshacer: lo deshizo otro
-    /// cambio que está en curso o aplicado.
-    /// Si no se puede consultar, también se rechaza (mejor no deshacer que
-    /// deshacer dos veces).
-    pub(super) async fn ya_deshecho(&self, original: i64) -> Option<String> {
+    /// cambio que está en curso o aplicado. Si no se puede consultar, también
+    /// se rechaza (mejor no deshacer que deshacer dos veces).
+    pub(super) async fn ya_deshecho(&self, original: i64) -> Option<Motivo> {
         let r: Option<(i64, String)> = match sqlx::query_as(
             "SELECT d.id, d.estado FROM changes o JOIN changes d ON d.id = o.deshecho_por \
              WHERE o.id = ?",
@@ -189,9 +193,7 @@ impl ChangeManager {
             Ok(r) => r,
             Err(e) => {
                 tracing::error!(cambio = original, "no se puede leer deshecho_por: {e}");
-                return Some(format!(
-                    "no se puede comprobar si el cambio {original} ya se deshizo: {e}"
-                ));
+                return Some(Motivo::new(motivo::INTERNO).tecnico(e.to_string()));
             }
         };
         let (d, estado) = r?;
@@ -205,15 +207,14 @@ impl ChangeManager {
         ]
         .iter()
         .any(|e| e.as_str() == estado);
-        vigente.then(|| format!("el cambio {original} ya se ha deshecho (cambio {d})"))
+        vigente.then(|| Motivo::new(YA_DESHECHO).con("deshecho_por", d))
     }
 
     /// Peticiones inversas de un cambio `aplicado` que nadie ha deshecho, con
     /// los valores anteriores (secretos incluidos), en orden inverso al de
-    /// sus pasos. Es la única comprobación de qué se puede deshacer: la usan
+    /// sus pasos y cada una con la etiqueta del paso que deshace. Es la única
+    /// comprobación de qué se puede deshacer: la usan
     /// [`ChangeManager::deshacer`] y [`ChangeManager::se_puede_deshacer`].
-    /// Pasos inversos de un cambio aplicado, cada uno con la etiqueta del
-    /// paso que deshace.
     async fn inversa_de(
         &self,
         change_id: i64,
@@ -221,37 +222,33 @@ impl ChangeManager {
         let fila = self
             .fila(change_id)
             .await
-            .ok_or_else(|| CambioError::Invalida("el cambio no existe".into()))?;
+            .ok_or_else(|| CambioError::Invalida(Motivo::new(CAMBIO_NO_EXISTE)))?;
         let estado: String = fila.get("estado");
         if estado != Estado::Aplicado.as_str() {
-            return Err(CambioError::Invalida(
-                "solo se puede deshacer un cambio aplicado".into(),
-            ));
+            return Err(CambioError::Invalida(Motivo::new(SOLO_APLICADO)));
         }
         if let Some(e) = self.ya_deshecho(change_id).await {
             return Err(CambioError::Invalida(e));
         }
-        let no_se_puede = || {
-            CambioError::Invalida(
-                "este cambio no se puede deshacer (acción o valores anteriores desconocidos)"
-                    .into(),
-            )
-        };
+        let no_se_puede = || CambioError::Invalida(Motivo::new(SIN_DESHACER));
         // Solo cambió lo que el router no deja leer (su valor anterior es el
         // vacío de la lectura, que el deshacer omite): no hay nada que volver.
         if let (true, _) = self.tapados_del_cambio(change_id).await {
-            return Err(CambioError::Invalida(DESHACER_SOLO_TAPADOS.into()));
+            return Err(CambioError::Invalida(Motivo::new(DESHACER_SOLO_TAPADOS)));
         }
         let mut reqs = Vec::new();
         for paso in self.filas_pasos(change_id).await.iter().rev() {
             if paso.get::<String, _>("estado") != EstadoPaso::Aplicado.as_str() {
                 continue;
             }
-            let plan = self.reconstruir(paso).map_err(CambioError::Invalida)?;
+            let plan = self.reconstruir(paso).map_err(|e| {
+                CambioError::Invalida(Motivo::new(nota::ERROR_PASO_ILEGIBLE).tecnico(e))
+            })?;
             let etiqueta: Option<String> = paso.get("etiqueta");
-            let mut req = inversa(&plan).ok_or_else(no_se_puede)?;
-            // Un usuario borrado vuelve con una contraseña nueva aleatoria.
-            super::especiales::con_contrasena_nueva(&mut req);
+            let req = inversa(&plan).ok_or_else(no_se_puede)?;
+            // Una función que el panel ya no usa (las cuentas del router).
+            self.funcion_escribible_para(&req)
+                .map_err(|_| no_se_puede())?;
             reqs.push((req, etiqueta));
         }
         if reqs.is_empty() {
@@ -327,3 +324,9 @@ impl ChangeManager {
         )
     }
 }
+
+// Motivos del deshacer (claves i18n).
+const YA_DESHECHO: &str = "motivo-ya-deshecho";
+const CAMBIO_NO_EXISTE: &str = "motivo-cambio-no-existe";
+const SOLO_APLICADO: &str = "motivo-solo-aplicado";
+const SIN_DESHACER: &str = "motivo-sin-deshacer";

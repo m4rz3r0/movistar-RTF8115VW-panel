@@ -53,7 +53,16 @@ pub struct Funcion {
     /// [`Funcion::comprobada`]).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub comprobada: Option<Comprobacion>,
+    /// Lo mismo en otros modelos de router, por su `ModelName`
+    /// (`comprobada_en = { RTF8316VW = "ida y vuelta" }`): `comprobada` es
+    /// la de [`MODELO_BASE`]. Un modelo que no está aquí no la escribe (ver
+    /// [`Funcion::comprobada_para`]).
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub comprobada_en: std::collections::BTreeMap<String, Comprobacion>,
 }
+
+/// El modelo en el que se comprobó el catálogo: el que dice `comprobada`.
+pub const MODELO_BASE: &str = "RTF8115VW";
 
 /// El campo `comprobada` de una escritura o acción.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -78,6 +87,19 @@ impl Funcion {
         matches!(self.comprobada, Some(Comprobacion::Referencia(_)))
     }
 
+    /// ¿Se ha comprobado en el router real del modelo `modelo`? En
+    /// [`MODELO_BASE`], [`Funcion::comprobada`]; en otro, su entrada de
+    /// `comprobada_en`. Falla cerrada: un modelo sin entrada, no.
+    pub fn comprobada_para(&self, modelo: &str) -> bool {
+        if modelo == MODELO_BASE {
+            return self.comprobada();
+        }
+        matches!(
+            self.comprobada_en.get(modelo),
+            Some(Comprobacion::Referencia(_))
+        )
+    }
+
     /// Parámetro por nombre. El de una ranura (`<nombre>_<i>`,
     /// [`Parametro::ranuras`]) da el parámetro de sus ranuras.
     pub fn parametro(&self, nombre: &str) -> Option<&Parametro> {
@@ -85,6 +107,56 @@ impl Funcion {
             .iter()
             .find(|p| p.nombre == nombre)
             .or_else(|| self.ranura(nombre).map(|(p, _)| p))
+    }
+
+    /// La carga `payload` (hecha con los nombres del catálogo) como la manda
+    /// la web del modelo `modelo`: cada parámetro con su nombre y su valor
+    /// de allí, y fuera los que su formulario no lleva
+    /// ([`Parametro::nombre_en`], [`Parametro::valor_en`]). Lo que no es un
+    /// parámetro del catálogo (`del`) pasa tal cual.
+    pub fn carga_para(
+        &self,
+        modelo: &str,
+        payload: Vec<(String, String)>,
+    ) -> Vec<(String, String)> {
+        payload
+            .into_iter()
+            .filter_map(|(k, v)| match self.parametro(&k) {
+                Some(p) if p.nombre == k => p
+                    .nombre_en(modelo)
+                    .map(|n| (n.to_owned(), p.valor_en(modelo, &v))),
+                // Una ranura (`<nombre>_<i>`) va o no va con su parámetro.
+                Some(p) => p.nombre_en(modelo).map(|_| (k, v)),
+                None => Some((k, v)),
+            })
+            .collect()
+    }
+
+    /// Pone en `leidos` (los valores de una lectura del modelo `modelo`,
+    /// por nombre de elemento) los nombres y los valores del catálogo: lo
+    /// que ese modelo da con otro nombre ([`Parametro::en`]) queda con el
+    /// de aquí y con su valor de aquí, salvo que la lectura ya lo traiga
+    /// con el nombre de aquí. Una sola vez por lectura: lo que cambia de
+    /// valor sin cambiar de nombre no aguanta dos pasadas.
+    pub fn con_nombres_del_catalogo(
+        &self,
+        modelo: &str,
+        leidos: &mut std::collections::BTreeMap<String, String>,
+    ) {
+        for p in &self.parametros {
+            let Some(alli) = p.en.get(modelo).and_then(|_| p.nombre_en(modelo)) else {
+                continue;
+            };
+            if alli == p.nombre {
+                if let Some(v) = leidos.get_mut(&p.nombre) {
+                    *v = p.valor_de(modelo, v);
+                }
+            } else if !leidos.contains_key(&p.nombre)
+                && let Some(v) = leidos.remove(alli)
+            {
+                leidos.insert(p.nombre.clone(), p.valor_de(modelo, &v));
+            }
+        }
     }
 
     /// El parámetro de ranuras y el índice de `nombre` (`<nombre>_<i>`, con
@@ -134,7 +206,7 @@ macro_rules! area {
 area! {
     Wan => "wan", "WAN";
     LanDhcp => "lan_dhcp", "LAN/DHCP";
-    Wifi => "wifi", "WiFi";
+    Wifi => "wifi", "Wifi";
     Nat => "nat", "NAT";
     Cortafuegos => "cortafuegos", "Cortafuegos";
     Dns => "dns", "DNS";
@@ -214,7 +286,6 @@ pub struct Parametro {
     pub nombre: String,
     /// Etiqueta para el formulario.
     pub etiqueta: String,
-    /// Tipo del valor.
     pub tipo: TipoParam,
     /// Valores posibles `(valor, etiqueta)` de un `Enum`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -227,6 +298,10 @@ pub struct Parametro {
     /// valor de quien la pide, y no se reenvía nunca desde la lectura.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub tapado: bool,
+    /// La web lo deja mandar vacío (un DNS secundario sin poner): vacío
+    /// vale aunque su tipo pida otra cosa. Solo se pone a mano.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub vacio: bool,
     /// Casilla de la página sin `value` (`<input type="checkbox">`): la web
     /// la manda como `on` si está marcada y no la manda si no lo está, y el
     /// router la da por marcada si el campo llega, valga lo que valga. El
@@ -252,6 +327,100 @@ pub struct Parametro {
     /// oficial (`maxlength` y sus comprobaciones) o, sin página, el estándar.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub longitud: Option<Longitud>,
+    /// Cómo va en la web de otro modelo, por su `ModelName`: con otro
+    /// nombre (`en = { RTF8316VW = "remote_svr" }`, que es también como lo
+    /// da su lectura), con otro nombre y otros valores
+    /// (`{ nombre = "mirror_port", valores = [["4", "3"]] }`) o fuera del
+    /// formulario (`en = { RTF8316VW = false }`). El panel trabaja con
+    /// `nombre` y sus valores, y traduce al leer y al enviar (ver
+    /// [`Parametro::nombre_en`]).
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub en: std::collections::BTreeMap<String, EnModelo>,
+    /// Solo lo manda la web de estos modelos: en los demás no va, aunque su
+    /// lectura lo dé.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub solo_en: Vec<String>,
+}
+
+/// Cómo va un parámetro en la web de otro modelo ([`Parametro::en`]).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum EnModelo {
+    /// Con este nombre.
+    Nombre(String),
+    /// `false`: su formulario no lo manda. `true` no dice nada (no vale).
+    Va(bool),
+    /// Con otro nombre, otros valores o las dos cosas.
+    Detalle(DetalleEn),
+}
+
+/// Nombre y valores de un parámetro en la web de otro modelo
+/// ([`EnModelo::Detalle`]).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DetalleEn {
+    /// Su nombre allí, si es otro.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub nombre: Option<String>,
+    /// Los valores que allí son otros: `(el del catálogo, el de allí)`. Los
+    /// demás valen igual.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub valores: Vec<(String, String)>,
+    /// `false`: allí no se puede dejar vacío aunque aquí sí
+    /// ([`Parametro::vacio`]): su web no lo deja y el router se queda con
+    /// lo que tenía.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub vacio: Option<bool>,
+}
+
+impl Parametro {
+    /// Nombre con el que va en la web del modelo `modelo`, o `None` si su
+    /// formulario no lo manda ([`Parametro::en`], [`Parametro::solo_en`]).
+    pub fn nombre_en(&self, modelo: &str) -> Option<&str> {
+        if !self.solo_en.is_empty() && !self.solo_en.iter().any(|m| m == modelo) {
+            return None;
+        }
+        match self.en.get(modelo) {
+            Some(EnModelo::Nombre(n)) => Some(n),
+            Some(EnModelo::Va(false)) => None,
+            Some(EnModelo::Detalle(d)) => Some(d.nombre.as_deref().unwrap_or(&self.nombre)),
+            Some(EnModelo::Va(true)) | None => Some(&self.nombre),
+        }
+    }
+
+    /// ¿Se puede dejar vacío en el modelo `modelo`? Lo de
+    /// [`Parametro::vacio`], salvo que ese modelo diga que no
+    /// ([`DetalleEn::vacio`]).
+    pub fn vacio_en(&self, modelo: &str) -> bool {
+        self.vacio
+            && !matches!(self.en.get(modelo), Some(EnModelo::Detalle(d)) if d.vacio == Some(false))
+    }
+
+    /// Los valores que cambian en el modelo `modelo` ([`DetalleEn::valores`]).
+    fn valores_en(&self, modelo: &str) -> &[(String, String)] {
+        match self.en.get(modelo) {
+            Some(EnModelo::Detalle(d)) => &d.valores,
+            _ => &[],
+        }
+    }
+
+    /// El valor `v` del catálogo como va en la web del modelo `modelo`.
+    pub fn valor_en(&self, modelo: &str, v: &str) -> String {
+        self.valores_en(modelo)
+            .iter()
+            .find(|(aqui, _)| aqui == v)
+            .map_or(v, |(_, alli)| alli)
+            .to_owned()
+    }
+
+    /// El valor `v` leído en el modelo `modelo`, como el del catálogo.
+    pub fn valor_de(&self, modelo: &str, v: &str) -> String {
+        self.valores_en(modelo)
+            .iter()
+            .find(|(_, alli)| alli == v)
+            .map_or(v, |(aqui, _)| aqui)
+            .to_owned()
+    }
 }
 
 /// Longitudes de un texto ([`Parametro::longitud`]), en bytes: un SSID son
@@ -287,36 +456,6 @@ impl Longitud {
             && (self.exactas.is_empty() || self.exactas.contains(&n))
             && (!self.ascii || v.bytes().all(|b| (0x20..=0x7e).contains(&b)));
         en_hex || en_texto
-    }
-
-    /// Lo que admite, para el mensaje de error: «de 8 a 63 caracteres ASCII
-    /// o 64 cifras hexadecimales».
-    pub fn describir(&self) -> String {
-        let lista = |v: &[usize]| {
-            let v: Vec<String> = v.iter().map(usize::to_string).collect();
-            match v.split_last() {
-                Some((u, [])) => u.clone(),
-                Some((u, resto)) => format!("{} o {u}", resto.join(", ")),
-                None => String::new(),
-            }
-        };
-        let unidad = if self.ascii {
-            "caracteres ASCII"
-        } else {
-            "bytes"
-        };
-        let texto = match (self.exactas.as_slice(), self.min, self.max) {
-            ([], Some(a), Some(b)) => format!("de {a} a {b} {unidad}"),
-            ([], Some(a), None) => format!("al menos {a} {unidad}"),
-            ([], None, Some(b)) => format!("como mucho {b} {unidad}"),
-            ([], None, None) => format!("solo {unidad}"),
-            (e, ..) => format!("{} {unidad}", lista(e)),
-        };
-        if self.hex.is_empty() {
-            texto
-        } else {
-            format!("{texto} o {} cifras hexadecimales", lista(&self.hex))
-        }
     }
 }
 
@@ -423,9 +562,176 @@ pub struct Lista {
 #[cfg(test)]
 mod tests {
     use super::Longitud;
+    use crate::Catalogo;
+    use std::collections::BTreeMap;
+
+    const POR_MODELO: &str = r#"
+[[funcion]]
+name = "cbSetX"
+area = "sistema"
+origen = "avanzada"
+tipo = "escritura"
+pagina = "x.asp"
+descripcion = "X"
+riesgo = "bajo"
+acceso = "no_corta"
+comprobada = false
+
+[[funcion.parametro]]
+nombre = "servidor"
+etiqueta = "Servidor"
+tipo = "text"
+en = { OTRO = "svr" }
+
+[[funcion.parametro]]
+nombre = "nota"
+etiqueta = "Nota"
+tipo = "text"
+en = { OTRO = false }
+
+[[funcion.parametro]]
+nombre = "nuevo"
+etiqueta = "Nuevo"
+tipo = "text"
+solo_en = ["OTRO"]
+
+[[funcion.parametro]]
+nombre = "igual"
+etiqueta = "Igual"
+tipo = "text"
+
+[[funcion.parametro]]
+nombre = "puerto"
+etiqueta = "Puerto"
+tipo = "text"
+en = { OTRO = { nombre = "port", valores = [["4", "3"], ["8", "4"]] } }
+"#;
+
+    fn par(k: &str, v: &str) -> (String, String) {
+        (k.to_owned(), v.to_owned())
+    }
+
+    /// La carga va con los nombres de la web de cada modelo: en el de
+    /// partida, los del catálogo y sin lo que es solo de otro; en el otro,
+    /// con su nombre, sin lo que su formulario no manda y con lo suyo.
+    #[test]
+    fn la_carga_va_como_la_manda_cada_modelo() {
+        let c = Catalogo::from_toml(POR_MODELO).unwrap();
+        let f = c.funcion("cbSetX").unwrap();
+        let carga = || {
+            vec![
+                par("servidor", "a"),
+                par("nota", "b"),
+                par("nuevo", "c"),
+                par("igual", "d"),
+                par("del", "DEL"),
+            ]
+        };
+        assert_eq!(
+            f.carga_para(crate::MODELO_BASE, carga()),
+            [
+                par("servidor", "a"),
+                par("nota", "b"),
+                par("igual", "d"),
+                par("del", "DEL")
+            ]
+        );
+        assert_eq!(
+            f.carga_para("OTRO", carga()),
+            [
+                par("svr", "a"),
+                par("nuevo", "c"),
+                par("igual", "d"),
+                par("del", "DEL")
+            ]
+        );
+        // Con otros valores: el 3.º puerto es 4 aquí y 3 allí; el 4.º, 8 y 4.
+        for (aqui, alli) in [("1", "1"), ("4", "3"), ("8", "4"), ("0", "0")] {
+            assert_eq!(
+                f.carga_para("OTRO", vec![par("puerto", aqui)]),
+                [par("port", alli)]
+            );
+            let mut m = BTreeMap::from([par("port", alli)]);
+            f.con_nombres_del_catalogo("OTRO", &mut m);
+            assert_eq!(m, BTreeMap::from([par("puerto", aqui)]));
+        }
+        assert_eq!(
+            f.carga_para(crate::MODELO_BASE, vec![par("puerto", "4")]),
+            [par("puerto", "4")]
+        );
+    }
+
+    /// Lo que aquí puede ir vacío, en otro modelo quizá no.
+    #[test]
+    fn vacio_por_modelo() {
+        let toml = POR_MODELO.replace(
+            "en = { OTRO = \"svr\" }",
+            "vacio = true\nen = { OTRO = { nombre = \"svr\", vacio = false } }",
+        );
+        let c = Catalogo::from_toml(&toml).unwrap();
+        let p = c.funcion("cbSetX").unwrap().parametro("servidor").unwrap();
+        assert!(p.vacio_en(crate::MODELO_BASE));
+        assert!(!p.vacio_en("OTRO"));
+        assert_eq!(p.nombre_en("OTRO"), Some("svr"));
+        let igual = c.funcion("cbSetX").unwrap().parametro("igual").unwrap();
+        assert!(!igual.vacio_en(crate::MODELO_BASE) && !igual.vacio_en("OTRO"));
+    }
+
+    /// Lo leído en otro modelo queda con los nombres del catálogo; en el de
+    /// partida no cambia nada, y lo que ya viene con el nombre de aquí manda.
+    #[test]
+    fn lo_leido_queda_con_los_nombres_del_catalogo() {
+        let c = Catalogo::from_toml(POR_MODELO).unwrap();
+        let f = c.funcion("cbSetX").unwrap();
+        let leidos = |v: &[(&str, &str)]| -> BTreeMap<String, String> {
+            v.iter().map(|(k, v)| par(k, v)).collect()
+        };
+        let mut m = leidos(&[("svr", "a"), ("igual", "d")]);
+        f.con_nombres_del_catalogo("OTRO", &mut m);
+        assert_eq!(m, leidos(&[("servidor", "a"), ("igual", "d")]));
+        let mut m = leidos(&[("svr", "a")]);
+        f.con_nombres_del_catalogo(crate::MODELO_BASE, &mut m);
+        assert_eq!(m, leidos(&[("svr", "a")]));
+        let mut m = leidos(&[("svr", "a"), ("servidor", "z")]);
+        f.con_nombres_del_catalogo("OTRO", &mut m);
+        assert_eq!(m, leidos(&[("svr", "a"), ("servidor", "z")]));
+    }
+
+    /// `en` mal puesto no carga: el modelo de partida, el mismo nombre,
+    /// `true`, el nombre de otro parámetro o una lectura.
+    #[test]
+    fn en_mal_puesto_no_carga() {
+        assert!(Catalogo::from_toml(POR_MODELO).is_ok());
+        for (bien, mal) in [
+            (r#"en = { OTRO = "svr" }"#, r#"en = { RTF8115VW = "svr" }"#),
+            (r#"en = { OTRO = "svr" }"#, r#"en = { OTRO = "servidor" }"#),
+            (r#"en = { OTRO = "svr" }"#, r#"en = { OTRO = "igual" }"#),
+            (r#"en = { OTRO = false }"#, r#"en = { OTRO = true }"#),
+            (r#"solo_en = ["OTRO"]"#, r#"solo_en = [""]"#),
+            (
+                r#"nombre = "port", valores"#,
+                r#"nombre = "igual", valores"#,
+            ),
+            (r#"[["4", "3"], ["8", "4"]]"#, r#"[["4", "3"], ["8", "3"]]"#),
+            (
+                r#"{ nombre = "port", valores = [["4", "3"], ["8", "4"]] }"#,
+                "{}",
+            ),
+        ] {
+            assert!(POR_MODELO.contains(bien), "{bien}");
+            let toml = POR_MODELO.replacen(bien, mal, 1);
+            assert!(Catalogo::from_toml(&toml).is_err(), "{mal}");
+        }
+        // En una lectura no tienen sentido.
+        let lectura = POR_MODELO
+            .replace("tipo = \"escritura\"", "tipo = \"lectura\"")
+            .replace("acceso = \"no_corta\"\ncomprobada = false\n", "");
+        let e = Catalogo::from_toml(&lectura).unwrap_err().to_string();
+        assert!(e.contains("son de las escrituras"), "{e}");
+    }
 
     #[test]
-    fn longitud_admite_y_se_describe() {
+    fn longitud_admite() {
         let wpa = Longitud {
             min: Some(8),
             max: Some(63),
@@ -437,10 +743,6 @@ mod tests {
         assert!(wpa.admite(&"0f".repeat(32)));
         assert!(!wpa.admite("1234567") && !wpa.admite(&"g".repeat(64)));
         assert!(!wpa.admite("clave-con-ñ"));
-        assert_eq!(
-            wpa.describir(),
-            "de 8 a 63 caracteres ASCII o 64 cifras hexadecimales"
-        );
         let wep = Longitud {
             exactas: vec![5, 13],
             hex: vec![10, 26],
@@ -448,16 +750,11 @@ mod tests {
             ..Longitud::default()
         };
         assert!(wep.admite("abcde") && wep.admite("0123456789") && !wep.admite("abcdef"));
-        assert_eq!(
-            wep.describir(),
-            "5 o 13 caracteres ASCII o 10 o 26 cifras hexadecimales"
-        );
         let ssid = Longitud {
             min: Some(1),
             max: Some(32),
             ..Longitud::default()
         };
         assert!(ssid.admite(&"ñ".repeat(16)) && !ssid.admite(&"ñ".repeat(17)));
-        assert_eq!(ssid.describir(), "de 1 a 32 bytes");
     }
 }

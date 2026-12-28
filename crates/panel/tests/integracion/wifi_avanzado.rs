@@ -73,7 +73,7 @@ fn escrituras_wifi(p: &Panel) -> Vec<Vec<(String, String)>> {
 async fn preparar(p: &Panel, cookie: &str, ajuste: &str, valores: Value) -> (u16, String) {
     llamar(
         p,
-        "preparar_ajuste",
+        "prepare_setting",
         json!({ "p": { "ajuste": ajuste, "instancia": null, "borrar": false, "valores": valores } }),
         Some(cookie),
     )
@@ -127,7 +127,7 @@ async fn renovacion_de_clave_ida_y_vuelta() {
         campo(&tema, "wifi.red_24_avanzado", "renovacion_clave")["valor"],
         json!({ "Opcion": "hora" })
     );
-    let d = ok(&p, "deshacer_ajuste", json!({ "cambio": id }), &cookie).await;
+    let d = ok(&p, "undo_setting", json!({ "cambio": id }), &cookie).await;
     aplicar_ajuste(&p, &cookie, &d).await;
     assert_eq!(renovacion_en_el_sim(&p).await, "0");
 }

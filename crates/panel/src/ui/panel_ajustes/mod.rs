@@ -1,18 +1,18 @@
 //! «Ajustes del panel» (`/panel`): solo lo del panel. Panel (idioma por
 //! defecto y zona horaria), visualización (el modo de cada usuario,
-//! [`super::vista::SeccionVista`]), tema ([`super::tema::SeccionTema`]) y usuarios del panel. No está en el menú: se abre
-//! con el nombre de usuario. Lo del router está en «Configuración del
-//! router» ([`super::router`]). Los demás parámetros de la instancia (DNS
-//! preferidos, dispositivos de confianza…) los pedirán en contexto las
-//! recomendaciones futuras.
+//! [`super::vista::SeccionVista`]), tema ([`super::tema::SeccionTema`]) y
+//! usuarios del panel. No está en el menú: se abre con el nombre de usuario.
+//! Lo del router está en «Configuración del router» ([`super::router`]).
+//! Los demás parámetros de la instancia (DNS preferidos, dispositivos de
+//! confianza…) los pedirán las recomendaciones, en contexto.
 //!
 //! Lo delicado (usuarios aquí; credenciales y firmware en «Configuración del
 //! router») pide la contraseña del panel si no se ha escrito en los últimos
-//! 5 minutos: el servidor responde con
-//! [`crate::auth::ERROR_REAUTENTICACION`], la página la pide en un diálogo
-//! ([`DialogoReautenticar`]) y repite la operación.
+//! 5 minutos: el servidor responde con [`crate::auth::ERROR_REAUTENTICACION`],
+//! la página la pide en un diálogo ([`DialogoReautenticar`]) y repite la
+//! operación.
 
-use super::{es_error_de_reautenticacion, mensaje_del_servidor};
+use super::es_error_de_reautenticacion;
 use crate::panel_ajustes::{
     AjustesPanel, CamposInstancia, IdiomaPorDefecto, desfases_fijos, guardar_instancia, leer_panel,
 };
@@ -20,10 +20,10 @@ use crate::t;
 use crate::ui::charts::Zona;
 use crate::ui::i18n::nombre_idioma;
 use crate::ui::tema::SeccionTema;
+use crate::ui::texto_error;
 use crate::ui::vista::SeccionVista;
 use ::i18n::Idioma;
 use leptos::{ev::SubmitEvent, prelude::*, task::spawn_local};
-use leptos_router::components::A;
 
 mod reautenticar;
 mod usuarios;
@@ -34,13 +34,6 @@ use usuarios::SeccionUsuarios;
 /// Longitud mínima de la contraseña del panel (la misma que comprueba el
 /// servidor).
 const MIN_CONTRASENA: usize = 12;
-
-pub(crate) fn texto_error(e: &ServerFnError) -> String {
-    match e {
-        ServerFnError::ServerError(m) => mensaje_del_servidor(m),
-        _ => t!("comun-error-conexion"),
-    }
-}
 
 /// Diálogo de reautenticación compartido por las secciones: guarda la
 /// operación que lo pidió para repetirla después.
@@ -100,16 +93,7 @@ pub fn PaginaPanel() -> impl IntoView {
     let datos = Resource::new(|| (), |_| leer_panel());
     let reauth = Reautenticacion::proveer();
     view! {
-        <header class="pagina-cabecera">
-            <div>
-                <h1>{t!("panel-titulo")}</h1>
-                <p class="pagina-sub">
-                    {t!("panel-sub")} " " {t!("panel-sub-router")} " "
-                    <A href=super::router::RUTA_CONEXION>{t!("panel-sub-router-enlace")}</A>
-                    "."
-                </p>
-            </div>
-        </header>
+        <crate::ui::indice::Cabecera titulo=t!("panel-titulo") />
         <Suspense fallback=|| view! { <p>{t!("comun-cargando")}</p> }>
             {move || Suspend::new(async move {
                 match datos.await {
@@ -233,7 +217,6 @@ impl Instancia {
         CamposInstancia {
             idioma: Some(self.idioma.get_untracked()),
             zona_horaria: Some(self.zona.get_untracked()),
-            ..CamposInstancia::default()
         }
     }
 

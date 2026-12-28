@@ -208,7 +208,7 @@ impl WanConn {
     }
 }
 
-/// Equipo de la LAN. Correspondencia con `rtm_cfg_host` de `cbGetLanHostList`:
+/// Dispositivo de la LAN. Correspondencia con `rtm_cfg_host` de `cbGetLanHostList`:
 /// `ipv4_addr`, `mac_addr`, `hostname`, `is_active`; `iface` es
 /// `intf_type:intf_id` (el router no da un nombre legible).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -221,7 +221,7 @@ pub struct LanHost {
 }
 
 impl LanHost {
-    /// Todos los equipos de `cbGetLanHostList`.
+    /// Todos los dispositivos de `cbGetLanHostList`.
     pub fn parse_all(n: &XmlNode) -> Vec<Self> {
         n.all("rtm_cfg_host")
             .into_iter()
@@ -238,8 +238,8 @@ impl LanHost {
 
 /// Concesión DHCP. Correspondencia con `rtm_dhcpv4_svr_pool_clt` de
 /// `cbDhcpV4SvrPoolGetClt`: `mac_addr`, y de su `rtm_dhcpv4_svr_pool_clt_addr`
-/// `ipv4_addr` y `lease_remaining` (`d,HH:MM:SS`). Este cmd no da el nombre del
-/// equipo: `hostname` queda vacío si no aparece.
+/// `ipv4_addr` y `lease_remaining` (`d,HH:MM:SS`). Esta llamada no da el
+/// nombre del dispositivo: `hostname` queda vacío si no aparece.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct DhcpLease {
     pub ip: String,
@@ -380,14 +380,17 @@ pub struct WifiAssoc {
 }
 
 impl WifiAssoc {
-    /// Todas las estaciones; vacío si solo hay grupos.
+    /// Todas las estaciones; vacío si solo hay grupos. Cada estación es un
+    /// `wifi_association` (RTF8115VW) o un `rtm_cfg_wifi_association`
+    /// (RTF8316VW) dentro de su `wifi_association_group`.
     pub fn parse_all(n: &XmlNode) -> Vec<Self> {
         n.all("wifi_association_group")
             .into_iter()
             .flat_map(|g| {
                 let ap_id = text(g, "dpm_cfg_wifi_acc_pt_id");
-                g.all("wifi_association")
-                    .into_iter()
+                g.children
+                    .iter()
+                    .filter(|c| c.tag == "wifi_association" || c.tag == "rtm_cfg_wifi_association")
                     .map(move |s| WifiAssoc {
                         ap_id: ap_id.clone(),
                         mac: text(s, "mac_addr"),
@@ -398,7 +401,7 @@ impl WifiAssoc {
     }
 }
 
-/// Estado WiFi completo.
+/// Radios, SSID y estaciones WiFi.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct WifiStatus {
     pub radios: Vec<WifiRadio>,
@@ -406,10 +409,114 @@ pub struct WifiStatus {
     pub stations: Vec<WifiAssoc>,
 }
 
+/// La fibra: estado de la ONT y, en los modelos que los dan, el modo PON y
+/// los datos ópticos. Sin números de serie ni contraseñas: no salen de aquí.
+///
+/// Correspondencia: el estado es `Opstatus` (RTF8115VW) u `OnuStatus`
+/// (RTF8316VW) de `cbGetGPONInfo`, del 1 al 7 (O1…O7 de ITU-T G.984; 5 es
+/// «operativa»); el RTF8316VW da además `OpticalRxPower` y
+/// `OpticalTxPower` (dBm), `OpticalTemperature` (°C), y `pon_mode_string`
+/// de `cbGetPonModeConfig` (`GPON/XGS-PON`).
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Fibra {
+    /// Estado de la ONT (1…7); `None` si no viene o no es un número.
+    pub estado: Option<u8>,
+    /// Modo PON tal como lo da el router; `None` si no lo da.
+    pub modo_pon: Option<String>,
+    /// Potencia recibida (dBm).
+    pub rx_dbm: Option<f32>,
+    /// Potencia emitida (dBm).
+    pub tx_dbm: Option<f32>,
+    /// Temperatura del módulo óptico (°C).
+    pub temperatura_c: Option<f32>,
+}
+
+impl Fibra {
+    /// Interpreta `cbGetGPONInfo` y, si se leyó, `cbGetPonModeConfig`.
+    pub fn from_nodes(gpon: &XmlNode, pon: Option<&XmlNode>) -> Self {
+        let num = |tag: &str| {
+            gpon.text_of(tag)
+                .and_then(|v| v.trim().parse::<f32>().ok())
+                .filter(|v| v.is_finite())
+        };
+        let estado = ["Opstatus", "OnuStatus"]
+            .iter()
+            .find_map(|t| gpon.text_of(t))
+            .and_then(|v| v.trim().parse::<u8>().ok())
+            .filter(|e| (1..=7).contains(e));
+        let modo_pon = pon
+            .and_then(|n| n.get("ponmode_config").or(Some(n)))
+            .and_then(|n| n.text_of("pon_mode_string"))
+            .map(str::trim)
+            .filter(|m| !m.is_empty())
+            .map(str::to_owned);
+        Fibra {
+            estado,
+            modo_pon,
+            rx_dbm: num("OpticalRxPower"),
+            tx_dbm: num("OpticalTxPower"),
+            temperatura_c: num("OpticalTemperature"),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::xml::parse_response;
+
+    #[test]
+    fn fibra_del_rtf8115vw_solo_trae_el_estado() {
+        let f = Fibra::from_nodes(&fixture("cbGetGPONInfo", "cbGetGPONInfo"), None);
+        assert_eq!(
+            f,
+            Fibra {
+                estado: Some(5),
+                ..Fibra::default()
+            }
+        );
+    }
+
+    #[test]
+    fn fibra_del_rtf8316vw_con_modo_pon_y_datos_opticos() {
+        let gpon = parse_response(
+            "cbGetGPONInfo",
+            "<Response><cbGetGPONInfo><OnuSerialNumber>X</OnuSerialNumber>\
+             <OnuAsciiPassword>X</OnuAsciiPassword><OnuStatus>5</OnuStatus>\
+             <OpticalTemperature>42.738281</OpticalTemperature>\
+             <OpticalRxPower>-17.281584</OpticalRxPower>\
+             <OpticalTxPower>2.966652</OpticalTxPower><Result>0</Result>\
+             </cbGetGPONInfo></Response>",
+        )
+        .unwrap();
+        let pon = parse_response(
+            "cbGetPonModeConfig",
+            "<Response><cbGetPonModeConfig><ponmode_config>\
+             <pon_mode_string>GPON/XGS-PON</pon_mode_string><pon_mode>3</pon_mode>\
+             </ponmode_config><Result>0</Result></cbGetPonModeConfig></Response>",
+        )
+        .unwrap();
+        let f = Fibra::from_nodes(&gpon, Some(&pon));
+        assert_eq!(f.estado, Some(5));
+        assert_eq!(f.modo_pon.as_deref(), Some("GPON/XGS-PON"));
+        assert!((f.rx_dbm.unwrap() + 17.28).abs() < 0.01);
+        assert!((f.tx_dbm.unwrap() - 2.97).abs() < 0.01);
+        assert!((f.temperatura_c.unwrap() - 42.74).abs() < 0.01);
+    }
+
+    #[test]
+    fn fibra_con_estado_raro_no_lo_inventa() {
+        let gpon = parse_response(
+            "cbGetGPONInfo",
+            "<Response><cbGetGPONInfo><Opstatus>9</Opstatus>\
+             <OpticalRxPower>nan</OpticalRxPower><Result>0</Result>\
+             </cbGetGPONInfo></Response>",
+        )
+        .unwrap();
+        let f = Fibra::from_nodes(&gpon, None);
+        assert_eq!(f.estado, None);
+        assert_eq!(f.rx_dbm, None);
+    }
 
     fn fixture(name: &str, file: &str) -> XmlNode {
         let path = format!("{}/fixtures/{file}.xml", env!("CARGO_MANIFEST_DIR"));
@@ -588,6 +695,31 @@ mod tests {
         assert_eq!(a[0].mac, "02:00:00:00:01:01");
         assert_eq!(a[0].rssi, Some(-52));
         assert_eq!(a[1].rssi, Some(-71));
+    }
+
+    /// RTF8316VW: cada estación es un `rtm_cfg_wifi_association`, con más
+    /// datos (velocidad, tiempo, IP) que el panel aún no usa.
+    #[test]
+    fn assoc_del_rtf8316vw() {
+        let n = parse_response(
+            "cbListWifiAccPtAssociation",
+            "<Response><cbListWifiAccPtAssociation><wifi_association_group>\
+             <dpm_cfg_wifi_acc_pt_0i>0</dpm_cfg_wifi_acc_pt_0i>\
+             <dpm_cfg_wifi_acc_pt_id>1</dpm_cfg_wifi_acc_pt_id><ssid>red</ssid>\
+             <rtm_cfg_wifi_association><rtm_cfg_wifi_association_0i>0</rtm_cfg_wifi_association_0i>\
+             <mac_addr>02:00:00:00:02:01</mac_addr><is_auth>1</is_auth><rssi>-48</rssi>\
+             <ipv4_addr>192.0.2.10</ipv4_addr></rtm_cfg_wifi_association>\
+             </wifi_association_group><Result>0</Result></cbListWifiAccPtAssociation></Response>",
+        )
+        .unwrap();
+        assert_eq!(
+            WifiAssoc::parse_all(&n),
+            [WifiAssoc {
+                ap_id: "1".into(),
+                mac: "02:00:00:00:02:01".into(),
+                rssi: Some(-48),
+            }]
+        );
     }
 
     #[test]

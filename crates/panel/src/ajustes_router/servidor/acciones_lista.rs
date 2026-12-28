@@ -1,7 +1,8 @@
-//! Acciones sobre las instancias marcadas de una lista: activar, desactivar o borrar.
+//! Acciones sobre las instancias marcadas de una lista: activar, desactivar
+//! o borrar.
 //!
-//! Cada instancia es un elemento (spec §5.1): un paso por instancia en un
-//! único grupo del gestor, con un solo deshacer (que recrea lo borrado). Cada
+//! Cada instancia es un elemento: un paso por instancia en un único grupo
+//! del gestor, con un solo deshacer (que recrea lo borrado). Cada
 //! paso pasa por la misma comprobación que el guardado de una regla o una IP
 //! fija desde su detalle ([`comprobar_regla`], [`comprobar_reserva`]), con lo
 //! que identifica la instancia tal como la tiene ahora el router
@@ -56,25 +57,24 @@ pub(super) async fn preparar_en_lista(
         .iter()
         .map(|(k, v)| (k.as_str(), v.as_str()))
         .collect();
-    let n = state
-        .hgu
-        .call(&aj.leer.funcion, &params)
+    // Lo que se lee del router, una vez para todos los elementos.
+    let mut lecturas = super::lecturas_peticion::LecturasPeticion::default();
+    let n = lecturas
+        .llamar(state, &aj.leer.funcion, &params)
         .await
         .map_err(|e| sin_leer("la lista", e))?;
     let sin_id = || {
         tracing::warn!("ajustes: {}: instancias sin su id", aj.id);
         fallo(StatusCode::BAD_GATEWAY, t!("ajustes-error-lectura"))
     };
-    let instancias = lista(&state.catalogo, aj, &prefijo_i18n(aj), &n).ok_or_else(sin_id)?;
-    let leidas = instancias_con_id(&state.catalogo, aj, &n).ok_or_else(sin_id)?;
+    let instancias = lista(&state.catalogo, aj, &prefijo_i18n(aj), n).ok_or_else(sin_id)?;
+    let leidas = instancias_con_id(&state.catalogo, aj, n).ok_or_else(sin_id)?;
     let componente = aj.componente.map(|c| c.slug());
     let mut grupo = GrupoRequest {
         pasos: Vec::new(),
         titulo: Some(titulo_accion(&a.id)),
     };
     let mut nombres: Vec<String> = Vec::with_capacity(ids.len());
-    // Al borrar, de mayor a menor id; y cada paso comprueba, justo antes de
-    // escribirse, que su instancia sigue siendo la misma (`identidad`).
     let ids = if a.borrar {
         de_mayor_a_menor(ids)
     } else {
@@ -93,8 +93,8 @@ pub(super) async fn preparar_en_lista(
             esperados: identidad_de(componente, &i.campos),
         };
         let nombre = match aj.componente {
-            Some(Componente::Puertos) => comprobar_regla(state, aj, &p).await?,
-            Some(Componente::Reservas) => comprobar_reserva(state, aj, &p).await?,
+            Some(Componente::Puertos) => comprobar_regla(state, aj, &p, &mut lecturas).await?,
+            Some(Componente::Reservas) => comprobar_reserva(state, aj, &p, &mut lecturas).await?,
             _ => None,
         };
         // Sin nombre (una IP fija de un dispositivo que el router no
@@ -110,8 +110,10 @@ pub(super) async fn preparar_en_lista(
         })?;
         // La identidad en el formato del router: lo que el gestor relee.
         let crudos = leidas.iter().find(|(x, _)| x == id).map(|(_, l)| l);
+        let modelo = state.catalogo.modelo();
         let identidad: BTreeMap<String, String> = identifican(componente)
             .iter()
+            .filter(|k| crate::ajustes_router::reglas::identifica_en(componente, k, &modelo))
             .filter_map(|k| {
                 let lee = &aj.campo(k)?.lee;
                 Some((lee.clone(), crudos?.get(lee)?.clone()))

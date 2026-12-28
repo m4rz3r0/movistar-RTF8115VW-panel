@@ -7,10 +7,11 @@
 
 use super::{
     CambioVista, CampoCambio, EstadoDeCambio, MASCARA, PreparadoVista, Valor, confirmar_cambio,
-    duracion, estado_cambio, texto_error,
+    duracion, estado_cambio,
 };
 use crate::t;
 use crate::ui::comun::{EstadoVisual, Insignia};
+use crate::ui::texto_error;
 use crate::ui::{Estado, IconoEstado};
 use leptos::{ev::SubmitEvent, html, prelude::*, task::spawn_local};
 use std::time::Duration;

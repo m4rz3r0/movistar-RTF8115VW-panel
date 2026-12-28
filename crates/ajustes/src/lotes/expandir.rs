@@ -33,7 +33,6 @@ pub(super) fn campos_del_elemento<'c>(
         .filter_map(move |a| a.campo(campo).map(|x| (a, x)))
 }
 
-/// Acción `id` del tema `tema`.
 pub(super) fn accion<'c>(c: &'c CatalogoAjustes, tema: Tema, id: &str) -> Option<&'c Accion> {
     c.acciones_de(tema).find(|a| a.id == id)
 }

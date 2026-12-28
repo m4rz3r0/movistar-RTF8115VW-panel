@@ -1,4 +1,5 @@
-//! Lado del servidor del cortafuegos: «No responder al ping desde internet» (preparar y su resumen) y lo que dice su tarjeta.
+//! Lado del servidor del cortafuegos: «No responder al ping desde
+//! internet» (preparar y su resumen) y lo que dice su tarjeta.
 //!
 //! La regla la pone y la quita el gestor de cambios (ver
 //! `changes::especiales::cortafuegos`): aquí se prepara el alta con la
@@ -49,9 +50,8 @@ pub(super) fn puesta(f: &[Filtro]) -> bool {
 /// El ping que llega de internet, por versión: abierto desde cualquier
 /// origen por una regla del operador. La regla del panel va al final de su
 /// filtro, detrás de esa regla, así que no la anula: en el router real el
-/// ping siguió respondiendo con ella puesta. Con la regla
-/// puesta y el ping abierto, la tarjeta sigue en ámbar y el motivo de la
-/// acción lo explica.
+/// ping siguió respondiendo con ella puesta. Con la regla puesta y el ping
+/// abierto, la tarjeta sigue en ámbar y el motivo de la acción lo explica.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct Ping {
     pub v4: bool,
@@ -127,9 +127,9 @@ pub(super) fn enumerar(nombres: &[String]) -> String {
     }
 }
 
-/// Lo pendiente: el ping abierto a cualquiera, por versión, y
-/// los demás servicios (la web, el SSH o la gestión remota del operador)
-/// abiertos desde cualquier sitio. Lo abierto solo desde redes concretas no
+/// Lo pendiente: el ping abierto a cualquiera, por versión, y los demás
+/// servicios (la web, el SSH o la gestión remota del operador) abiertos
+/// desde cualquier sitio. Lo abierto solo desde redes concretas no
 /// cuenta: va en el dato [`abierto_redes`]. Vacío si no hay nada pendiente.
 fn problema(f: &[Filtro], p: Ping) -> Vec<String> {
     let mut out = Vec::new();
@@ -216,8 +216,8 @@ fn motivo_regla(f: &[Filtro]) -> Option<String> {
 }
 
 /// El texto de la recomendación: «sin ping» si el ping de IPv4 está abierto
-/// y el panel puede poner su regla; con ella desactivada no la ofrece, sino
-/// activarla desde la web del router; y «revisar» si queda algo que la
+/// y el panel puede poner su regla; con ella desactivada, activarla desde
+/// la web del router; y «revisar» si queda algo que la
 /// regla no arregla (también el ping de IPv4 con la regla ya puesta y
 /// activa: el panel no puede hacer más). Sin «sin ping» en este router
 /// (`con_sin_ping` falso), no ofrece la regla: todo lo pendiente es

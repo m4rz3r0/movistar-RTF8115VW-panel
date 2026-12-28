@@ -3,8 +3,8 @@
 El panel es un binario (`panel`) y su web (`site/`). Cada release para Linux
 (`routerpanel-<versión>-<objetivo>.tar.gz`, para `x86_64-unknown-linux-gnu`
 o `aarch64-unknown-linux-gnu`) los trae ya compilados, junto con esta
-carpeta. Se compilan en Ubuntu 22.04 y piden glibc 2.35 o posterior, así que
-valen para Debian 12, Ubuntu 22.04, Raspberry Pi OS de 64 bits (bookworm) y
+carpeta. Se compilan en Ubuntu 22.04 y piden glibc 2.35 o posterior: valen
+para Debian 12, Ubuntu 22.04, Raspberry Pi OS de 64 bits (bookworm) y
 versiones más nuevas.
 
 ## Ficheros
@@ -36,7 +36,7 @@ Descarga la release de tu arquitectura desde
 `SHA256SUMS`, comprueba la suma y desempaquétala:
 
 ```sh
-v=v1.2.3   # la versión que instalas
+v=v1.5.1   # la versión que instalas
 o=x86_64-unknown-linux-gnu   # o aarch64-unknown-linux-gnu (Raspberry Pi)
 sha256sum --ignore-missing -c SHA256SUMS
 tar xzf routerpanel-$v-$o.tar.gz
@@ -58,12 +58,12 @@ systemctl daemon-reload
 systemctl enable --now routerpanel
 ```
 
-Para compilarlo tú (`cargo leptos build --release`), lo que se instala es
-`target/release/panel` y `target/site/`, con la misma estructura.
+Si lo compilas tú (`cargo leptos build --release`), se instalan
+`target/release/panel` y `target/site/` con la misma estructura.
 
 ### Primer arranque: el asistente
 
-Sin usuarios, el panel solo sirve `/instalar` y pide un token de un solo uso
+Sin usuarios, el panel solo sirve `/setup` y pide un token de un solo uso
 que genera al arrancar. Está en un fichero (el registro solo dice dónde):
 
 ```sh
@@ -75,12 +75,12 @@ siempre con el token; al crear el administrador, el token se borra.
 
 ## Red
 
-El panel solo necesita hablar con el router y con quien le hace peticiones.
-La unidad lo limita con `IPAddressDeny=any` e `IPAddressAllow=localhost
-192.168.1.1/32`: **ajusta a la IP del router y del proxy**. `IPAddressAllow`
-vale para la entrada y la salida, así que si el proxy inverso está en otro
-equipo, añade su IP, y si tu router no está en `192.168.1.1`, cambia esa. Sin
-tocar el fichero instalado:
+El panel solo habla con el router y con quien le hace peticiones. La unidad
+lo limita con `IPAddressDeny=any` e `IPAddressAllow=localhost
+192.168.1.1/32`: **ajústalo a la IP del router y del proxy**.
+`IPAddressAllow` vale para la entrada y la salida: si el proxy inverso está
+en otro equipo, añade su IP, y si tu router no está en `192.168.1.1`, cambia
+esa. Sin tocar el fichero instalado:
 
 ```sh
 systemctl edit routerpanel
@@ -92,8 +92,8 @@ systemctl edit routerpanel
 (la línea vacía borra la lista de la unidad). Pon la IP del proxy también en
 `RP_TRUSTED_PROXY` y, si escucha fuera de este equipo, cambia `RP_LISTEN`.
 
-`nftables-routerpanel.nft` es un ejemplo del mismo límite en el cortafuegos
-(útil si no te fías solo de systemd o para los contenedores): solo deja al
+`nftables-routerpanel.nft` es un ejemplo del mismo límite en el cortafuegos,
+para no depender solo de systemd o para los contenedores: solo deja al
 servicio abrir conexiones hacia el router.
 
 ### Proxy inverso
@@ -109,19 +109,6 @@ panel.example {
 
 y `RP_ORIGIN=https://panel.example`. `deploy/docker/Caddyfile.example` tiene
 un ejemplo con CA interna y solo para la red local.
-
-### Instalaciones anteriores al asistente
-
-`RP_ROUTER_URL`, `RP_ROUTER_USER` y `RP_ROUTER_SECRET` solo sirven para
-importar una vez las credenciales del router. Con `DynamicUser` el servicio no
-puede leer un fichero de root: pásalo como credencial (`systemctl edit
-routerpanel`):
-
-```
-[Service]
-LoadCredential=router.secret:/etc/routerpanel/router.secret
-Environment=RP_ROUTER_SECRET=%d/router.secret
-```
 
 ## Actualizar
 

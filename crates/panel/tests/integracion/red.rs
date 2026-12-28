@@ -254,7 +254,10 @@ async fn estado_sin_wan_avisa() {
     esperar_hasta(Duration::from_secs(5), "primer dato", async || h.healthy()).await;
     assert_eq!(h.latest().unwrap().wan_intf, None);
     let html = body_text(get_con_cookie(&p.app, "/", &cookie).await).await;
-    assert!(html.contains("Conexión a internet sin detectar"), "{html}");
+    assert!(
+        html.contains("No se ha detectado la conexión a internet"),
+        "{html}"
+    );
 }
 
 /// Si la conexión a internet desaparece del router, el sondeo vuelve a

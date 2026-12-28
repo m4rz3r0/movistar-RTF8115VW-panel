@@ -10,12 +10,12 @@ async fn detalle_de_un_cambio_con_sus_secretos() {
     let (p, cookie) = PanelPrueba::nuevo().arrancar_con_gestor().await;
     escribir_punto(&p, "1", &[("key_phrase", CLAVE_1)]).await;
     let id = cambiar_clave_5(&p, &cookie, CLAVE_2).await;
-    let h = ok(&p, "historial", json!({ "pagina": 1 }), &cookie)
+    let h = ok(&p, "history", json!({ "pagina": 1 }), &cookie)
         .await
         .to_string();
     assert!(!h.contains(CLAVE_1) && !h.contains(CLAVE_2), "{h}");
     let (status, cache, body) =
-        llamada(&p, "secretos_del_cambio", json!({ "cambio": id }), &cookie).await;
+        llamada(&p, "change_secrets", json!({ "cambio": id }), &cookie).await;
     assert_eq!(status, 200, "{body}");
     assert_eq!(cache, "no-store");
     let v: Value = serde_json::from_str(&body).unwrap();
@@ -26,16 +26,10 @@ async fn detalle_de_un_cambio_con_sus_secretos() {
         "{v}"
     );
     // Sin sesión, nada; un cambio que no existe, vacío.
-    let (status, _) = llamar(&p, "secretos_del_cambio", json!({ "cambio": id }), None).await;
+    let (status, _) = llamar(&p, "change_secrets", json!({ "cambio": id }), None).await;
     assert_eq!(status, 401);
     assert_eq!(
-        ok(
-            &p,
-            "secretos_del_cambio",
-            json!({ "cambio": id + 50 }),
-            &cookie
-        )
-        .await,
+        ok(&p, "change_secrets", json!({ "cambio": id + 50 }), &cookie).await,
         json!([])
     );
     let filas: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM reveals")
@@ -54,11 +48,11 @@ async fn historial_con_las_etiquetas_de_ajustes() {
     let (p, cookie) = PanelPrueba::nuevo().arrancar_con_gestor().await;
     let id = cambiar_clave_5(&p, &cookie, CLAVE_2).await;
     for (idioma, ajuste, campo) in [
-        ("es", "Red WiFi 5 GHz", "Contraseña"),
+        ("es", "Red wifi 5 GHz", "Contraseña"),
         ("en", "5 GHz WiFi network", "Password"),
     ] {
         let con_idioma = format!("{cookie}; rp_lang={idioma}");
-        let h = ok(&p, "historial", json!({ "pagina": 1 }), &con_idioma).await;
+        let h = ok(&p, "history", json!({ "pagina": 1 }), &con_idioma).await;
         let c = h["entradas"]
             .as_array()
             .unwrap()
@@ -67,7 +61,7 @@ async fn historial_con_las_etiquetas_de_ajustes() {
             .unwrap();
         assert_eq!(c["campos"][0]["etiqueta"], campo, "{idioma}: {c}");
         assert_eq!(c["titulo"], ajuste, "{idioma}: {c}");
-        let pagina = html(&p, &con_idioma, "/historial").await;
+        let pagina = html(&p, &con_idioma, "/history").await;
         let fila = &pagina[pagina
             .find(&format!("id=\"cambio-{id}\""))
             .expect("la fila")..];
@@ -88,7 +82,7 @@ async fn historial_con_las_etiquetas_de_ajustes() {
     // Uno de la Biblioteca: el nombre técnico, solo en los detalles.
     let (status, body) = llamar(
         &p,
-        "preparar_cambio",
+        "prepare_change",
         json!({ "peticion": { "funcion": "cbSetUpnpCfg", "instancia": null,
                 "valores": [["adm_state", "1"]], "borrar": false } }),
         Some(&cookie),
@@ -98,7 +92,7 @@ async fn historial_con_las_etiquetas_de_ajustes() {
     let prep: Value = serde_json::from_str(&body).unwrap();
     let otro = ok(
         &p,
-        "confirmar_cambio",
+        "confirm_change",
         json!({ "token": prep["token"], "palabra": null }),
         &cookie,
     )
@@ -106,7 +100,7 @@ async fn historial_con_las_etiquetas_de_ajustes() {
     .as_i64()
     .unwrap();
     esperar_final(&p, &cookie, otro).await;
-    let pagina = html(&p, &cookie, "/historial").await;
+    let pagina = html(&p, &cookie, "/history").await;
     let fila = &pagina[pagina
         .find(&format!("id=\"cambio-{otro}\""))
         .expect("la fila")..];
@@ -155,7 +149,7 @@ async fn historial_sin_nombres_de_la_api_al_deshacer() {
     let (status, body) = preparar(&p, &cookie, "wifi.red_5", json!({ "nombre": "otra-red" })).await;
     assert_eq!(status, 200, "{body}");
     let id = aplicar_ajuste(&p, &cookie, &serde_json::from_str(&body).unwrap()).await;
-    let g = ok(&p, "deshacer_ajuste", json!({ "cambio": id }), &cookie).await;
+    let g = ok(&p, "undo_setting", json!({ "cambio": id }), &cookie).await;
     let deshecho = aplicar_ajuste(&p, &cookie, &g).await;
     let titulo: Option<String> = sqlx::query_scalar("SELECT titulo FROM changes WHERE id = ?")
         .bind(deshecho)
@@ -170,7 +164,7 @@ async fn historial_sin_nombres_de_la_api_al_deshacer() {
     // Uno de la Biblioteca, sin título.
     let (status, body) = llamar(
         &p,
-        "preparar_cambio",
+        "prepare_change",
         json!({ "peticion": { "funcion": "cbSetUpnpCfg", "instancia": null,
                 "valores": [["adm_state", "1"]], "borrar": false } }),
         Some(&cookie),
@@ -180,7 +174,7 @@ async fn historial_sin_nombres_de_la_api_al_deshacer() {
     let prep: Value = serde_json::from_str(&body).unwrap();
     let biblioteca = ok(
         &p,
-        "confirmar_cambio",
+        "confirm_change",
         json!({ "token": prep["token"], "palabra": null }),
         &cookie,
     )
@@ -194,14 +188,14 @@ async fn historial_sin_nombres_de_la_api_al_deshacer() {
             for (idioma, ajuste, campo, generico) in [
                 (
                     "es",
-                    "Red WiFi 5 GHz",
+                    "Red wifi 5 GHz",
                     "Nombre de la red",
                     "Cambio en el router",
                 ),
                 ("en", "5 GHz WiFi network", "Network name", "Router change"),
             ] {
                 let con_idioma = format!("{cookie}; rp_lang={idioma}");
-                let h = ok(p, "historial", json!({ "pagina": 1 }), &con_idioma).await;
+                let h = ok(p, "history", json!({ "pagina": 1 }), &con_idioma).await;
                 let c = h["entradas"]
                     .as_array()
                     .unwrap()
@@ -210,7 +204,7 @@ async fn historial_sin_nombres_de_la_api_al_deshacer() {
                     .unwrap();
                 assert_eq!(c["titulo"], ajuste, "{fase} {idioma}: {c}");
                 assert_eq!(c["campos"][0]["etiqueta"], campo, "{fase} {idioma}: {c}");
-                let pagina = html(p, &con_idioma, "/historial").await;
+                let pagina = html(p, &con_idioma, "/history").await;
                 for (n, esperado) in [(deshecho, ajuste), (biblioteca, generico)] {
                     let vista = a_la_vista(&fila_del_cambio(&pagina, n));
                     assert!(vista.contains(esperado), "{fase} {idioma} {n}: {vista}");

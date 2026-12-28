@@ -1,8 +1,7 @@
 # Historial de cambios y secretos revelados.
 historial-titulo = Historial
-historial-sub = Cambios hechos desde el panel y secretos revelados, del más reciente al más antiguo.
 historial-vacio = Todavía no hay cambios
-historial-vacio-sub = Aquí aparecerán los cambios que hagas desde el panel y los secretos que reveles.
+historial-vacio-sub = Aquí aparecerán los cambios que hagas desde el panel y las contraseñas que hayas mostrado.
 historial-pagina-vacia = No hay entradas en esta página.
 historial-volver-recientes = Volver a las más recientes
 historial-paginas = Páginas del historial
@@ -54,12 +53,12 @@ historial-paso-cancelado = cancelado
 nota-paso = paso { $n }: { $nota }
 nota-paso-nombre = paso { $n } ({ $nombre }): { $nota }
 nota-desconocida = algo no salió como se esperaba (más en «Detalles técnicos»)
-nota-verificacion-limitada = verificación limitada: el router no muestra los campos escritos
+nota-verificacion-limitada = no se ha podido comprobar del todo: el router no muestra lo que se escribió
 nota-reinicio-sin-respuesta = el router no respondió a la orden de reinicio
-nota-sin-confirmar = el router no confirmó la escritura
-nota-releido-aplicada = releído: aplicada
-nota-sin-campos-escritos = el router no muestra los campos escritos
-nota-sin-releer = tampoco se pudo releer
+nota-sin-confirmar = el router no confirmó el cambio
+nota-releido-aplicada = al volver a leerlo, ya estaba aplicado
+nota-sin-campos-escritos = el router no muestra lo que se escribió
+nota-sin-releer = tampoco se pudo volver a leer
 nota-wan-caida = la conexión a internet ya estaba caída antes del cambio: solo se vigila que el router responda
 nota-retomada = vigilancia retomada tras un reinicio del panel
 nota-sin-vigilancia = aplicado sin vigilancia: no afecta a la conexión del panel con el router
@@ -87,7 +86,7 @@ cambio-terminar-fallando = El router no respondió bien en la última comprobaci
 cambio-quitar-no-en-cola = Ese cambio ya no está esperando en la cola.
 cambio-quitar-otro-usuario = Solo quien lo puso en la cola puede quitarlo.
 cambio-error-internet-caida = se cayó la conexión a internet
-cambio-error-reinicio-sin-vuelta = el router no volvió tras el reinicio en { $s } s
+cambio-error-reinicio-sin-vuelta = el router no volvió a responder en los { $s } s siguientes al reinicio
 cambio-error-accion = una acción no se puede deshacer
 cambio-error-interrumpido = interrumpido por un reinicio del panel antes de terminar
 cambio-error-ningun-paso = no quedó ningún paso aplicado
@@ -99,3 +98,22 @@ cambio-error-sin-comprobar = interrumpido: no se puede comprobar cómo quedó el
 cambio-error-antes-de-aplicar = interrumpido antes de aplicar: el router tiene los valores anteriores
 cambio-error-sin-cambio = interrumpido: el router no muestra el cambio
 cambio-error-paso-ilegible = no se puede leer el paso guardado
+
+## Cambios de cuando el panel gestionaba las cuentas de la web del router
+# Ya no lo hace, pero el Historial guarda estas claves (y las `motivo-usuario-*`):
+# no se renombran ni se borran.
+ajuste-seguridad-usuarios_router-titulo = Cuentas de la web del router
+usuarios-router-error-protegido = Este usuario está protegido: es el que usa el panel para entrar en el router o la cuenta del operador. No se puede borrar ni cambiar desde aquí.
+usuarios-router-error-existe = Ya hay un usuario con ese nombre en el router.
+usuarios-router-error-nombre = El nombre tiene que tener de 4 a 20 letras sin tilde, números o «_», sin espacios.
+usuarios-router-error-no-existe = Ese usuario ya no está en el router: vuelve a leer la lista.
+usuarios-router-error-en-curso = Hay otro cambio en curso en el router: espera a que termine.
+usuarios-router-error-rechazado = El router no aceptó el cambio: el usuario sigue como estaba.
+usuarios-router-error-no-entra = El router respondió, pero el usuario no entra con la contraseña nueva. Prueba otra vez o cámbiala desde la web del router.
+usuarios-router-error-grupo = El usuario ya entra con la contraseña nueva, pero el router no muestra el tipo de cuenta pedido. Vuelve a leer la lista.
+usuarios-router-historial-nota = La contraseña nueva no se guarda en el panel: este cambio no se puede deshacer desde aquí.
+usuarios-router-error-uno-cada-vez = Los usuarios se borran de uno en uno.
+usuarios-router-error-nombre-baja = Ese nombre no se puede borrar desde el panel: lleva «:» o caracteres de control.
+usuarios-router-error-grupo-sistema = Ese tipo de cuenta es el del operador: elige Administrador o Usuario.
+usuarios-router-error-grupo-no-valido = Elige un tipo de cuenta: Administrador o Usuario.
+usuarios-router-nota-revertido = Se volvió a crear el usuario borrado con una contraseña nueva que el panel no guarda. En este router esa cuenta no puede entrar en la web; si necesitas otra contraseña, bórrala y créala de nuevo.

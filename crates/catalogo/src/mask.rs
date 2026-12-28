@@ -202,6 +202,10 @@ mod tests {
             "api_token",
             "admin_pwd",
             "wanppp",
+            // GPON del RTF8316VW.
+            "OnuHexPassword",
+            "OnuAsciiPassword",
+            "OnuRegId",
         ] {
             assert_eq!(m.nivel(n), Some(Nivel::Secreto), "{n} debería ser secreto");
             assert!(m.es_secreto(n) && m.es_protegido(n), "{n}");
@@ -217,6 +221,7 @@ mod tests {
             "connectionRequestUsername",
             "GponSerialNumber",
             "AcsSerialNumber",
+            "OnuSerialNumber",
             "directory_number",
             "call_forward_unconditional_number",
             "register_uri",

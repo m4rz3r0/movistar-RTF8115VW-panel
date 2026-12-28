@@ -1,23 +1,24 @@
 //! Lecturas del router para pintar páginas (Ajustes): una caché corta por
 //! lectura y la tanda que lee lo que falta en un solo turno del cliente.
 //!
-//! - **Solo para mostrar.** Lo que decide qué se escribe (el «antes» de
+//! - Solo para mostrar. Lo que decide qué se escribe (el «antes» de
 //!   `preparar_ajuste`, el gestor de cambios, el sondeo) lee siempre el
 //!   router con [`hgu::Client::call`], nunca de aquí.
-//! - **Caducidad corta** ([`CADUCIDAD_LECTURAS`]): un cambio hecho fuera del
-//!   panel (la app del operador, un reinicio) se ve como mucho tan tarde.
-//! - **Invalidación inmediata.** Cada entrada recuerda la generación con que
+//! - Caducidad corta ([`CADUCIDAD_LECTURAS`]): un cambio hecho fuera del
+//!   panel (la app del operador, un reinicio) se ve como mucho con ese
+//!   retraso.
+//! - Invalidación inmediata. Cada entrada recuerda la generación con que
 //!   empezó su lectura: la del propio caché ([`CacheLecturas::invalidar`],
 //!   que llama el gestor al verificar y al terminar un cambio) y el contador
-//!   de escrituras del cliente con que se lee ([`hgu::Client::escrituras`],
-//!   que cambia con cualquier escritura o reconfiguración). Si cualquiera de las dos cambió,
-//!   la entrada no vale (ni se guarda una lectura que empezó antes).
-//! - **Con los secretos, solo en memoria.** Las páginas
-//!   de Ajustes muestran el valor de sus secretos (censurado, con un ojo):
-//!   la respuesta se guarda tal cual la da el router, en memoria del
-//!   proceso y como mucho [`CADUCIDAD_LECTURAS`]. Nunca va a disco ni al
-//!   registro; quien la usa decide qué enseña (los secretos, solo en su
-//!   campo).
+//!   de escrituras del cliente ([`hgu::Client::escrituras`], que cambia con
+//!   cualquier escritura o reconfiguración). Si cambia cualquiera de las
+//!   dos, la entrada deja de valer (y no se guarda una lectura que empezó
+//!   antes).
+//! - Los secretos, solo en memoria. Las páginas de Ajustes muestran el
+//!   valor de sus secretos (censurado, con un ojo): la respuesta se guarda
+//!   tal cual la da el router, en memoria del proceso y como mucho
+//!   [`CADUCIDAD_LECTURAS`]. Nunca va a disco ni al registro; quien la usa
+//!   decide qué enseña (los secretos, solo en su campo).
 
 use hgu::xml::XmlNode;
 use std::{
@@ -193,8 +194,8 @@ impl CacheLecturas {
         );
     }
 
-    /// Las lecturas `claves` para mostrar, tal cual: las guardadas
-    /// que aún valen y, en una sola tanda (un turno de `hgu`: nadie llama al
+    /// Las lecturas `claves` para mostrar, tal cual: las guardadas que aún
+    /// valen y, en una sola tanda (un turno de `hgu`: nadie llama al
     /// router entre ellas), las que faltan. Las que fallan se registran (una
     /// vez cada una, aquí) y no se guardan.
     ///

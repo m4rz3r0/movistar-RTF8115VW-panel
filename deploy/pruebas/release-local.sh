@@ -21,10 +21,8 @@
 #    defecto 3502). El actualizador espera a /salud del panel de verdad.
 # 4. Comprueba lo desplegado (panel, site/, LICENSE, AVISO-LEGAL.md,
 #    deploy/linux/README.md), que el panel sirve su web desde site/, que no
-#    atiende RP_E2E_VIGILANCIA_S (la vigilancia corta de las pruebas, que
-#    solo existe con debug-assertions) ni RP_E2E_HABILITAR_TODO (lo no
-#    comprobado en el router real, también solo con debug-assertions) y que
-#    --comprobar dice que está al día.
+#    atiende RP_E2E_HABILITAR_TODO (lo no comprobado en el router real, que
+#    solo existe con debug-assertions) y que --comprobar dice que está al día.
 #
 # Necesita el panel compilado: RP_PRUEBA_PANEL (por defecto
 # target/release/panel) y RP_PRUEBA_SITE (por defecto target/site), de
@@ -180,7 +178,6 @@ RP_DB=$DATOS/panel.db
 RP_HISTORY_KEY=$DATOS/history.key
 RP_ORIGIN=http://localhost:$PUERTO_PANEL
 RP_LOG=warn
-RP_E2E_VIGILANCIA_S=1
 RP_E2E_HABILITAR_TODO=1
 EOF
 # start: el entorno de la unidad desplegada (Environment=), luego el fichero
@@ -246,13 +243,11 @@ cmp -s "$PANEL" "$PREFIJO/current/panel" || fallo "el panel desplegado no es el 
 if ! curl -fsS -m 5 "http://127.0.0.1:$PUERTO_PANEL/salud" | grep -q '"ok":true'; then
 	fallo "el panel desplegado no responde en /salud"
 fi
-# Release no tiene debug-assertions: la vigilancia corta de las pruebas no
-# se activa (el binario de depuración lo anuncia por la salida de error).
+# Release no tiene debug-assertions: no habilita todo para las pruebas (el
+# binario de depuración lo anuncia por la salida de error).
 # Sin su registro no se puede saber: también es un fallo.
 if [ ! -f "$TMP/panel.log" ]; then
-	fallo "falta el registro del panel ($TMP/panel.log): no se puede comprobar RP_E2E_VIGILANCIA_S"
-elif grep -q 'vigilancia de pruebas' "$TMP/panel.log"; then
-	fallo "el panel release atiende RP_E2E_VIGILANCIA_S (¿debug-assertions en [profile.release]?)"
+	fallo "falta el registro del panel ($TMP/panel.log): no se puede comprobar RP_E2E_HABILITAR_TODO"
 elif grep -q 'todo habilitado para las pruebas' "$TMP/panel.log"; then
 	fallo "el panel release atiende RP_E2E_HABILITAR_TODO (¿debug-assertions en [profile.release]?)"
 fi

@@ -15,8 +15,8 @@
 # posición, que no tiene por qué ser el id con que se escriben.
 #
 # Encender o apagar una red es `activa` (`adm_state`), en la tarjeta básica.
-# Comprobado en el router real: con las redes apagadas, todos
-# los puntos de acceso traen `adm_state=0` y `opr_status=0` mientras las
+# Comprobado en el router real: con las redes apagadas, todos los puntos de
+# acceso traen `adm_state=0` y `opr_status=0` mientras las
 # radios siguen con `radio_adm_state=1` y `radio_opr_status=1`: `adm_state`
 # enciende o apaga la red y `opr_status` dice si de verdad emite (de ahí la
 # insignia de la tarjeta).
@@ -65,6 +65,11 @@ ademas = [{ parametro = "encryption", lee = "encryption" }]
 opciones = [
   { valor = "3", clave = "wpa2", recomendada = true, ademas = { encryption = "4" }, fuentes = ["nsa-red-casa", "cisa-red-casa", "incibe-wifi"], respaldo = "consenso" },
   { valor = "0", clave = "abierta", aviso = "wifi_abierta", ademas = { encryption = "0" } },
+  # Del RTF8316VW: se ven, pero no se escriben (sin comprobar).
+  { valor = "11", clave = "wpa2_wpa3", solo_leer = true },
+  { valor = "10", clave = "wpa3", solo_leer = true },
+  { valor = "8", clave = "owe", solo_leer = true },
+  { valor = "9", clave = "abierta_owe", aviso = "wifi_abierta", solo_leer = true },
 ]
 seguridad = true
 
@@ -135,7 +140,11 @@ validar = { min = 1, max = 64 }
 id = "pmf"
 lee = "wifi_pmf"
 tipo = "opcion"
-opciones = [{ valor = "0", clave = "desactivada" }]
+opciones = [
+  { valor = "0", clave = "desactivada" },
+  { valor = "1", clave = "opcional" },
+  { valor = "2", clave = "obligatoria" },
+]
 solo_lectura = "ajuste-wifi-red_24_avanzado-pmf-motivo"
 
 # Bloqueo del WPS: lo pone el router; el panel solo lo enseña. El método
@@ -147,9 +156,9 @@ lee = "wps_setup_lock"
 tipo = "booleano"
 solo_lectura = "ajuste-wifi-red_24_avanzado-wps_bloqueo-motivo"
 
-# Cada cuánto renueva el router la clave de grupo, en segundos. Ya viajaba
-# en toda escritura de la red con su valor leído; aquí se puede elegir.
-# Si el router real no lo acepta, pasa a `solo_lectura` con su motivo.
+# Cada cuánto renueva el router la clave de grupo, en segundos. Viaja en
+# toda escritura de la red (con su valor leído si no se cambia). Si el
+# router real no lo acepta, pasa a `solo_lectura` con su motivo.
 [[ajuste.campo]]
 id = "renovacion_clave"
 escribe = { funcion = "cbSetWifiAccPt", parametro = "regen_key_interval" }
@@ -205,6 +214,11 @@ ademas = [{ parametro = "encryption", lee = "encryption" }]
 opciones = [
   { valor = "3", clave = "wpa2", recomendada = true, ademas = { encryption = "4" }, fuentes = ["nsa-red-casa", "cisa-red-casa", "incibe-wifi"], respaldo = "consenso" },
   { valor = "0", clave = "abierta", aviso = "wifi_abierta", ademas = { encryption = "0" } },
+  # Del RTF8316VW: se ven, pero no se escriben (sin comprobar).
+  { valor = "11", clave = "wpa2_wpa3", solo_leer = true },
+  { valor = "10", clave = "wpa3", solo_leer = true },
+  { valor = "8", clave = "owe", solo_leer = true },
+  { valor = "9", clave = "abierta_owe", aviso = "wifi_abierta", solo_leer = true },
 ]
 seguridad = true
 
@@ -275,7 +289,11 @@ validar = { min = 1, max = 64 }
 id = "pmf"
 lee = "wifi_pmf"
 tipo = "opcion"
-opciones = [{ valor = "0", clave = "desactivada" }]
+opciones = [
+  { valor = "0", clave = "desactivada" },
+  { valor = "1", clave = "opcional" },
+  { valor = "2", clave = "obligatoria" },
+]
 solo_lectura = "ajuste-wifi-red_5_avanzado-pmf-motivo"
 
 # Bloqueo del WPS: lo pone el router; el panel solo lo enseña. El método
@@ -287,9 +305,9 @@ lee = "wps_setup_lock"
 tipo = "booleano"
 solo_lectura = "ajuste-wifi-red_5_avanzado-wps_bloqueo-motivo"
 
-# Cada cuánto renueva el router la clave de grupo, en segundos. Ya viajaba
-# en toda escritura de la red con su valor leído; aquí se puede elegir.
-# Si el router real no lo acepta, pasa a `solo_lectura` con su motivo.
+# Cada cuánto renueva el router la clave de grupo, en segundos. Viaja en
+# toda escritura de la red (con su valor leído si no se cambia). Si el
+# router real no lo acepta, pasa a `solo_lectura` con su motivo.
 [[ajuste.campo]]
 id = "renovacion_clave"
 escribe = { funcion = "cbSetWifiAccPt", parametro = "regen_key_interval" }
@@ -345,6 +363,11 @@ ademas = [{ parametro = "encryption", lee = "encryption" }]
 opciones = [
   { valor = "3", clave = "wpa2", recomendada = true, ademas = { encryption = "4" }, fuentes = ["nsa-red-casa", "cisa-red-casa", "incibe-wifi"], respaldo = "consenso" },
   { valor = "0", clave = "abierta", aviso = "wifi_abierta", ademas = { encryption = "0" } },
+  # Del RTF8316VW: se ven, pero no se escriben (sin comprobar).
+  { valor = "11", clave = "wpa2_wpa3", solo_leer = true },
+  { valor = "10", clave = "wpa3", solo_leer = true },
+  { valor = "8", clave = "owe", solo_leer = true },
+  { valor = "9", clave = "abierta_owe", aviso = "wifi_abierta", solo_leer = true },
 ]
 seguridad = true
 
@@ -420,7 +443,11 @@ validar = { min = 1, max = 64 }
 id = "pmf"
 lee = "wifi_pmf"
 tipo = "opcion"
-opciones = [{ valor = "0", clave = "desactivada" }]
+opciones = [
+  { valor = "0", clave = "desactivada" },
+  { valor = "1", clave = "opcional" },
+  { valor = "2", clave = "obligatoria" },
+]
 solo_lectura = "ajuste-wifi-invitados_avanzado-pmf-motivo"
 
 # Bloqueo del WPS: lo pone el router; el panel solo lo enseña. El método
@@ -432,9 +459,9 @@ lee = "wps_setup_lock"
 tipo = "booleano"
 solo_lectura = "ajuste-wifi-invitados_avanzado-wps_bloqueo-motivo"
 
-# Cada cuánto renueva el router la clave de grupo, en segundos. Ya viajaba
-# en toda escritura de la red con su valor leído; aquí se puede elegir.
-# Si el router real no lo acepta, pasa a `solo_lectura` con su motivo.
+# Cada cuánto renueva el router la clave de grupo, en segundos. Viaja en
+# toda escritura de la red (con su valor leído si no se cambia). Si el
+# router real no lo acepta, pasa a `solo_lectura` con su motivo.
 [[ajuste.campo]]
 id = "renovacion_clave"
 escribe = { funcion = "cbSetWifiAccPt", parametro = "regen_key_interval" }
@@ -513,6 +540,9 @@ tipo = "opcion"
 opciones = [
   { valor = "14", clave = "bgn", recomendada = true, respaldo = "criterio" },
   { valor = "12", clave = "gn" },
+  # Del RTF8316VW (WiFi 6 y WiFi 7): se ven, pero no se escriben.
+  { valor = "32", clave = "ax", solo_leer = true },
+  { valor = "110", clave = "be", solo_leer = true },
 ]
 
 [[ajuste]]
@@ -552,6 +582,8 @@ opciones = [
   { valor = "1", clave = "mhz_20" },
   { valor = "2", clave = "mhz_40" },
   { valor = "3", clave = "mhz_80", recomendada = true, respaldo = "criterio" },
+  # Del RTF8316VW: se ve, pero no se escribe.
+  { valor = "4", clave = "mhz_160", solo_leer = true },
 ]
 
 [[ajuste]]
@@ -582,6 +614,9 @@ tipo = "opcion"
 opciones = [
   { valor = "25", clave = "anac", recomendada = true, respaldo = "criterio" },
   { valor = "9", clave = "an" },
+  # Del RTF8316VW (WiFi 6 y WiFi 7): se ven, pero no se escriben.
+  { valor = "57", clave = "anacax", solo_leer = true },
+  { valor = "121", clave = "be", solo_leer = true },
 ]
 
 [[ajuste.campo]]
@@ -593,7 +628,7 @@ recomendado = "true"
 respaldo = "criterio"
 
 # Elementos de la pestaña: cada red junta su tarjeta básica y la avanzada;
-# cada radio, igual. Los datos son los seis de la tarjeta (spec §5.1).
+# cada radio, igual. Los datos son los seis de la tarjeta.
 [[elemento]]
 id = "red-24"
 tema = "wifi"
@@ -644,7 +679,7 @@ datos = ["wifi.radio_5.canal", "wifi.radio_5.ancho", "wifi.radio_5_avanzado.pote
          "wifi.radio_5_avanzado.modo"]
 estado = "derivado:estado_red"
 
-# Acciones sobre varias redes a la vez (spec §5.5).
+# Acciones sobre varias redes a la vez.
 [[accion]]
 id = "encender"
 tema = "wifi"

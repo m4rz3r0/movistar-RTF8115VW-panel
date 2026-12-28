@@ -139,6 +139,27 @@ fn claves_usadas_existen() {
     assert!(faltan.is_empty(), "claves que no existen: {faltan:#?}");
 }
 
+/// Los motivos de los errores (`crates/panel/src/changes/motivo.rs`) son
+/// constantes con su clave, no llamadas a `t!`: cada `"motivo-…"` del panel
+/// existe (salvo la marca de un motivo compuesto, que no se traduce).
+#[test]
+fn motivos_usados_existen() {
+    let claves = claves_es();
+    let motivo = Regex::new(r#""(motivo-[a-z0-9-]+)""#).unwrap();
+    let mut usados = 0;
+    let mut faltan = Vec::new();
+    for (ruta, fuente) in fuentes_panel() {
+        for c in motivo.captures_iter(&sin_pruebas(&fuente)) {
+            usados += 1;
+            if &c[1] != "motivo-nota" && !claves.contains(&c[1]) {
+                faltan.push(format!("{}: {}", ruta.display(), &c[1]));
+            }
+        }
+    }
+    assert!(usados > 50, "el panel no usa los motivos ({usados})");
+    assert!(faltan.is_empty(), "motivos que no existen: {faltan:#?}");
+}
+
 /// `fuente` sin los elementos marcados `#[cfg(test)]` (de la marca a la
 /// llave que cierra el elemento): los datos de prueba no son la interfaz.
 fn sin_pruebas(fuente: &str) -> String {

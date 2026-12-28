@@ -95,7 +95,6 @@ pub fn comprobar(c: &CatalogoAjustes, f: &Catalogo, m: &Mascara) -> Vec<String> 
     fallos
 }
 
-/// Identificador válido como trozo de una clave de traducción.
 fn es_nombre(s: &str) -> bool {
     !s.is_empty()
         && s.bytes()
@@ -330,6 +329,19 @@ fn comprobar_id_de_lista(a: &Ajuste, func: &Funcion, m: &Mascara, fallos: &mut V
     }
 }
 
+/// ¿Acepta el gestor el parámetro `p` vacío? Lo marca el catálogo
+/// (`vacio`), o lo admite su tipo: un texto sin longitud mínima, unos bytes
+/// en hexadecimal o una opción vacía.
+fn admite_vacio(p: &Parametro) -> bool {
+    let por_tipo = match p.tipo {
+        TipoParam::Text => true,
+        TipoParam::Hex => true,
+        TipoParam::Enum => p.opciones.iter().any(|(o, _)| o.trim().is_empty()),
+        _ => false,
+    };
+    p.vacio || (por_tipo && p.longitud.as_ref().is_none_or(|l| l.admite("")))
+}
+
 fn comprobar_campo(a: &Ajuste, c: &Campo, f: &Catalogo, m: &Mascara, fallos: &mut Vec<String>) {
     let donde = format!("{}.{}", a.id, c.id);
     let mut mal = |msg: String| fallos.push(format!("{donde}: {msg}"));
@@ -345,13 +357,18 @@ fn comprobar_campo(a: &Ajuste, c: &Campo, f: &Catalogo, m: &Mascara, fallos: &mu
     if c.lee.trim().is_empty() {
         mal("`lee` vacío".into());
     }
+    if c.lee_tambien.iter().any(|l| l.trim().is_empty()) {
+        mal("`lee_tambien` con un nombre vacío".into());
+    }
     let campo_secreto = c.tipo == TipoCampo::Secreto;
-    // 5. Lo que se lee de un elemento secreto no sale del servidor.
-    if m.es_secreto(&c.lee) && !campo_secreto {
-        mal(format!(
-            "el elemento leído {} es secreto y el campo no es `secreto`",
-            c.lee
-        ));
+    // 5. Lo que se lee de un elemento secreto no sale del servidor (tampoco
+    // con el nombre que le da otro modelo).
+    for l in std::iter::once(&c.lee).chain(&c.lee_tambien) {
+        if m.es_secreto(l) && !campo_secreto {
+            mal(format!(
+                "el elemento leído {l} es secreto y el campo no es `secreto`"
+            ));
+        }
     }
     comprobar_forma(c, &mut mal);
 
@@ -420,10 +437,20 @@ fn comprobar_campo(a: &Ajuste, c: &Campo, f: &Catalogo, m: &Mascara, fallos: &mu
             c.tipo, p.nombre, p.tipo
         ));
     }
+    // Un campo `opcional` se manda vacío: el parámetro tiene que admitirlo
+    // (el gestor valida con el catálogo), por su tipo o con `vacio`.
+    if c.opcional && !admite_vacio(p) {
+        mal(format!(
+            "`opcional` sobre {}, que no admite vacío (falta `vacio = true` en el catálogo)",
+            p.nombre
+        ));
+    }
     // 6. Valores dentro del enum (y enteros en un `int`).
     match c.tipo {
         TipoCampo::Opcion => {
-            for o in &c.opciones {
+            // Los valores de otro modelo no están en el catálogo del
+            // modelo probado: no se escriben.
+            for o in c.opciones.iter().filter(|o| !o.solo_leer) {
                 comprobar_valor(p, &o.valor, &mut mal);
             }
         }
@@ -531,10 +558,16 @@ fn comprobar_forma(c: &Campo, mal: &mut impl FnMut(String)) {
         if o.aviso.as_deref().is_some_and(|av| !es_nombre(av)) {
             mal(format!("aviso no válido en la opción {}", o.clave));
         }
+        if o.solo_leer && o.recomendada {
+            mal(format!(
+                "la opción {} es `solo_leer` y recomendada",
+                o.clave
+            ));
+        }
         for ad in c
             .ademas
             .iter()
-            .filter(|ad| !o.ademas.contains_key(&ad.parametro))
+            .filter(|ad| !o.solo_leer && !o.ademas.contains_key(&ad.parametro))
         {
             mal(format!(
                 "la opción {} no da valor a {}",

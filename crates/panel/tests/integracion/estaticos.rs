@@ -101,7 +101,7 @@ async fn paginas_sin_cache() {
     let resp = get(&p.app, "/login").await;
     assert_eq!(resp.status(), 200);
     assert_eq!(cabecera(&resp, header::CACHE_CONTROL), "no-store");
-    let resp = crate::comun::get_con_cookie(&p.app, "/ajustes/internet", &cookie).await;
+    let resp = crate::comun::get_con_cookie(&p.app, "/settings/internet", &cookie).await;
     assert_eq!(resp.status(), 200);
     assert_eq!(cabecera(&resp, header::CACHE_CONTROL), "no-store");
 }
@@ -126,26 +126,97 @@ async fn la_pagina_pide_los_ficheros_con_hash() {
 }
 
 /// Un 304 (el navegador ya lo tiene) repite la caché y el `Vary` del 200.
-/// El manejador de ficheros de Leptos no contesta 304 (no le pasa las
-/// cabeceras condicionales a `ServeDir`), así que se prueba la capa sola,
-/// delante de una ruta que contesta 304.
 #[tokio::test]
 async fn el_304_repite_la_cache() {
-    use axum::{Router, http::StatusCode, middleware, routing::get as ruta};
-    let app = Router::new()
-        .route("/pkg/{f}", ruta(|| async { StatusCode::NOT_MODIFIED }))
-        .layer(middleware::from_fn(panel::estaticos::cabeceras));
-    let resp = get(&app, &format!("/pkg/panel.{HASH}.css")).await;
-    assert_eq!(resp.status(), 304);
-    assert_eq!(
-        cabecera(&resp, header::CACHE_CONTROL),
-        "public, max-age=31536000, immutable"
-    );
-    assert!(
-        cabecera(&resp, header::VARY)
-            .to_lowercase()
-            .contains("accept-encoding")
-    );
-    let resp = get(&app, "/pkg/panel.css").await;
-    assert_eq!(cabecera(&resp, header::CACHE_CONTROL), "no-cache");
+    let p = PanelPrueba::nuevo().arrancar().await;
+    web_con_hash(&p);
+    for (uri, cache) in [
+        (
+            format!("/pkg/panel.{HASH}.css"),
+            "public, max-age=31536000, immutable",
+        ),
+        ("/pkg/panel.css".to_owned(), "no-cache"),
+    ] {
+        let resp = get(&p.app, &uri).await;
+        let fecha = cabecera(&resp, header::LAST_MODIFIED);
+        let resp = send(
+            &p.app,
+            Request::get(&uri)
+                .header(header::IF_MODIFIED_SINCE, fecha)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await;
+        assert_eq!(resp.status(), 304, "{uri}");
+        assert_eq!(cabecera(&resp, header::CACHE_CONTROL), cache, "{uri}");
+        assert!(
+            cabecera(&resp, header::VARY)
+                .to_lowercase()
+                .contains("accept-encoding"),
+            "{uri}"
+        );
+    }
+}
+
+/// Las fuentes y el icono también se guardan, y son públicos (los pide
+/// `/login`). Lo que no existe, ni se guarda ni pide sesión.
+#[tokio::test]
+async fn fuentes_e_icono_con_cache() {
+    let p = PanelPrueba::nuevo().arrancar().await;
+    for (uri, estado, cache) in [
+        (
+            "/fonts/inter-var.woff2",
+            200,
+            "public, max-age=31536000, immutable",
+        ),
+        ("/icono.svg", 200, "public, max-age=86400"),
+        ("/fonts/no-existe.woff2", 404, ""),
+        ("/fonts/", 404, ""),
+    ] {
+        let resp = get(&p.app, uri).await;
+        assert_eq!(resp.status(), estado, "{uri}");
+        assert_eq!(cabecera(&resp, header::CACHE_CONTROL), cache, "{uri}");
+    }
+    // Sin fecha: la de un paquete es siempre la misma y no vale para comparar.
+    let icono = get(&p.app, "/icono.svg").await;
+    assert_eq!(cabecera(&icono, header::CONTENT_TYPE), "image/svg+xml");
+    assert!(!icono.headers().contains_key(header::LAST_MODIFIED));
+}
+
+/// Un fichero no toca las cabeceras de una página a medio hacer en su mismo
+/// hilo. El manejador de ficheros de Leptos se las quitaba: la página salía
+/// sin su nonce y el navegador no ejecutaba nada.
+#[tokio::test]
+async fn un_fichero_no_quita_las_cabeceras_a_una_pagina_a_medias() {
+    use axum::http::HeaderValue;
+    use leptos::prelude::{Owner, provide_context};
+    use leptos_axum::ResponseOptions;
+
+    let p = PanelPrueba::nuevo().arrancar().await;
+    for uri in ["/pkg/panel.css", "/fonts/inter-var.woff2", "/icono.svg"] {
+        // La página a medias: su dueño reactivo es el que queda en el hilo.
+        let pagina = Owner::new();
+        pagina.set();
+        let opciones = ResponseOptions::default();
+        opciones.insert_header(
+            header::CONTENT_SECURITY_POLICY,
+            HeaderValue::from_static("script-src 'nonce-de-la-pagina'"),
+        );
+        provide_context(opciones.clone());
+
+        let resp = get(&p.app, uri).await;
+        assert_eq!(resp.status(), 200, "{uri}");
+        let csp = cabecera(&resp, header::CONTENT_SECURITY_POLICY);
+        assert!(!csp.contains("nonce"), "{uri}: {csp}");
+        assert!(
+            opciones
+                .0
+                .read()
+                .unwrap()
+                .headers
+                .contains_key(header::CONTENT_SECURITY_POLICY),
+            "{uri} se llevó las cabeceras de la página"
+        );
+        pagina.unset();
+    }
 }

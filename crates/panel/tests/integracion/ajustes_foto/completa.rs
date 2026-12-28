@@ -23,7 +23,7 @@ async fn foto_antigua(p: &Panel) {
 async fn la_foto_trae_cada_instancia() {
     let (p, cookie) = PanelPrueba::nuevo().arrancar_con_gestor().await;
     tomar_foto(&p).await;
-    let c = ok(&p, "comparar_con_partida", json!({}), &cookie).await;
+    let c = ok(&p, "compare_with_baseline", json!({}), &cookie).await;
     let sin_dato = c["sin_dato"].as_array().unwrap();
     for ajuste in [
         "ajuste-wifi-red_24",
@@ -41,7 +41,7 @@ async fn la_foto_trae_cada_instancia() {
     // Cambiar la red de 2,4 GHz es una diferencia suya, no de la de 5 GHz.
     escribir_punto(&p, "0", &[("ssid", "casa-24")]).await;
     p.state.lecturas.invalidar();
-    let c = ok(&p, "comparar_con_partida", json!({}), &cookie).await;
+    let c = ok(&p, "compare_with_baseline", json!({}), &cookie).await;
     assert_eq!(c["diferencias"].as_array().unwrap().len(), 1, "{c}");
     let d = &del_ajuste(&c, "wifi.red_24")[0]["cambio"]["Valor"];
     assert_eq!(d["partida"]["valor"], json!({ "Texto": "RED-2" }), "{c}");
@@ -49,13 +49,13 @@ async fn la_foto_trae_cada_instancia() {
     // Y se vuelve a él.
     let g = ok(
         &p,
-        "preparar_volver_a_partida",
+        "prepare_restore_baseline",
         json!({ "ajuste": "wifi.red_24", "campo": "nombre", "instancia": null }),
         &cookie,
     )
     .await;
     aplicar_ajuste(&p, &cookie, &g).await;
-    let c = ok(&p, "comparar_con_partida", json!({}), &cookie).await;
+    let c = ok(&p, "compare_with_baseline", json!({}), &cookie).await;
     assert_eq!(c["diferencias"], json!([]), "{c}");
 }
 
@@ -65,7 +65,7 @@ async fn la_foto_trae_cada_instancia() {
 async fn foto_antigua_sin_dato() {
     let (p, cookie) = PanelPrueba::nuevo().arrancar_con_gestor().await;
     foto_antigua(&p).await;
-    let c = ok(&p, "comparar_con_partida", json!({}), &cookie).await;
+    let c = ok(&p, "compare_with_baseline", json!({}), &cookie).await;
     let sin_dato = c["sin_dato"].as_array().unwrap();
     for ajuste in ["ajuste-wifi-red_24", "ajuste-red_local-reservas"] {
         assert!(sin_dato.contains(&json!(ajuste)), "{ajuste}: {c}");
@@ -85,9 +85,9 @@ async fn foto_ilegible_lo_dice() {
     fotos::guardar(&p.state.db, &otra, TipoFoto::Partida, &foto.contenido)
         .await
         .unwrap();
-    let (status, body) = llamar(&p, "comparar_con_partida", json!({}), Some(&cookie)).await;
+    let (status, body) = llamar(&p, "compare_with_baseline", json!({}), Some(&cookie)).await;
     assert_eq!(status, 500, "{body}");
-    assert!(body.contains("ya no tiene la clave"), "{body}");
+    assert!(body.contains(&es("ajustes-foto-error-cifrado")), "{body}");
     assert!(!body.contains("RP_HISTORY_KEY"), "{body}");
     let (status, body) = volver(&p, Some(&cookie), "puertos.upnp", Some("activo"), None).await;
     assert_eq!(status, 500, "{body}");
@@ -126,7 +126,7 @@ solo_lectura = "motivo"
 async fn una_ip_fija_dice_cual_es() {
     let (p, cookie) = PanelPrueba::nuevo().arrancar_con_gestor().await;
     tomar_foto(&p).await;
-    let tema = ok(&p, "leer_tema", json!({ "tema": "red_local" }), &cookie).await;
+    let tema = ok(&p, "get_topic", json!({ "tema": "red_local" }), &cookie).await;
     let reservas = crate::comun::ajustes_de(&tema)
         .into_iter()
         .find(|a| a["id"] == "red_local.reservas")
@@ -144,14 +144,14 @@ async fn una_ip_fija_dice_cual_es() {
         .to_owned();
     let g = ok(
         &p,
-        "preparar_ajuste",
+        "prepare_setting",
         json!({ "p": { "ajuste": "red_local.reservas", "instancia": primera["id"], "borrar": false,
                        "valores": { "ip": "192.168.1.81" }, "esperados": { "mac": mac } } }),
         &cookie,
     )
     .await;
     aplicar_ajuste(&p, &cookie, &g).await;
-    let c = ok(&p, "comparar_con_partida", json!({}), &cookie).await;
+    let c = ok(&p, "compare_with_baseline", json!({}), &cookie).await;
     let d = del_ajuste(&c, "red_local.reservas");
     assert_eq!(d.len(), 1, "{c}");
     assert_eq!(d[0]["cambio"]["Valor"]["partida"]["id"], "ip");

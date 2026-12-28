@@ -1,16 +1,8 @@
-//! Tabla genérica, densa y legible, con desplazamiento horizontal propio
-//! (`.tabla-scroll`) para que la página nunca lo tenga.
-//!
-//! Los secretos no llegan nunca a la tabla: [`Celda::Secreto`] no lleva valor
-//! y se pinta como `<span class="secreto">••••••</span>`.
+//! Tabla de datos con desplazamiento horizontal propio (`.tabla-scroll`):
+//! la página nunca lo tiene.
 
 use crate::t;
-use crate::ui::comun::{EstadoVisual, IconoEmision, Insignia};
-use crate::ui::{Estado, IconosOcultos};
 use leptos::prelude::*;
-
-/// Lo que se muestra en lugar de un valor secreto.
-pub const MASCARA: &str = "••••••";
 
 /// Columna: título y alineación (las numéricas, a la derecha y con cifras
 /// tabulares).
@@ -40,17 +32,8 @@ impl Columna {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Celda {
     Texto(String),
-    /// Identificadores técnicos (IP, MAC, nombres de función) en monoespaciada.
-    Mono(String),
     /// Número ya formateado (cifras tabulares).
     Numero(String),
-    /// Valor secreto: no se transporta, solo se indica que existe.
-    Secreto,
-    /// Estado con icono y texto.
-    Estado(Estado, String),
-    /// Red WiFi: el icono de emisión del color de su estado y el SSID en
-    /// monoespaciada. Bajo [`IconosOcultos`] (modo «texto»), sin icono.
-    Red(EstadoVisual, String),
     /// Sin valor («—»).
     Vacia,
 }
@@ -58,29 +41,7 @@ pub enum Celda {
 fn celda(c: Celda) -> AnyView {
     match c {
         Celda::Texto(t) => t.into_any(),
-        Celda::Mono(t) => view! { <span class="mono">{t}</span> }.into_any(),
         Celda::Numero(t) => view! { <span class="cifras">{t}</span> }.into_any(),
-        Celda::Secreto => view! {
-            <span class="secreto">{MASCARA}</span>
-            <span class="solo-lector">{t!("comun-valor-oculto")}</span>
-        }
-        .into_any(),
-        Celda::Estado(estado, texto) => {
-            view! { <Insignia estado=estado.into() texto /> }.into_any()
-        }
-        Celda::Red(estado, ssid) => {
-            let ocultos = use_context::<IconosOcultos>().map(|o| o.0);
-            let icono = move || {
-                (!ocultos.is_some_and(|o| o.get())).then(|| view! { <IconoEmision estado /> })
-            };
-            view! {
-                <span class="celda-red">
-                    {icono}
-                    <span class="mono">{ssid}</span>
-                </span>
-            }
-            .into_any()
-        }
         Celda::Vacia => view! {
             <span class="vacia" aria-hidden="true">"—"</span>
             <span class="solo-lector">{t!("comun-sin-valor")}</span>
@@ -177,17 +138,6 @@ mod tests {
     }
 
     #[test]
-    fn secretos_enmascarados() {
-        let h = html(
-            vec![Columna::new("Red"), Columna::new("Clave")],
-            vec![vec![Celda::Texto("MiWifi".into()), Celda::Secreto]],
-        );
-        assert!(h.contains("<span class=\"secreto\">••••••</span>"), "{h}");
-        assert!(h.contains("MiWifi"), "{h}");
-        assert!(h.contains("class=\"tabla-scroll\""), "{h}");
-    }
-
-    #[test]
     fn columnas_numericas_alineadas_y_tabla_vacia() {
         let h = html(
             vec![Columna::new("Hora"), Columna::numerica("Bajada")],
@@ -234,30 +184,15 @@ mod tests {
     }
 
     #[test]
-    fn red_con_su_icono_de_emision_y_desplazable_con_el_teclado() {
+    fn desplazable_con_el_teclado() {
         let h = html(
-            vec![Columna::new("SSID")],
-            vec![vec![Celda::Red(EstadoVisual::Emite, "RED-1".into())]],
+            vec![Columna::new("Hora")],
+            vec![vec![Celda::Texto("14:00".into())]],
         );
-        assert!(h.contains("emision emision-ok"), "{h}");
-        assert!(h.contains("<span class=\"mono\">RED-1</span>"), "{h}");
         // La tabla puede desplazarse a lo ancho: se alcanza con el teclado.
         assert!(
             h.contains(r#"<div tabindex="0" class="tabla-scroll">"#),
             "{h}"
         );
-        // En el modo «texto» (iconos ocultos), solo el SSID.
-        let h = Owner::new().with(|| {
-            provide_context(IconosOcultos(Signal::stored(true)));
-            view! {
-                <Tabla
-                    columnas=vec![Columna::new("SSID")]
-                    filas=vec![vec![Celda::Red(EstadoVisual::Apagada, "RED-1".into())]]
-                />
-            }
-            .to_html()
-        });
-        assert!(!h.contains("<svg"), "{h}");
-        assert!(h.contains("RED-1"), "{h}");
     }
 }

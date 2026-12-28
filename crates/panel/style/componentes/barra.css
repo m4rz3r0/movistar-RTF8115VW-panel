@@ -13,7 +13,6 @@
   gap: var(--esp-2);
   margin-bottom: 14px;
   padding: var(--esp-2) 10px var(--esp-2) 14px;
-  border: 1px solid var(--acento-borde);
   border-radius: 12px;
   background: var(--sup);
   box-shadow: 0 8px 24px rgb(0 0 0 / 0.25);

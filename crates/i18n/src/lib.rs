@@ -35,6 +35,7 @@ macro_rules! locales {
 locales!(
     "comun",
     "login",
+    "casa",
     "estado",
     "historial",
     "biblioteca",
@@ -51,7 +52,8 @@ locales!(
     "ajustes-sistema",
     "cortafuegos",
     "mejoras",
-    "fuentes"
+    "fuentes",
+    "motivos"
 );
 
 /// Idioma de la interfaz.
@@ -143,6 +145,12 @@ fn construir(idioma: Idioma) -> Bundle {
     let langid: LanguageIdentifier = idioma.codigo().parse().expect("código de idioma válido");
     let mut b = FluentBundle::new_concurrent(vec![langid]);
     b.set_use_isolating(false);
+    if let Err(e) = b.add_function("LAS", |valores, _| match valores {
+        [FluentValue::String(h)] => con_articulo(h).into(),
+        _ => FluentValue::Error,
+    }) {
+        avisar(&format!("i18n: {e:?}"));
+    }
     for fuente in idioma.fuentes() {
         let recurso = FluentResource::try_new((*fuente).to_owned()).unwrap_or_else(|(r, e)| {
             avisar(&format!(
@@ -159,6 +167,12 @@ fn construir(idioma: Idioma) -> Bundle {
         }
     }
     b
+}
+
+/// «la 1:05», «las 10:30»: `{ LAS($hora) }` en los textos en español.
+fn con_articulo(hora: &str) -> String {
+    let una = hora.trim_start_matches('0').starts_with("1:");
+    format!("{} {hora}", if una { "la" } else { "las" })
 }
 
 /// Texto de `clave` en `idioma`, con sus argumentos. Si falta, el español
@@ -264,6 +278,22 @@ mod tests {
         assert_eq!(t(Idioma::En, 5), "Page 1 of 1 · 5 entries");
         assert_eq!(t(Idioma::Es, 1), "Página 1 de 1 · 1 entrada");
         assert_eq!(t(Idioma::Es, 5), "Página 1 de 1 · 5 entradas");
+    }
+
+    #[test]
+    fn la_una_y_las_demas() {
+        for (hora, dice) in [
+            ("1:05", "la 1:05"),
+            ("01:05", "la 01:05"),
+            ("01:05:09", "la 01:05:09"),
+            ("00:01", "las 00:01"),
+            ("10:30", "las 10:30"),
+            ("21:00", "las 21:00"),
+        ] {
+            let mut args = FluentArgs::new();
+            args.set("hora", hora);
+            assert_eq!(tr(Idioma::Es, "estado-cuando-hora", Some(&args)), dice);
+        }
     }
 
     #[test]

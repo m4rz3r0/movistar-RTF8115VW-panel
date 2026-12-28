@@ -189,18 +189,19 @@ pub struct OpcionVista {
     pub recomendada: bool,
     /// Clave de traducción del aviso al elegirla (`aviso-wifi_abierta`).
     pub aviso: Option<String>,
+    /// Valor de otro modelo: se ve si el router lo tiene, pero no se ofrece.
+    #[serde(default)]
+    pub solo_leer: bool,
 }
 
 /// Una instancia de una lista (una regla, una reserva…).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct InstanciaVista {
-    /// Id de la instancia en el router (su posición si el router no da uno;
-    /// en los usuarios del router, su nombre).
+    /// Id de la instancia en el router (su posición si el router no da uno).
     pub id: String,
     pub campos: Vec<CampoVista>,
-    /// Clave de traducción de una nota de la fila que sustituye a sus
-    /// acciones (un usuario del router protegido: el del panel o el del
-    /// operador).
+    /// Clave de traducción de una nota de la fila (en las conexiones, cuál es
+    /// la del operador).
     #[serde(default)]
     pub nota: Option<String>,
 }
@@ -234,8 +235,9 @@ pub struct PeticionAjuste {
     pub valores: BTreeMap<String, String>,
     /// Lo que la página espera que tenga la instancia que edita o borra
     /// (id del campo → valor legible): si el router ya tiene otra cosa
-    /// (otra sesión la cambió), 409. Por ahora lo comprueban las reservas,
-    /// que al editar o borrar exigen su MAC (sin ella, 400).
+    /// (otra sesión la cambió), 409. Lo comprueban las reglas de puertos y
+    /// las reservas, que al editar o borrar lo exigen (sin él, 400); ver
+    /// [`identifican`](super::identifican).
     #[serde(default)]
     pub esperados: BTreeMap<String, String>,
 }

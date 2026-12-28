@@ -16,10 +16,11 @@ pub struct PaginaTema {
     pub tema: String,
     /// El panel está en modo solo lectura: se ve todo, no se cambia nada.
     pub solo_lectura: bool,
+    /// El router es de un modelo comprobado a medias: la cabecera lo dice.
+    #[serde(default)]
+    pub modelo_parcial: Option<crate::validacion_real::ModeloParcial>,
     /// Hay foto de partida: la cabecera enlaza a su comparación.
     pub foto_de_partida: bool,
-    /// Franja de resumen (vacía en los temas que aún no la tienen).
-    pub resumen: Vec<DatoResumen>,
     /// En el orden del catálogo. Un ajuste que no está en ningún elemento
     /// declarado es un elemento por sí solo.
     pub elementos: Vec<ElementoVista>,
@@ -34,6 +35,17 @@ pub struct PaginaTema {
     /// validar una regla o una IP fija antes de enviarla.
     #[serde(default)]
     pub red: Option<RedCasa>,
+    /// La web del propio router: lo que el panel no cambia se cambia ahí.
+    #[serde(default)]
+    pub web_router: String,
+}
+
+/// Las redes wifi con su contraseña ([`super::super::leer_wifi_para_pasar`]).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WifiParaPasar {
+    /// Id del elemento (`red-5`) y su ajuste.
+    pub redes: Vec<(String, AjusteVista)>,
+    pub web_router: String,
 }
 
 /// La red de casa leída con la página. Cada parte, `None` si su lectura
@@ -49,23 +61,11 @@ pub struct RedCasa {
     pub ips_fijas: Option<Vec<String>>,
 }
 
-/// Un dato de la franja de resumen.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct DatoResumen {
-    /// Clave de traducción de su nombre (`ajustes-resumen-wifi-redes`).
-    pub clave: String,
-    /// La cifra, ya traducida («0 de 3»).
-    pub cifra: String,
-    /// Explicación breve, ya traducida.
-    pub detalle: String,
-    /// Va en ámbar (hay recomendaciones pendientes).
-    pub atencion: bool,
-}
-
 /// Un elemento de la página: una tarjeta (una red, una radio, un ajuste).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ElementoVista {
-    /// Id en la URL (`red-24`).
+    /// Id del catálogo (`red-24`); su segmento de la dirección lo da
+    /// [`crate::ui::rutas::elemento`].
     pub id: String,
     /// Prefijo de las claves de su primer ajuste (`ajuste-wifi-red_24`):
     /// con `-titulo`, su nombre.
@@ -83,7 +83,7 @@ pub struct ElementoVista {
     /// elemento no tiene un estado que decir: entonces no hay insignia.
     pub texto_estado: String,
     pub interruptor: Option<InterruptorVista>,
-    /// Como mucho seis, en el orden del catálogo.
+    /// Como mucho [`ajustes::MAX_DATOS`], en el orden del catálogo.
     pub datos: Vec<DatoVista>,
     /// La recomendación pendiente más importante.
     pub recomendacion: Option<RecomendacionVista>,
@@ -152,7 +152,7 @@ pub struct RecomendacionVista {
     pub texto: String,
     /// Es un riesgo de seguridad: fondo ámbar.
     pub riesgo: bool,
-    /// Texto del botón, ya traducido («Quitar WPS»).
+    /// Texto del botón, ya traducido («Quitar el WPS»).
     pub boton: String,
     /// Lo que prepara el botón: ajuste, campo y valor legible.
     pub ajuste: String,

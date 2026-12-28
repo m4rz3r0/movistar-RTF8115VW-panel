@@ -1,32 +1,36 @@
 # Router: ajustes del router. Su primera página es la conexión.
 router-conexion = Conexión con el router
-router-conexion-sub = Dirección de la web del router y el usuario y la contraseña con los que entra el panel, y el firmware que tiene; aquí también se cambia la contraseña del propio router. Se guardan en la base de datos del panel.
 
 ## Credenciales
-router-credenciales = Contraseña con la que el panel entra en el router
-router-texto = La dirección, el usuario y la contraseña que usa el panel para entrar en el router. Guardarlos aquí no cambia nada en el router: sirve si la contraseña se ha cambiado desde la propia web del router. El panel prueba a entrar antes de guardar.
+router-credenciales = Datos de acceso
+router-texto = Estos datos permiten que el panel se conecte al router. Guardarlos aquí no modifica el router.
 router-sin-configurar = El router aún no está configurado.
 router-url = Dirección del router
 router-usuario = Usuario del router
 router-contrasena = Contraseña que usa el panel
-router-contrasena-ayuda = La que tiene guardada el panel. Pulsa el ojo para verla; si no la tocas, se queda la guardada.
+router-contrasena-ayuda = Deja el campo vacío para conservar la contraseña. Pulsa el ojo para verla. El panel puede pedirte tu contraseña de acceso.
 router-probar = Probar la conexión
-router-guardar = Guardar las credenciales
+router-guardar = Guardar los datos de acceso
 router-error-escribe-contrasena = Con otra dirección u otro usuario, escribe también la contraseña: la guardada solo se usa con los datos guardados.
-router-guardadas = Credenciales guardadas: el panel ya usa las nuevas.
+router-guardadas = Datos de acceso guardados: el panel ya usa los nuevos.
+router-guardar-sin-comprobar = Guardar sin comprobar
+router-sin-comprobar-nota = ¿Seguro que la contraseña es buena? Si ahora el router no deja entrar (por ejemplo, porque tiene bloqueado el inicio de sesión tras varios intentos fallidos), guárdala igualmente: el panel la usará en cuanto el router le deje. Si está mal, el panel no podrá leer el router.
+router-guardadas-sin-comprobar = Datos de acceso guardados sin comprobar: el panel entrará con ellos en cuanto el router le deje.
 
 ## Firmware
 router-firmware-titulo = Firmware
 router-firmware = Firmware: { $firmware }
 router-firmware-desconocido = Firmware: aún sin leer
-router-modo-solo-lectura = Solo lectura: el firmware no se ha probado con el panel
+router-modo-solo-lectura = Solo lectura. Falta verificar el modelo o el firmware.
 router-modo-escritura = Se pueden hacer cambios
-router-confirmar-texto = Si sabes que este firmware se comporta como el probado, confírmalo para poder hacer cambios. El gestor de cambios sigue verificando y deshaciendo lo que falle.
+router-modo-parcial = Se pueden hacer solo los cambios comprobados en este modelo
+router-confirmar-texto = Confirma la versión solo si has comprobado que es compatible. Podrás hacer los cambios admitidos por este modelo.
 router-confirmar = Confirmar el firmware
+router-modelo-sin-probar = El panel no se ha probado con el modelo { $modelo }, así que solo puedes ver sus ajustes, no cambiarlos. Confirmar el firmware solo sirve para otra versión de un modelo probado.
 
 ## Red del router
 router-red-titulo = Red del router
-router-red-texto = Lo que el panel ha detectado del router. La conexión a internet es la que vigila la red de seguridad de los cambios: si se cae mientras se vigila un cambio, el cambio se deshace.
+router-red-texto = Lo que se ha detectado del router. Después de cada cambio que pueda cortar la conexión se vigila internet: si se cae, el cambio se deshace.
 router-red-sin-detectar = Aún no se ha detectado la red del router.
 router-red-internet = Internet: { $conexion }
 router-red-internet-tipo = Internet: { $conexion } ({ $tipo })
@@ -42,7 +46,7 @@ router-red-tipo-dhcp = DHCP
 router-red-tipo-estatica = IP fija
 router-red-tipo-otro = otro tipo
 router-red-conexion = Conexión a internet
-router-red-conexion-ayuda = Normalmente, la detectada. Elige otra solo si el panel se equivoca.
+router-red-conexion-ayuda = Normalmente, la detectada. Elige otra solo si no es la tuya.
 router-red-automatica = Automática: la detectada ({ $conexion })
 router-red-automatica-sin-detectar = Automática: la detectada (ninguna por ahora)
 router-red-manual-no-existe = La conexión elegida, { $conexion }, no existe en el router: mientras, se usa la detectada.
@@ -58,7 +62,7 @@ contrasena-router-titulo = Cambiar la contraseña del router
 contrasena-router-texto = Cambia la contraseña de la web del router. Desde ese momento, el panel entra con la nueva y tú también tendrás que usarla para entrar en el router. El panel prueba la nueva antes de quedarse con ella y, si algo falla, vuelve a poner la anterior.
 contrasena-router-nueva = Contraseña nueva
 contrasena-router-nueva-ayuda = Entre { $min } y { $max } caracteres: letras sin tilde, números, espacios y signos del teclado inglés, sin «`». Sin espacio al principio ni al final, ni dos seguidos. Pulsa el ojo para comprobar lo que has escrito.
-contrasena-router-solo-lectura = No se puede cambiar mientras el panel esté en solo lectura: primero confirma el firmware en la tarjeta «Firmware».
+contrasena-router-solo-lectura = Ahora no se puede cambiar: primero confirma el firmware en la tarjeta «Firmware».
 contrasena-router-cambiar = Cambiar la contraseña
 contrasena-router-cambiando = Cambiando…
 contrasena-router-cambiada = Contraseña del router cambiada: el panel ya entra con la nueva. Para entrar tú en la web del router, usa también la nueva.
@@ -77,44 +81,18 @@ contrasena-router-error-caracter = La contraseña nueva solo puede llevar letras
 contrasena-router-error-espacios = La contraseña nueva no puede empezar ni acabar con un espacio, ni llevar dos espacios seguidos.
 contrasena-router-error-igual = La contraseña nueva es la misma que ya tiene el router.
 contrasena-router-error-en-curso = Hay otro cambio en curso en el router: espera a que termine para cambiar la contraseña.
-contrasena-router-error-sin-router = El panel aún no sabe cómo entrar en el router: guarda primero su dirección, usuario y contraseña.
-contrasena-router-error-sondeo = El panel no pudo pausar a tiempo sus lecturas del router y no ha cambiado nada. Vuelve a intentarlo en un momento.
+contrasena-router-error-sin-router = Guarda primero la dirección, el usuario y la contraseña con los que se entra en el router.
+contrasena-router-error-sin-comprobar = Con este modelo de router todavía no se ha probado. Cámbiala en la web del router y escribe después la nueva en esta página, en «Contraseña que usa el panel».
+contrasena-router-error-sondeo = No se pudo parar a tiempo la lectura del router y no se ha cambiado nada. Vuelve a intentarlo en un momento.
 contrasena-router-error-rechazada = El router no aceptó la contraseña nueva: sigue con la anterior, y el panel también.
 contrasena-router-error-restaurada = El panel no pudo comprobar que la contraseña nueva funciona, así que ha vuelto a poner la anterior en el router. No ha cambiado nada.
 contrasena-router-error-no-guardada = El router aceptó la contraseña nueva, pero el panel no pudo guardarla, así que ha vuelto a poner la anterior. No ha cambiado nada.
 contrasena-router-error-grave = El panel no consigue entrar en el router ni con la contraseña nueva ni con la anterior. Para recuperar el acceso, entra en la web del router (prueba con la nueva y, si no, con la anterior) y pon a mano la contraseña que el panel tiene guardada: la ves pulsando el ojo en «Contraseña con la que el panel entra en el router», en esta misma página.
-contrasena-router-historial-nota = Este cambio no se puede deshacer desde aquí: para poner otra contraseña, vuelve a cambiarla en Configuración del router.
+contrasena-router-historial-nota = Este cambio no se puede deshacer desde aquí: para poner otra contraseña, vuelve a cambiarla en Ajustes → Conexión con el router.
 contrasena-router-enlace = Cambiar la contraseña del router
-contrasena-router-enlace-texto = Se cambia en Configuración del router, junto a la contraseña con la que entra el panel.
-
-## Usuarios de la web del router (Ajustes → Seguridad → Usuarios)
-# Las claves usuarios-router-error-* y usuarios-router-historial-nota quedan
-# guardadas en el Historial: no se renombran ni se borran.
-usuarios-router-contrasena = Contraseña
-usuarios-router-protegido-panel = Es el usuario con el que entra el panel: no se puede borrar ni cambiar desde aquí.
-usuarios-router-protegido-sistema = Es la cuenta del operador: no se puede borrar ni cambiar desde aquí.
-usuarios-router-sin-credenciales = El panel no sabe con qué usuario entra en el router: desde aquí no se puede tocar ninguna cuenta.
-usuarios-router-aviso-borrar = Si luego deshaces el borrado, el usuario vuelve con una contraseña nueva: la de ahora no se puede recuperar. La nueva solo se verá con el ojo, en el detalle del cambio en el Historial. Si es el panel el que lo devuelve solo (porque el cambio falla), esa contraseña no se guarda: el Historial te lo dirá.
-usuarios-router-aviso-deshacer = El usuario vuelve con una contraseña nueva: la de antes no se puede recuperar. La verás con el ojo en el detalle de este cambio, en el Historial.
-usuarios-router-error-protegido = Este usuario está protegido: es el que usa el panel para entrar en el router o la cuenta del operador. No se puede borrar ni cambiar desde aquí.
-usuarios-router-error-existe = Ya hay un usuario con ese nombre en el router.
-usuarios-router-error-nombre = El nombre tiene que tener de 4 a 20 letras sin tilde, números o «_», sin espacios.
-usuarios-router-error-no-existe = Ese usuario ya no está en el router: vuelve a leer la lista.
-usuarios-router-error-en-curso = Hay otro cambio en curso en el router: espera a que termine.
-usuarios-router-error-rechazado = El router no aceptó el cambio: el usuario sigue como estaba.
-usuarios-router-error-no-entra = El router respondió, pero el usuario no entra con la contraseña nueva. Prueba otra vez o cámbiala desde la web del router.
-usuarios-router-error-grupo = El usuario ya entra con la contraseña nueva, pero el router no muestra el tipo de cuenta pedido. Vuelve a leer la lista.
-usuarios-router-historial-nota = La contraseña nueva no se guarda en el panel: este cambio no se puede deshacer desde aquí.
-usuarios-router-error-uno-cada-vez = Los usuarios se borran de uno en uno.
-usuarios-router-error-nombre-baja = Ese nombre no se puede borrar desde el panel: lleva «:» o caracteres de control.
-usuarios-router-error-grupo-sistema = Ese tipo de cuenta es el del operador: elige Administrador o Usuario.
-usuarios-router-error-grupo-no-valido = Elige un tipo de cuenta: Administrador o Usuario.
-usuarios-router-nota-revertido = Se volvió a crear el usuario borrado con una contraseña nueva que el panel no guarda. En este router esa cuenta no puede entrar en la web; si necesitas otra contraseña, bórrala y créala de nuevo.
-usuarios-router-no-panel = No son los usuarios de este panel: esos están en
-usuarios-router-no-panel-enlace = Ajustes del panel → Quién entra en este panel
+contrasena-router-enlace-texto = Se cambia en Ajustes → Conexión con el router, junto a la contraseña con la que entra el panel.
 
 ## Funciones que este router no permite hacer desde el panel
-funcion-sin-comprobar = Esta función no se ha comprobado en este router: el panel no la usa.
-funcion-no-disponible-usuarios = En este router, el panel no crea ni borra cuentas de su web.
-funcion-no-disponible-contrasena-otro = En este router solo la cuenta 1234 puede entrar en la web, así que el panel no puede comprobar que la contraseña nueva funciona. Para cambiarla, borra la cuenta y créala de nuevo.
+funcion-sin-comprobar = Esta función no se ha comprobado en este router, así que no se usa.
+campo-no-lo-guarda-este-router = Este router no guarda este dato: se ve, pero no se puede cambiar.
 funcion-no-disponible-sin-ping = En este router, quitar la respuesta al ping no basta: otra regla del operador lo sigue permitiendo.

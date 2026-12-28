@@ -1,69 +1,63 @@
-//! Datos de la tarjeta: hasta seis, en una cuadrícula de tres columnas.
+//! Lo esencial de un elemento en una línea: sus primeros valores.
 
-use super::super::campo::valor_resumido;
-use crate::ajustes_router::{CampoVista, DatoVista, ElementoVista};
+use super::super::campo::{etiqueta, texto_legible};
+use crate::ajustes_router::ElementoVista;
 use crate::t;
 use crate::ui::i18n::traducir;
 use ajustes::ValorLegible;
-use leptos::prelude::*;
 
-/// El campo de `e` del que sale el dato `d`, si es un campo (no un
-/// derivado).
-fn campo<'e>(e: &'e ElementoVista, d: &DatoVista) -> Option<&'e CampoVista> {
-    e.ajustes
+/// Cuántos valores caben en la línea.
+const MAX: usize = 2;
+
+/// Lo esencial: en una red wifi, su nombre y cuántos hay; en lo demás, los
+/// primeros valores. Un número o una opción no dicen nada sin su nombre; un
+/// «no», tampoco.
+pub(super) fn linea(e: &ElementoVista) -> String {
+    let conectados = e
+        .datos
         .iter()
-        .flat_map(|a| a.campos.iter())
-        .find(|c| c.clave == d.clave)
-}
-
-/// El valor de un dato: el de su campo como en el resumen de siempre (un
-/// secreto, censurado con el ojo) o el de un derivado tal cual.
-fn valor(e: &ElementoVista, d: &DatoVista) -> AnyView {
-    if let Some(c) = campo(e, d) {
-        return valor_resumido(c);
-    }
-    match &d.valor {
-        ValorLegible::Texto(t) | ValorLegible::Opcion(t) => {
-            view! { <span>{t.clone()}</span> }.into_any()
+        .find(|d| d.clave == "ajustes-dato-conectados")
+        .and_then(|d| match &d.valor {
+            ValorLegible::Texto(n) => n.parse::<u32>().ok(),
+            _ => None,
+        })
+        .map(|n| t!("casa-equipos", n = n));
+    let campo = |clave: &str| {
+        e.ajustes
+            .iter()
+            .flat_map(|a| a.campos.iter())
+            .find(|c| c.clave == clave)
+    };
+    let valores = e.datos.iter().filter_map(|d| {
+        let c = campo(&d.clave);
+        let nombre = || c.map_or_else(|| traducir(&d.clave, None), etiqueta);
+        match &d.valor {
+            ValorLegible::Booleano(si) => si.then(nombre),
+            ValorLegible::Opcion(v) => {
+                let v = c.map_or_else(|| v.clone(), |c| texto_legible(c, v));
+                Some(format!("{}: {}", nombre(), v))
+            }
+            ValorLegible::Texto(v) if v.is_empty() => None,
+            ValorLegible::Texto(v) if v.bytes().all(|b| b.is_ascii_digit()) => {
+                Some(format!("{}: {v}", nombre()))
+            }
+            ValorLegible::Texto(v) => Some(v.clone()),
+            ValorLegible::Desconocido(_) | ValorLegible::Secreto => None,
         }
-        ValorLegible::Desconocido(x) => {
-            view! { <span>{t!("ajustes-valor-desconocido", valor = x.clone())}</span> }.into_any()
-        }
-        ValorLegible::Booleano(b) => {
-            view! { <span>{if *b { t!("comun-si") } else { t!("comun-no") }}</span> }.into_any()
-        }
-        ValorLegible::Secreto => ().into_any(),
-    }
-}
-
-/// Los datos de la tarjeta de `e`; el que no tiene el valor recomendado, en
-/// ámbar. Sin datos (la contraseña del router), lo que es: la descripción
-/// de su ajuste, para que la tarjeta no quede vacía.
-pub(super) fn datos(e: &ElementoVista) -> AnyView {
-    if e.datos.is_empty() {
+    });
+    let l: Vec<String> = match &e.ssid {
+        Some(s) => [Some(s.clone()), conectados]
+            .into_iter()
+            .flatten()
+            .collect(),
+        None => valores.take(MAX).collect(),
+    };
+    if l.is_empty() {
         return e
             .ajustes
             .first()
-            .map(|a| {
-                view! {
-                    <p class="tarjeta-desc">{traducir(&format!("{}-desc", a.clave), None)}</p>
-                }
-            })
-            .into_any();
+            .map(|a| traducir(&format!("{}-desc", a.clave), None))
+            .unwrap_or_default();
     }
-    {
-        let filas = e
-            .datos
-            .iter()
-            .map(|d| {
-                view! {
-                    <div>
-                        <dt>{traducir(&d.clave, None)}</dt>
-                        <dd class:atencion=d.atencion>{valor(e, d)}</dd>
-                    </div>
-                }
-            })
-            .collect_view();
-        view! { <dl class="tarjeta-datos">{filas}</dl> }.into_any()
-    }
+    l.join(" · ")
 }

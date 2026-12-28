@@ -8,11 +8,12 @@
 //!
 //! El fichero lleva todas las contraseñas del router: el panel no lo anota,
 //! no lo guarda y no enseña su contenido; su depuración ([`CopiaRouter`])
-//! solo da el nombre y el tamaño. Como guarda la configuración, cuenta como
-//! escritura: exige sesión, no se hace en solo lectura ni con un cambio en
-//! curso, y solo con `cbSaveConfig` y `cbDownloadConfig` comprobadas en el
-//! router real (la lista blanca del catálogo); si no, 409 con
-//! [`crate::validacion_real::SIN_COMPROBAR`].
+//! solo da el nombre y el tamaño. Por eso pide la contraseña del panel
+//! (reautenticación, como cambiar credenciales). Como guarda la
+//! configuración, cuenta como escritura: no se hace en solo lectura ni con
+//! un cambio en curso, y solo con `cbSaveConfig` y `cbDownloadConfig`
+//! comprobadas en el router real (la lista blanca del catálogo); si no, 409
+//! con [`crate::validacion_real::SIN_COMPROBAR`].
 
 use leptos::prelude::*;
 use leptos::server_fn::codec::Json;
@@ -43,16 +44,16 @@ impl std::fmt::Debug for CopiaRouter {
 /// Por qué no se puede hacer la copia ahora: la clave de su motivo
 /// ([`crate::validacion_real::SIN_COMPROBAR`] o `panel-solo-lectura`), o
 /// `None` si se puede. Exige sesión.
-#[server(endpoint = "estado_copia_router", input = Json)]
+#[server(endpoint = "router_backup_status", input = Json)]
 pub async fn estado_copia_router() -> Result<Option<String>, ServerFnError> {
     servidor::estado().await
 }
 
 /// Guarda la configuración del router, genera la copia y la descarga (ver
-/// el módulo). Exige sesión; la respuesta va con `no-store`. 403 en solo
-/// lectura, 409 sin comprobar o con un cambio en curso, 503 sin router
-/// configurado y 502 si el router no la da.
-#[server(endpoint = "descargar_copia_router", input = Json)]
+/// el módulo). Exige reautenticación (401 si falta); la respuesta va con
+/// `no-store`. 403 en solo lectura, 409 sin comprobar o con un cambio en
+/// curso, 503 sin router configurado y 502 si el router no la da.
+#[server(endpoint = "download_router_backup", input = Json)]
 pub async fn descargar_copia_router() -> Result<CopiaRouter, ServerFnError> {
     servidor::descargar().await
 }
@@ -62,7 +63,12 @@ mod servidor {
     use super::*;
     use crate::state::AppState;
     use crate::validacion_real::SIN_COMPROBAR;
-    use crate::{instalar::servidor::fallo, instancia, panel_ajustes::servidor::preparar, t};
+    use crate::{
+        instalar::servidor::fallo,
+        instancia,
+        panel_ajustes::servidor::{preparar, preparar_delicada},
+        t,
+    };
     use axum::http::StatusCode;
     use base64::{Engine, engine::general_purpose::STANDARD};
 
@@ -71,9 +77,12 @@ mod servidor {
 
     /// La clave del motivo por el que no se hace, si lo hay.
     async fn motivo(state: &AppState) -> Option<&'static str> {
-        let comprobadas = FUNCIONES
-            .iter()
-            .all(|n| state.catalogo.funcion(n).is_some_and(|f| f.comprobada()));
+        let comprobadas = FUNCIONES.iter().all(|n| {
+            state
+                .catalogo
+                .funcion(n)
+                .is_some_and(|f| state.catalogo.escribible(f))
+        });
         if !comprobadas {
             Some(SIN_COMPROBAR)
         } else if instancia::solo_lectura(&state.db).await {
@@ -89,7 +98,7 @@ mod servidor {
     }
 
     pub(super) async fn descargar() -> Result<CopiaRouter, ServerFnError> {
-        let (state, _) = preparar().await?;
+        let (state, _) = preparar_delicada().await?;
         match motivo(&state).await {
             Some(SOLO_LECTURA) => {
                 return Err(fallo(StatusCode::FORBIDDEN, t!("panel-solo-lectura")));

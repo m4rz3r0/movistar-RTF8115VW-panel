@@ -1,5 +1,5 @@
-//! Servidor de la autenticación (feature `ssr`): constantes, usuario y reloj; el
-//! resto, por partes en los submódulos.
+//! Servidor de la autenticación (feature `ssr`): constantes, usuario y
+//! reloj; el resto, en los submódulos.
 
 use crate::{redes::RedIp, state::AppState, tema::TemaUi, vista::ModoVista};
 use argon2::{

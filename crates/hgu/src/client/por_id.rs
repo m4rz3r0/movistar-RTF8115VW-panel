@@ -1,7 +1,7 @@
 //! Lectura de una instancia de lista por su id, recorriendo posiciones.
 //!
-//! Las lecturas de lista del router eligen la instancia por su **posición**
-//! (`X_0i`), y las escrituras, por su **id** (`X_id`). No tienen por qué
+//! Las lecturas de lista del router eligen la instancia por su posición
+//! (`X_0i`), y las escrituras, por su id (`X_id`). No tienen por qué
 //! coincidir: en el router real, la posición 0 del pool DHCP es el pool de
 //! id 1 y la 1, el de id 0. [`Client::call_por_id`] y [`Turno::call_por_id`]
 //! leen la posición que coincide con el id y, si no es esa instancia, las
@@ -51,7 +51,6 @@ fn valor(i: &XmlNode, k: &str) -> Option<String> {
     i.text_of(k).map(|v| v.trim().to_owned())
 }
 
-/// ¿Es `i` la instancia de `ident`?
 fn casa(i: &XmlNode, ident: &[(&str, &str)]) -> bool {
     ident
         .iter()

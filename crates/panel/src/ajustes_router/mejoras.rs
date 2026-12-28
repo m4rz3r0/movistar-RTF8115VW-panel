@@ -1,7 +1,8 @@
-//! Mejoras: el estado de los lotes ([`leer_mejoras`]), el contador de la barra y la preparación de un lote como un solo cambio.
+//! Mejoras: el estado de los lotes ([`leer_mejoras`]), el contador de la
+//! barra y la preparación de un lote como un solo cambio.
 //!
-//! Igual que el resto de Ajustes, los tipos solo llevan ids, claves de
-//! traducción y textos ya traducidos: ningún nombre de la API.
+//! Como en el resto de Ajustes, los tipos solo llevan ids, claves de
+//! traducción y textos ya traducidos, ningún nombre de la API.
 
 use super::GrupoVista;
 use leptos::prelude::*;
@@ -19,6 +20,9 @@ pub struct MejorasVista {
     /// El panel solo deja consultar: sin «Revisar y aplicar».
     pub solo_lectura: bool,
     pub proveedores: Vec<ProveedorVista>,
+    /// La web del propio router, para lo que el panel no hace.
+    #[serde(default)]
+    pub web_router: String,
 }
 
 /// Un lote con sus pasos y su estado.
@@ -34,6 +38,10 @@ pub struct LoteVista {
     pub avisos: Vec<String>,
     /// Claves de traducción de los consejos sin botón.
     pub consejos: Vec<String>,
+    /// Los pasos que el panel no hace en este modelo, por su clave de
+    /// traducción y sin repetir: sin decirlos, «Aplicado» engañaría.
+    #[serde(default)]
+    pub fuera: Vec<String>,
 }
 
 /// Estado de un lote. Los pasos opcionales, los que no aplican y los que no
@@ -126,14 +134,14 @@ pub struct OpcionesLote {
 /// la respuesta va con `no-store`.
 ///
 /// Con `fresca` («Volver a leer»), nada sale de la caché.
-#[server(endpoint = "leer_mejoras", input = Json)]
+#[server(endpoint = "get_improvements", input = Json)]
 pub async fn leer_mejoras(#[server(default)] fresca: bool) -> Result<MejorasVista, ServerFnError> {
     super::servidor::leer_mejoras(fresca).await
 }
 
 /// El contador de la barra lateral: los pasos pendientes sin repetir de
 /// todos los lotes, o `None` si no se pudo leer nada. Exige sesión.
-#[server(endpoint = "contar_mejoras", input = Json)]
+#[server(endpoint = "count_improvements", input = Json)]
 pub async fn contar_mejoras() -> Result<Option<u32>, ServerFnError> {
     super::servidor::contar_mejoras().await
 }
@@ -144,7 +152,7 @@ pub async fn contar_mejoras() -> Result<Option<u32>, ServerFnError> {
 /// entero. Errores con el mensaje traducido: 403 en solo lectura, 404 si
 /// el lote no existe, 400 si el proveedor no existe y 409 si ya está
 /// aplicado u otro cambio está en curso. Exige sesión.
-#[server(endpoint = "preparar_lote", input = Json)]
+#[server(endpoint = "prepare_batch", input = Json)]
 pub async fn preparar_lote(
     id: String,
     opciones: OpcionesLote,

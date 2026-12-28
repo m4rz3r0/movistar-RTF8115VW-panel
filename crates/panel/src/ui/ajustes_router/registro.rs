@@ -5,11 +5,11 @@
 //! pulsar el botón: cada lectura le pide al router que lo exporte. Vacío
 //! porque el router lo tiene apagado, lo dice.
 
-use super::pestanas::leido_hace;
+use super::cabecera::leido_hace;
 use crate::registro_router::{LeerRegistroRouter, RegistroRouter};
 use crate::t;
 use crate::ui::charts::HoraLocal;
-use crate::ui::explorador::texto_error;
+use crate::ui::texto_error;
 use crate::ui::{Estado, IconoEstado};
 use leptos::prelude::*;
 
@@ -96,7 +96,6 @@ struct Leido {
     llegada: i64,
 }
 
-/// La sección del registro.
 #[component]
 pub(crate) fn SeccionRegistro() -> impl IntoView {
     let leer = ServerAction::<LeerRegistroRouter>::new();

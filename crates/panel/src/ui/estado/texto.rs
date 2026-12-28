@@ -181,6 +181,7 @@ pub(super) fn HistoricoTexto(
                 .map(|c| Corte {
                     desde: c.desde,
                     hasta: c.hasta,
+                    causa: c.causa,
                 })
                 .collect::<Vec<_>>()
         })

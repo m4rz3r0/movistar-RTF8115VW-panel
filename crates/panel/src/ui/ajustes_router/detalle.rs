@@ -3,9 +3,8 @@
 //! Se pinta con lo que ya trajo la página (sin otra petición): una columna
 //! por ajuste del elemento (lo esencial, lo avanzado y lo oculto), cada una
 //! con su ayuda, sus campos, su efecto y sus detalles técnicos plegados. Una
-//! lista sin componente propio se ve como tabla, la contraseña del router
-//! con el enlace a donde se cambia y los usuarios del router con sus propias
-//! acciones ([`super::usuarios`]): no se editan con «Guardar cambios».
+//! lista sin componente propio se ve como tabla y la contraseña del router,
+//! con el enlace a donde se cambia: no se editan con «Guardar cambios».
 //! «Guardar cambios» prepara un solo cambio con lo de todas las columnas y
 //! lo abre en el diálogo de revisión. Se cierra con ✕ o con Esc; en el
 //! móvil ocupa la pantalla y vuelve con «‹ WiFi».
@@ -14,7 +13,7 @@ use super::aviso::Seguimiento;
 use super::campo::Campo;
 use super::consulta;
 use super::edicion::Edicion;
-use super::piezas::{detalles_tecnicos, dom, enfocar, fila, motivos};
+use super::piezas::{ayuda, detalles_tecnicos, dom, enfocar, fila, motivos};
 use super::rejilla::Pagina;
 use super::seleccion::nombre;
 use crate::ajustes_router::{
@@ -22,15 +21,16 @@ use crate::ajustes_router::{
 };
 use crate::t;
 use crate::ui::comun::Insignia;
-use crate::ui::explorador::texto_error;
 use crate::ui::i18n::traducir;
+use crate::ui::texto_error;
 use crate::ui::{Estado, IconoEstado};
 use leptos::{ev, prelude::*, task::spawn_local};
 use std::collections::{BTreeMap, HashMap};
 
 mod cabeza;
 
-use cabeza::cabeza_columna;
+use ajustes::ValorLegible;
+use cabeza::{cabeza_columna, titulo_columna};
 
 /// Id del título del detalle (recibe el foco al abrirlo).
 pub(crate) const ID_TITULO_DETALLE: &str = "detalle-titulo";
@@ -62,24 +62,15 @@ fn junto_a_conexion(a: &AjusteVista, e: &ElementoVista) -> bool {
 }
 
 /// La columna de un ajuste que no se edita aquí: una lista en una tabla, el
-/// enlace a donde se cambia la contraseña del router, los usuarios del
-/// router con sus acciones, las reglas del cortafuegos con «No responder
-/// al ping» (del elemento `e`) o las conexiones a internet con la fibra.
+/// enlace a donde se cambia la contraseña del router, las reglas del
+/// cortafuegos con «No responder al ping» (del elemento `e`) o las
+/// conexiones a internet con la fibra.
 fn columna_de_consulta(a: &AjusteVista, unica: bool, e: &ElementoVista) -> impl IntoView + use<> {
     let elemento = e.id.as_str();
     let col = format!("{}-columna", dom(a));
     let titulo = col.clone();
     let cuerpo = if a.componente.as_deref() == Some(super::CONTRASENA_ROUTER) {
         consulta::enlace_contrasena_router().into_any()
-    } else if a.componente.as_deref() == Some(super::USUARIOS_ROUTER) {
-        view! {
-            <super::usuarios::Usuarios
-                a=a.clone()
-                elemento=elemento.to_owned()
-                desactivadas=e.desactivadas
-            />
-        }
-        .into_any()
     } else if a.componente.as_deref() == Some(super::cortafuegos::CORTAFUEGOS) {
         view! {
             <super::cortafuegos::Cortafuegos
@@ -107,6 +98,7 @@ fn columna_de_consulta(a: &AjusteVista, unica: bool, e: &ElementoVista) -> impl 
         <section class="detalle-columna" aria-labelledby=col>
             {cabeza_columna(a, titulo, unica, false)}
             {cuerpo}
+            {ayuda(a)}
             {detalles_tecnicos(&a.clave, &a.tecnico)}
         </section>
     }
@@ -128,6 +120,8 @@ fn columna(
         .campos
         .iter()
         .enumerate()
+        // Lo que este router no dice no se enseña.
+        .filter(|(_, c)| c.valor != ValorLegible::Desconocido(String::new()))
         .map(|(i, c)| {
             if !editable || c.solo_lectura.is_some() {
                 view! { <dl class="ajuste-valores">{fila(c)}</dl> }.into_any()
@@ -154,15 +148,30 @@ fn columna(
             </p>
         }
     });
+    let cuerpo = view! {
+        <div class="ajuste-campos">{campos}</div>
+        {motivos(&a.campos)}
+        {efecto}
+        {ayuda(a)}
+        {detalles_tecnicos(&a.clave, &a.tecnico)}
+    };
+    // Lo avanzado acompaña a lo esencial, plegado.
+    if !unica && !acompana && a.nivel != ajustes::Nivel::Basico {
+        return view! {
+            <details class="detalle-columna detalle-avanzado">
+                <summary>{titulo_columna(a.nivel)}</summary>
+                {cuerpo}
+            </details>
+        }
+        .into_any();
+    }
     view! {
         <section class="detalle-columna" aria-labelledby=col>
             {cabeza_columna(a, col_titulo, unica, acompana)}
-            <div class="ajuste-campos">{campos}</div>
-            {motivos(&a.campos)}
-            {efecto}
-            {detalles_tecnicos(&a.clave, &a.tecnico)}
+            {cuerpo}
         </section>
     }
+    .into_any()
 }
 
 /// Lo editado y sin guardar en el detalle de cada elemento (id del
@@ -286,8 +295,8 @@ pub(crate) fn Detalle(e: ElementoVista, registro: Registro) -> impl IntoView {
         e.id.clone(),
         Signal::derive(move || eds.iter().any(|ed| ed.cambiada())),
     )));
-    // Lo editado antes de que la página volviera a leer el tema, de vuelta;
-    // y, desde ahora, guardado mientras se edita.
+    // Lo editado antes de que la página volviera a leer el tema vuelve a su
+    // sitio; a partir de ahí se guarda mientras se edita.
     let borradores = expect_context::<Borradores>();
     for ((ajuste, campo), v) in borradores.de(&e.id) {
         if let Some((_, _, ed)) = ediciones.iter().find(|(a, _, _)| *a == ajuste) {

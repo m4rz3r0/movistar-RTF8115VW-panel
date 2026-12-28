@@ -87,7 +87,9 @@ tipo = "secreto"
 solo_lectura = "ajuste-internet-conexion-motivo"
 
 # La fibra (GPON): el estado de la ONT según ITU-T G.984 (O1…O7; O5 es
-# «Operativa»), los números de serie y la contraseña GPON, como secretos.
+# «Operativa»), los números de serie y la contraseña GPON, como secretos. El
+# RTF8316VW los da con otros nombres (`OnuStatus`, con los mismos valores;
+# `OnuSerialNumber`; `OnuAsciiPassword`).
 [[ajuste]]
 id = "internet.fibra"
 tema = "internet"
@@ -97,6 +99,7 @@ leer = { funcion = "cbGetGPONInfo" }
 [[ajuste.campo]]
 id = "estado"
 lee = "Opstatus"
+lee_tambien = ["OnuStatus"]
 tipo = "opcion"
 solo_lectura = "ajuste-internet-fibra-motivo"
 opciones = [
@@ -112,6 +115,7 @@ opciones = [
 [[ajuste.campo]]
 id = "serie"
 lee = "GponSerialNumber"
+lee_tambien = ["OnuSerialNumber"]
 tipo = "secreto"
 solo_lectura = "ajuste-internet-fibra-motivo"
 
@@ -124,6 +128,7 @@ solo_lectura = "ajuste-internet-fibra-motivo"
 [[ajuste.campo]]
 id = "contrasena"
 lee = "Password"
+lee_tambien = ["OnuAsciiPassword"]
 tipo = "secreto"
 solo_lectura = "ajuste-internet-fibra-motivo"
 
@@ -138,8 +143,8 @@ id = "rele"
 escribe = { funcion = "cbSetDnsRelay", parametro = "dns_relay_adm_state" }
 lee = "dns_relay_adm_state"
 tipo = "booleano"
-# Sin recomendación hasta comprobar con el router real qué
-# cambia al encender el relé (con él apagado, el router ya contesta al DNS).
+# Sin recomendación hasta comprobar con el router real qué cambia al
+# encender el relé (con él apagado, el router ya contesta al DNS).
 
 # Cuenta y contraseña: secretos de la web avanzada, editables.
 [[ajuste]]
@@ -188,8 +193,8 @@ lee = "password"
 tipo = "secreto"
 validar = { min = 1 }
 
-# Elementos de la pestaña (spec §5.1). La conexión a internet, de solo
-# lectura, con la fibra; su estado también va en la franja de resumen.
+# La conexión a internet, de solo lectura, con la fibra; su estado también
+# va en la franja de resumen.
 [[elemento]]
 id = "conexion"
 tema = "internet"
@@ -214,7 +219,7 @@ icono = "globo"
 datos = ["derivado:nombres_ddns"]
 estado = "derivado:estado_ddns"
 
-# Acciones (spec §5.5): el relé, de un clic para lo marcado.
+# El relé, de un clic para lo marcado.
 [[accion]]
 id = "activar_rele"
 tema = "internet"

@@ -1,6 +1,5 @@
 # History of changes and revealed secrets.
 historial-titulo = History
-historial-sub = Changes made from the panel and revealed secrets, newest first.
 historial-vacio = No changes yet
 historial-vacio-sub = Changes you make from the panel and secrets you reveal will show up here.
 historial-pagina-vacia = There are no entries on this page.
@@ -99,3 +98,22 @@ cambio-error-sin-comprobar = interrupted: it can't be checked how the router was
 cambio-error-antes-de-aplicar = interrupted before applying: the router has the previous values
 cambio-error-sin-cambio = interrupted: the router doesn't show the change
 cambio-error-paso-ilegible = the saved step can't be read
+
+## Changes from when the panel managed the accounts of the router's web interface
+# It no longer does, but the History stores these keys (and the `motivo-usuario-*`
+# ones): never rename or delete them.
+ajuste-seguridad-usuarios_router-titulo = Router web accounts
+usuarios-router-error-protegido = This user is protected: it is the one the panel uses to log in to the router, or the operator's account. It cannot be deleted or changed from here.
+usuarios-router-error-existe = The router already has a user with that name.
+usuarios-router-error-nombre = The name must have 4 to 20 unaccented letters, digits or "_", with no spaces.
+usuarios-router-error-no-existe = That user is no longer on the router: read the list again.
+usuarios-router-error-en-curso = Another change is in progress on the router: wait for it to finish.
+usuarios-router-error-rechazado = The router did not accept the change: the user stays as it was.
+usuarios-router-error-no-entra = The router answered, but the user cannot log in with the new password. Try again or change it from the router's web interface.
+usuarios-router-error-grupo = The user now logs in with the new password, but the router does not show the account type asked for. Read the list again.
+usuarios-router-historial-nota = The new password is not stored in the panel: this change cannot be undone from here.
+usuarios-router-error-uno-cada-vez = Users are deleted one at a time.
+usuarios-router-error-nombre-baja = That name cannot be deleted from the panel: it contains ":" or control characters.
+usuarios-router-error-grupo-sistema = That account type is the operator's: choose Administrator or User.
+usuarios-router-error-grupo-no-valido = Choose an account type: Administrator or User.
+usuarios-router-nota-revertido = The deleted user was created again with a new password that the panel does not store. On this router that account cannot log in to the web; if you need another password, delete it and create it again.

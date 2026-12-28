@@ -14,15 +14,12 @@ use std::collections::BTreeMap;
 pub enum TipoFoto {
     /// Lectura completa del asistente de instalación.
     Partida,
-    /// Tomada a mano.
-    Manual,
 }
 
 impl TipoFoto {
     fn como_texto(self) -> &'static str {
         match self {
             TipoFoto::Partida => "partida",
-            TipoFoto::Manual => "manual",
         }
     }
 }
@@ -53,17 +50,6 @@ pub enum FotoIlegible {
     /// No se descifra: la clave maestra (`RP_HISTORY_KEY`) ya no es la de
     /// cuando se tomó.
     Cifrado,
-}
-
-/// La foto más reciente de `tipo` con su id; `None` si no hay o no se puede
-/// leer o descifrar (el error queda registrado, sin el contenido). Para
-/// distinguir esos casos, [`leer_ultima`].
-pub async fn ultima(
-    db: &SqlitePool,
-    clave: &HistoryKey,
-    tipo: TipoFoto,
-) -> Option<(i64, BTreeMap<String, String>)> {
-    leer_ultima(db, clave, tipo).await.ok().flatten()
 }
 
 /// La foto más reciente de `tipo` con su id: `Ok(None)` si no hay, `Err` si

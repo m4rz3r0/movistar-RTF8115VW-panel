@@ -1,4 +1,4 @@
-//! «Cómo estaba al instalar» (`/ajustes/foto-de-partida`): lo que ha
+//! «Cómo estaba al instalar» (`/settings/baseline`): lo que ha
 //! cambiado en el router desde la foto de partida del asistente, por temas,
 //! con «Volver a este valor» en lo que se puede restaurar (abre el diálogo
 //! de grupo, como guardar un ajuste).
@@ -11,22 +11,20 @@
 
 use super::campo::{CampoSecreto, etiqueta, validar, valor_resumido};
 use super::piezas::enfocar;
-use super::{RUTA_AJUSTES, nombre, ruta};
+use super::{RUTA_AJUSTES, nombre};
 use crate::ajustes_router::{
     CampoVista, ComparacionVista, Diferencia, DiferenciaVista, GrupoVista, comparar_con_partida,
     preparar_volver_a_partida,
 };
 use crate::t;
-use crate::ui::explorador::texto_error;
 use crate::ui::grupo::DialogoGrupo;
 use crate::ui::historial::fecha_hora;
 use crate::ui::i18n::traducir;
+use crate::ui::rutas::tema as ruta;
+use crate::ui::texto_error;
 use crate::ui::{Estado, IconoEstado};
 use ajustes::Tema;
 use leptos::{prelude::*, task::spawn_local};
-
-/// Ruta de la página.
-pub const RUTA_FOTO: &str = "/ajustes/foto-de-partida";
 
 /// Id del título de la página: recibe el foco tras volver a un valor (la
 /// fila que tenía el foco desaparece al releer).
@@ -40,7 +38,7 @@ struct Pagina {
     solo_lectura: bool,
 }
 
-/// `/ajustes/foto-de-partida`.
+/// `/settings/baseline`.
 #[component]
 pub fn PaginaFoto() -> impl IntoView {
     let datos = Resource::new(|| (), |()| comparar_con_partida());
@@ -53,11 +51,7 @@ pub fn PaginaFoto() -> impl IntoView {
         }
     });
     view! {
-        <header class="pagina-cabecera">
-            <div>
-                <h1 id=TITULO tabindex="-1">{t!("ajustes-foto-titulo")}</h1>
-            </div>
-        </header>
+        <crate::ui::indice::Cabecera titulo=t!("ajustes-foto-titulo") id=TITULO />
         <Transition fallback=|| view! { <p class="estado-espera">{t!("comun-cargando")}</p> }>
             {move || Suspend::new(async move {
                 match datos.await {
@@ -92,7 +86,7 @@ fn Comparacion(c: ComparacionVista, pagina: Pagina) -> impl IntoView {
                 <IconoEstado estado=Estado::Neutro />
                 <span>
                     {t!("ajustes-foto-sin-foto")} " "
-                    <a href="/historial">{t!("ajustes-foto-ir-historial")}</a>
+                    <a href=crate::ui::rutas::HISTORY>{t!("ajustes-foto-ir-historial")}</a>
                 </span>
             </p>
         }

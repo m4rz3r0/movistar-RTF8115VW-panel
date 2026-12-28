@@ -1,13 +1,16 @@
-//! La copia de la configuración: `cbSaveConfig` con `save=1` la guarda y con `backup=1` genera el fichero (da su `<FileName>`); `cbDownloadConfig` lo descarga.
+//! La copia de la configuración: `cbSaveConfig` con `save=1` la guarda y
+//! con `backup=1` genera el fichero (da su `<FileName>`);
+//! `cbDownloadConfig` lo descarga.
 //!
-//! Como el router real (capturado de la web): la descarga es un `POST`
+//! Como en el router real (capturado de su web), la descarga es un `POST`
 //! sin cuerpo con `fileName` y `sessionKey` en la URL, en la sesión
 //! avanzada, y responde `application/octet-stream` con
-//! `Content-Disposition: attachment; filename="<fichero>"` (el real, sin
-//! `Content-Length`; aquí va con él, el cliente no depende de eso). El contenido es inventado (empieza por `ASP_CM`, como
-//! el cifrado del router, y dice cuántas veces se había guardado: la copia
-//! es de lo último guardado). Con cuerpo, sin la sesión, con otro
-//! `sessionKey` o con otro fichero, no la da.
+//! `Content-Disposition: attachment; filename="<fichero>"`. El real no
+//! manda `Content-Length`; aquí sí, porque el cliente no depende de eso.
+//! El contenido es inventado: empieza por `ASP_CM`, como el cifrado del
+//! router, y dice cuántas veces se había guardado (la copia es de lo último
+//! guardado). Con cuerpo, sin la sesión, con otro `sessionKey` o con otro
+//! fichero, no la da.
 
 use crate::LOGGED_OUT;
 use crate::estado::{Params, SimState};

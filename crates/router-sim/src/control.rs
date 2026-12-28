@@ -22,7 +22,7 @@ impl SimControl {
 
     /// Retarda cada respuesta `retardo` (cero, sin retardo), como la latencia
     /// del router real. También se cambia por HTTP: `POST /__sim/retardo`
-    /// con los milisegundos en el cuerpo (lo usa el e2e).
+    /// con los milisegundos en el cuerpo.
     pub fn set_retardo(&self, retardo: Duration) {
         let ms = u64::try_from(retardo.as_millis()).unwrap_or(u64::MAX);
         self.inner.retardo_ms.store(ms, Ordering::SeqCst);
@@ -219,25 +219,6 @@ impl SimControl {
         valor_de(&nodo, campo)
     }
 
-    /// Usuarios de la web del router como `(nombre, papel)`, en el orden de
-    /// `cbGetUserList` (con lo escrito hasta ahora).
-    pub fn usuarios(&self) -> Vec<(String, String)> {
-        self.inner
-            .usuarios()
-            .iter()
-            .map(|u| (u.nombre.clone(), u.grupo.clone()))
-            .collect()
-    }
-
-    /// Contraseña actual del usuario `nombre` (`None` si no existe).
-    pub fn contrasena_de(&self, nombre: &str) -> Option<String> {
-        self.inner
-            .usuarios()
-            .iter()
-            .find(|u| u.nombre == nombre)
-            .map(|u| u.contrasena.clone())
-    }
-
     /// Filtros del cortafuegos, con lo escrito hasta ahora.
     pub fn cortafuegos(&self) -> Vec<hgu::cortafuegos::Filtro> {
         self.inner.state().cortafuegos.clone()
@@ -247,6 +228,17 @@ impl SimControl {
     /// (no se puede leer) hasta que se desactive.
     pub fn cortafuegos_ilegible(&self, on: bool) {
         self.inner.state().cortafuegos_ilegible = on;
+    }
+
+    /// `cbCheckLogin` responde `Result` 21 con `BruteTime`, como el
+    /// RTF8316VW con el inicio de sesión bloqueado por intentos.
+    pub fn bloquear_inicios(&self, on: bool) {
+        self.inner.state().inicios_bloqueados = on;
+    }
+
+    /// Llamadas a `cbCheckLogin` (con la sesión básica) desde el arranque.
+    pub fn inicios_avanzados(&self) -> u32 {
+        self.inner.state().inicios_avanzados
     }
 
     /// Inicios de sesión básicos rechazados desde el arranque (para contar
@@ -350,8 +342,14 @@ impl SimControl {
         self.inner.state().firmware = Some(firmware.to_owned());
     }
 
-    /// Escrituras recibidas con `sessionKey` válido (sin él), en orden. No
-    /// incluye las llamadas de solo validación (`validation_only=1`). Las de
+    /// Cambia el modelo (`ModelName` y `DeviceModel`) que da `cbGetSummary`.
+    pub fn set_modelo(&self, modelo: &str) {
+        self.inner.state().modelo = Some(modelo.to_owned());
+    }
+
+    /// Escrituras recibidas con `sessionKey` válido, en orden y con sus
+    /// parámetros sin el `sessionKey`. No incluye las llamadas de solo
+    /// validación (`validation_only=1`). Las de
     /// la UI básica (`GET /cgi-bin/<x>.cmd|.cgi|.wl?…`) aparecen con el
     /// nombre del fichero y los parámetros de la URL (incluido `action`).
     pub fn writes(&self) -> Vec<(String, Vec<(String, String)>)> {

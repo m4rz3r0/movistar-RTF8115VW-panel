@@ -1,9 +1,10 @@
 //! El diálogo que pide la contraseña del panel antes de lo delicado
 //! ([`DialogoReautenticar`]).
 
-use super::{Reautenticacion, texto_error};
+use super::Reautenticacion;
 use crate::panel_ajustes::reautenticar;
 use crate::t;
+use crate::ui::texto_error;
 use leptos::{ev::SubmitEvent, html, prelude::*, task::spawn_local};
 
 /// Pide la contraseña del panel y, si es buena, repite la operación

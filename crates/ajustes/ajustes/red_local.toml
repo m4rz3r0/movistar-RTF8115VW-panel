@@ -49,6 +49,7 @@ respaldo = "criterio"
 id = "red_local.dhcp"
 tema = "red_local"
 nivel = "avanzado"
+efecto = "dhcp"
 leer = { funcion = "cbGetDhcpv4ServerPool", buscar = "rtm_cfg_dhcpv4_svr_pool_0i" }
 fijos = { rtm_cfg_dhcpv4_svr_pool_id = "0" }
 
@@ -87,13 +88,14 @@ opciones = [
 
 # DNS que el router reparte a la red de casa, en el pool de id 0. Nunca los
 # de la conexión a internet ni el relé de DNS: afectan a la TV y a la voz.
-# Los demás pools no se tocan. Solo el principal lleva
-# recomendación: el par entero lo pone el lote «Privacidad máxima», y otros
-# proveedores neutros o unos DNS propios valen como el recomendado.
+# Los demás pools no se tocan. Solo el principal lleva recomendación: el par
+# entero lo pone el lote «Privacidad máxima», y otros proveedores neutros o
+# unos DNS propios valen como el recomendado.
 [[ajuste]]
 id = "red_local.dns_casa"
 tema = "red_local"
 nivel = "avanzado"
+efecto = "dns_casa"
 leer = { funcion = "cbGetDhcpv4ServerPool", buscar = "rtm_cfg_dhcpv4_svr_pool_0i" }
 fijos = { rtm_cfg_dhcpv4_svr_pool_id = "0" }
 
@@ -139,7 +141,7 @@ respaldo = "criterio"
 # Sin IPv6 en casa, los anuncios no hacen nada: no se recomiendan.
 recomendado_si = { campo = "ipv6", cuando = "true" }
 
-# Encima de las listas, una tarjeta por ajuste que no es lista (spec §4.2).
+# Encima de las listas, una tarjeta por ajuste que no es lista.
 [[elemento]]
 id = "dhcp"
 tema = "red_local"
@@ -166,7 +168,7 @@ interruptor = "red_local.ipv6.ipv6"
 datos = ["red_local.ipv6.anuncios"]
 estado = "derivado:segun_lo_recomendado"
 
-# Acciones sobre las IP fijas marcadas (spec §5.5).
+# Acciones sobre las IP fijas marcadas.
 [[accion]]
 id = "activar_reserva"
 tema = "red_local"

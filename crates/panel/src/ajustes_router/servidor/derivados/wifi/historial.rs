@@ -23,7 +23,7 @@ pub(in super::super) struct PasoDeRed {
 
 /// Desde cuándo está apagado cada punto de acceso según los pasos
 /// aplicados por el panel, en orden: el último que tocó su `adm_state`
-/// manda (si lo apagó, cuándo; si lo encendió, nada). Pura.
+/// manda (si lo apagó, cuándo; si lo encendió, nada).
 pub(in super::super) fn ultimo_apagado(pasos: &[PasoDeRed]) -> HashMap<String, i64> {
     let mut out = HashMap::new();
     for p in pasos {

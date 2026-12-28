@@ -65,7 +65,7 @@ async fn biblioteca_ensena_en_claro_los_sensibles_y_con_ojo_los_secretos() {
     // TR-069: la URL y el usuario, en claro; la contraseña, para el ojo.
     let v = ok(
         &p,
-        "leer",
+        "explorer_read",
         json!({ "funcion": "cbGetTr69Config", "params": [] }),
         &cookie,
     )
@@ -88,7 +88,7 @@ async fn biblioteca_ensena_en_claro_los_sensibles_y_con_ojo_los_secretos() {
     // contraseña (que el router no deja leer), con el ojo.
     let v = ok(
         &p,
-        "leer",
+        "explorer_read",
         json!({ "funcion": "cbGetVoiceLine", "params": [["interwork_id", "0"]] }),
         &cookie,
     )
@@ -101,7 +101,7 @@ async fn biblioteca_ensena_en_claro_los_sensibles_y_con_ojo_los_secretos() {
     // Una lectura sin secretos no trae el XML con claves.
     let v = ok(
         &p,
-        "leer",
+        "explorer_read",
         json!({ "funcion": "cbGetSummary", "params": [] }),
         &cookie,
     )
@@ -124,7 +124,7 @@ async fn un_cambio_de_un_sensible_se_ve_en_claro_y_no_se_registra() {
     // valor para el ojo.
     let f = ok(
         &p,
-        "formulario",
+        "explorer_form",
         json!({ "funcion": "cbSetTr69Config", "instancia": null, "claves": [] }),
         &cookie,
     )
@@ -149,7 +149,7 @@ async fn un_cambio_de_un_sensible_se_ve_en_claro_y_no_se_registra() {
     fijar(&mut valores, "acs_username", USUARIO_NUEVO);
     let prep = ok(
         &p,
-        "preparar_cambio",
+        "prepare_change",
         json!({ "peticion": { "funcion": "cbSetTr69Config", "instancia": null,
                               "valores": valores, "borrar": false } }),
         &cookie,
@@ -163,7 +163,7 @@ async fn un_cambio_de_un_sensible_se_ve_en_claro_y_no_se_registra() {
     );
     let id = ok(
         &p,
-        "confirmar_cambio",
+        "confirm_change",
         json!({ "token": prep["token"], "palabra": null }),
         &cookie,
     )
@@ -192,7 +192,7 @@ async fn un_cambio_de_un_sensible_se_ve_en_claro_y_no_se_registra() {
     assert!(diff.contains(MASCARA), "{diff}");
 
     // El Historial: en claro, sin ojo (no es un secreto).
-    let h = ok(&p, "historial", json!({ "pagina": 1 }), &cookie).await;
+    let h = ok(&p, "history", json!({ "pagina": 1 }), &cookie).await;
     let campos = &h["entradas"][0]["Cambio"]["campos"];
     assert_eq!(campos[0]["antes"], json!({ "Texto": USUARIO }), "{h}");
     assert_eq!(
@@ -200,11 +200,11 @@ async fn un_cambio_de_un_sensible_se_ve_en_claro_y_no_se_registra() {
         json!({ "Texto": USUARIO_NUEVO }),
         "{h}"
     );
-    let s = ok(&p, "secretos_del_cambio", json!({ "cambio": id }), &cookie).await;
+    let s = ok(&p, "change_secrets", json!({ "cambio": id }), &cookie).await;
     assert_eq!(s, json!([]), "solo los secretos de verdad van al ojo");
 
     // Las respuestas que los llevan, sin caché.
-    let (status, cache, _) = llamada(&p, "historial", json!({ "pagina": 1 }), &cookie).await;
+    let (status, cache, _) = llamada(&p, "history", json!({ "pagina": 1 }), &cookie).await;
     assert_eq!((status, cache.as_str()), (200, "no-store"));
 
     let r = registro.texto();
@@ -226,7 +226,7 @@ async fn un_sensible_tapado_no_se_reenvia_desde_la_biblioteca() {
         .unwrap();
     let f = ok(
         &p,
-        "formulario",
+        "explorer_form",
         json!({ "funcion": "cbSetTr69Config", "instancia": null, "claves": [] }),
         &cookie,
     )
@@ -236,13 +236,13 @@ async fn un_sensible_tapado_no_se_reenvia_desde_la_biblioteca() {
     let antes = p.sim.control.writes().len();
     let (status, body) = llamar(
         &p,
-        "preparar_cambio",
+        "prepare_change",
         json!({ "peticion": { "funcion": "cbSetTr69Config", "instancia": null,
                               "valores": valores, "borrar": false } }),
         Some(&cookie),
     )
     .await;
     assert_eq!(status, 403, "{body}");
-    assert!(body.contains("reenviarla podría borrarla"), "{body}");
+    assert!(body.contains("podría borrarse"), "{body}");
     assert_eq!(p.sim.control.writes().len(), antes);
 }

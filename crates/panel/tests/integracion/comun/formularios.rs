@@ -42,7 +42,7 @@ pub fn campo<'a>(form: &'a Value, nombre: &str) -> Option<&'a Value> {
 
 /// El tema de ajustes `tema` (`leer_tema`).
 pub async fn leer(p: &Panel, cookie: &str, tema: &str) -> Value {
-    ok(p, "leer_tema", json!({ "tema": tema }), cookie).await
+    ok(p, "get_topic", json!({ "tema": tema }), cookie).await
 }
 
 /// Los ajustes de la página de un tema (`leer_tema`), de todos sus

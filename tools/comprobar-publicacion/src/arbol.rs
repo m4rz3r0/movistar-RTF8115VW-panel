@@ -11,13 +11,7 @@ use std::{
 };
 
 /// Ficheros que debe tener todo árbol publicado.
-const OBLIGATORIOS: [&str; 5] = [
-    "LICENSE",
-    "AVISO-LEGAL.md",
-    "README.md",
-    "README.en.md",
-    "deploy/config.example",
-];
+const OBLIGATORIOS: [&str; 4] = ["LICENSE", "AVISO-LEGAL.md", "README.md", "README.en.md"];
 
 /// Extensiones que siempre se tratan como binarios revisados a mano.
 const EXTENSIONES_BINARIAS: [&str; 7] = ["png", "jpg", "jpeg", "gif", "webp", "pdf", "woff2"];
@@ -321,7 +315,7 @@ mod pruebas {
             Some("deploy/config.local")
         );
         assert_eq!(prohibida("a/real-secrets-2.txt"), Some("real-secrets*.txt"));
-        assert_eq!(prohibida("deploy/config.example"), None);
+        assert_eq!(prohibida("deploy/README.md"), None);
         assert_eq!(prohibida("docs/superpowers.md"), None);
         assert_eq!(prohibida("src/target.rs"), None);
     }

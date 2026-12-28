@@ -36,7 +36,7 @@ pub(in super::super) fn dispositivos(ctx: &Contexto, e: &Elemento) -> Vec<Option
 
 /// Dispositivos conectados al punto de acceso `punto` según las estaciones
 /// de su radio (`asociados`), con el nombre que les da la lista de Red
-/// local (`hosts`); `None` si no lo da o no se pudo leer. Pura.
+/// local (`hosts`); `None` si no lo da o no se pudo leer.
 fn dispositivos_del_punto(
     asociados: &XmlNode,
     hosts: Option<&XmlNode>,

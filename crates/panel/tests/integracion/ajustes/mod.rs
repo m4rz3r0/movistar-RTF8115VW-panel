@@ -3,7 +3,7 @@
 //! el catálogo comprobado al arrancar.
 
 use crate::comun::{
-    Panel, PanelPrueba, aplicar, body_text, cambios_del_grupo, elemento, esperar_final,
+    Panel, PanelPrueba, aplicar, body_text, cambios_del_grupo, elemento, es, es_con, esperar_final,
     esperar_libre, leer, llamar, ok, partir, post_json, send, sesion, tiempos_rapidos, variante,
 };
 use axum::http::header;
@@ -17,6 +17,7 @@ mod guardar;
 mod invitados;
 mod lectura;
 mod paginas;
+mod visible;
 
 /// Ajuste `id` de la respuesta de `leer_tema`.
 fn ajuste<'a>(tema: &'a Value, id: &str) -> &'a Value {
@@ -51,7 +52,7 @@ async fn escribir_red_24(p: &Panel, pares: &[(&str, &str)]) {
 /// y cuerpo.
 async fn peticion(p: &Panel, tema: &str, cookie: Option<&str>) -> (u16, String, String) {
     let mut req = post_json(
-        "/api/leer_tema",
+        "/api/get_topic",
         &json!({ "tema": tema }).to_string(),
         "127.0.0.1",
     );
@@ -75,7 +76,7 @@ async fn peticion(p: &Panel, tema: &str, cookie: Option<&str>) -> (u16, String, 
 async fn preparar_ajuste(p: &Panel, cookie: &str, ajuste: &str, valores: Value) -> (u16, String) {
     llamar(
         p,
-        "preparar_ajuste",
+        "prepare_setting",
         json!({ "p": { "ajuste": ajuste, "instancia": null, "borrar": false, "valores": valores } }),
         Some(cookie),
     )
@@ -93,7 +94,7 @@ async fn resumen(p: &Panel, cookie: &str, ajuste: &str, valores: Value) -> Value
 async fn confirmar(p: &Panel, cookie: &str, grupo: &Value, desmarcados: &[usize]) -> i64 {
     ok(
         p,
-        "confirmar_ajuste",
+        "confirm_setting",
         json!({ "token": grupo["token"], "desmarcados": desmarcados }),
         cookie,
     )

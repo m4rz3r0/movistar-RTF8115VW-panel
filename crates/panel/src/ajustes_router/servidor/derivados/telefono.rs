@@ -1,4 +1,5 @@
-//! Derivados de Teléfono: la línea, el teléfono por internet, el paso directo y la franja de resumen.
+//! Derivados de Teléfono: la línea, el teléfono por internet, el paso
+//! directo y la franja de resumen.
 
 use super::*;
 
@@ -42,55 +43,4 @@ pub(super) fn estado_paso_directo(ctx: &Contexto) -> (EstadoVisual, String) {
         (EstadoVisual::Emite, "ajustes-estado-paso-directo-si"),
         (EstadoVisual::Apagada, "ajustes-estado-paso-directo-no"),
     )
-}
-
-/// Cifra de algo que se enciende: el texto de su estado o «—».
-fn cifra(encendido: Option<bool>, si: &str, no: &str) -> String {
-    match encendido {
-        Some(true) => crate::ui::i18n::traducir(si, None),
-        Some(false) => crate::ui::i18n::traducir(no, None),
-        None => sin_dato(),
-    }
-}
-
-/// Franja de resumen de Teléfono: la línea, el teléfono por internet, el
-/// fax por internet y las recomendaciones pendientes.
-pub(super) fn resumen(
-    ctx: &Contexto,
-    elementos: &[(&Elemento, &ElementoVista)],
-) -> Vec<DatoResumen> {
-    let [l, v, f] = [
-        "ajustes-resumen-telefono-linea",
-        "ajustes-resumen-telefono-voz",
-        "ajustes-resumen-telefono-fax",
-    ];
-    vec![
-        dato_resumen(
-            l,
-            cifra(
-                si_no(ctx, "telefono.linea", "activa"),
-                "ajustes-estado-linea-si",
-                "ajustes-estado-linea-no",
-            ),
-            detalle_fijo(l),
-            false,
-        ),
-        dato_resumen(
-            v,
-            cifra(
-                si_no(ctx, "telefono.sip_oculto", "activo"),
-                "ajustes-estado-voz-si",
-                "ajustes-estado-voz-no",
-            ),
-            detalle_fijo(v),
-            false,
-        ),
-        dato_resumen(
-            f,
-            cifra_si_no(si_no(ctx, "telefono.sip", "fax")),
-            detalle_fijo(f),
-            false,
-        ),
-        recomendaciones(elementos),
-    ]
 }

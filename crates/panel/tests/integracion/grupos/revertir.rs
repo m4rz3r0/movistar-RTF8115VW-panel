@@ -46,7 +46,7 @@ async fn fallo_al_revertir_es_revertido_parcial() {
     let Err(CambioError::Router(e)) = &r else {
         panic!("{r:?}");
     };
-    assert!(e.contains("paso 1"), "{e}");
+    assert!(e.to_string().contains("paso 1"), "{e}");
     let c = m.historial(1).await.remove(0);
     assert_eq!(c.estado, Estado::RevertidoParcial);
     let detalle = crate::comun::legible(&c.error.clone().unwrap());
@@ -164,7 +164,7 @@ async fn sin_respuesta_con_otros_valores_se_revierte() {
     .unwrap();
     let r = tarea.await.unwrap();
     assert!(
-        matches!(&r, Err(CambioError::Router(e)) if e.contains("otros valores")),
+        matches!(&r, Err(CambioError::Router(e)) if e.to_string().contains("otros valores")),
         "{r:?}"
     );
     let c = m.historial(1).await.remove(0);
@@ -214,7 +214,7 @@ async fn pausa_se_suelta_en_relectura() {
     // sondeo (cada uno agota su espera de 300 ms).
     let limite = Duration::from_millis(2500);
     esperar_hasta_con(limite, async || {
-        let body = crate::comun::body_text(get(&p.app, "/salud").await).await;
+        let body = crate::comun::body_text(get(&p.app, "/health").await).await;
         let v: serde_json::Value = serde_json::from_str(&body).unwrap();
         if v["router"] == "error" {
             return Ok(());

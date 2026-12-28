@@ -7,6 +7,7 @@ mod http;
 mod panel;
 mod registro;
 mod sesion;
+mod textos;
 
 pub use cambios::*;
 pub use esperar::*;
@@ -15,6 +16,7 @@ pub use http::*;
 pub use panel::*;
 pub use registro::*;
 pub use sesion::*;
+pub use textos::*;
 
 pub const USER: &str = "1234";
 pub const PASS: &str = "clave-de-prueba";

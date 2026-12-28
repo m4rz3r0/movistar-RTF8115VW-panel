@@ -1,24 +1,15 @@
-//! Sección «Ajustes» (`/ajustes/<tema>`): los ajustes del router agrupados
-//! por temas en lenguaje claro. `/ajustes` lleva a Internet.
+//! Sección «Ajustes» (`/settings/<tema>`): los ajustes del router agrupados
+//! por temas en lenguaje claro. `/settings` lleva a Internet.
 //!
-//! Cada página tiene la barra de pestañas de los siete temas, con la
-//! lectura del actual a la derecha ([`pestanas`]), y el aviso de solo
-//! lectura si el panel aún no escribe. La
-//! WiFi va en rejilla ([`rejilla`]): la franja de resumen, la barra de lo
-//! marcado, una tarjeta por elemento ([`tarjeta`]) y el detalle del que se
-//! abre ([`detalle`], `/ajustes/<tema>/<elemento>`), con los cambios
-//! seguidos en la propia tarjeta y un aviso con «Deshacer» ([`aviso`]). Lo
-//! mismo Internet, Seguridad, Teléfono y Sistema. En Puertos y Red local, lo
-//! que puede crecer a decenas (las reglas, las IP fijas y los dispositivos)
-//! va en una lista con columnas ([`lista`]) bajo las tarjetas, con el
-//! detalle de cada fila en [`puertos`], [`reservas`] y [`dispositivos`]. Un
-//! tema que no existe es
-//! «página no encontrada». Al pie de Sistema van la copia de la
-//! configuración ([`copia`]) y el registro del router ([`registro`]). Si
-//! hay foto de partida, cada tema enlaza a
-//! «Cómo estaba al instalar» ([`foto`], `/ajustes/foto-de-partida`).
+//! Cada tema es una lista de elementos en una línea ([`tarjeta`]); al
+//! abrir uno sale su detalle ([`detalle`], `/settings/<tema>/<elemento>`).
+//! En Puertos y Red local, lo que puede crecer a decenas (las reglas, las IP
+//! fijas y los dispositivos) va delante, en listas con columnas ([`lista`]).
+//! Los cambios se siguen en la propia línea y en un aviso con «Deshacer»
+//! ([`aviso`]). Un tema que no existe es «página no encontrada».
 
 mod aviso;
+mod cabecera;
 mod campo;
 mod conexion;
 mod consulta;
@@ -31,39 +22,35 @@ mod foto;
 mod fuentes;
 mod lista;
 mod nota_tema;
-mod pestanas;
 mod piezas;
 mod puertos;
 mod registro;
 mod rejilla;
 mod reservas;
-mod resumen;
 mod seleccion;
 mod sin_guardar;
 mod tarjeta;
 mod tras_borrar;
-mod usuarios;
 
-use crate::ajustes_router::{CADUCIDAD_LECTURAS, leer_tema};
+use crate::ajustes_router::leer_tema;
 use crate::t;
-use crate::ui::explorador::texto_error;
 use crate::ui::i18n::traducir;
+use crate::ui::texto_error;
 use crate::ui::{Estado, IconoEstado};
 use ajustes::Tema;
+use cabecera::{Lectura, cabecera};
 use leptos::prelude::*;
 use leptos_router::{
-    NavigateOptions,
-    components::{Outlet, Redirect},
+    components::Outlet,
     hooks::{use_location, use_params_map},
 };
-use pestanas::{Lectura, pestanas};
 use rejilla::{ContenidoRejilla, esqueleto};
-use std::{collections::HashSet, time::Duration};
+use std::time::Duration;
 
 pub(crate) use aviso::{AvisoCambio, ExtraRevision, Seguimiento};
 pub(crate) use campo::partir_motivo;
 pub(crate) use detalle::Borradores;
-pub use foto::{PaginaFoto, RUTA_FOTO};
+pub use foto::PaginaFoto;
 pub(crate) use fuentes::de_donde;
 pub(crate) use seleccion::Seleccion;
 
@@ -75,10 +62,6 @@ const UMBRAL_ACTUALIZANDO: Duration = Duration::from_millis(150);
 /// lectura que acaba justo después del umbral no lo hace parpadear.
 const MINIMO_ACTUALIZANDO: Duration = Duration::from_millis(300);
 
-/// Tiempo con el ratón o el foco en una pestaña antes de precargar su tema:
-/// pasar por encima de camino a otra no lee nada.
-const RETARDO_PRECARGA: Duration = Duration::from_millis(150);
-
 /// Id del aviso de solo lectura: lo que no se puede usar lo cita como su
 /// porqué (`aria-describedby`).
 pub(crate) const ID_SOLO_LECTURA: &str = "ajustes-solo-lectura";
@@ -88,11 +71,24 @@ pub(crate) const ID_SOLO_LECTURA: &str = "ajustes-solo-lectura";
 #[component]
 pub fn SinVista() -> impl IntoView {}
 
-/// Descripción del tema, con el enlace a lo que ha cambiado desde la
-/// instalación si hay foto de partida (`foto`), y aviso de solo lectura (si
-/// el panel aún no escribe).
-pub(crate) fn introduccion(tema: &str, solo_lectura: bool, foto: bool) -> impl IntoView + use<> {
-    let desc = traducir(&format!("ajustes-tema-{tema}-desc"), None);
+/// Lo que se dice de un modelo comprobado a medias: cuánto cambia el panel
+/// en él.
+pub(crate) fn texto_modelo_parcial(m: &crate::validacion_real::ModeloParcial) -> String {
+    t!(
+        "ajustes-modelo-parcial",
+        modelo = m.modelo.clone(),
+        comprobadas = m.comprobadas,
+        total = m.total
+    )
+}
+
+/// El aviso de solo lectura (si el panel aún no escribe) o, si escribe solo
+/// una parte por el modelo del router (`parcial`), dónde se cambia el resto.
+pub(crate) fn introduccion(
+    solo_lectura: bool,
+    parcial: Option<&crate::validacion_real::ModeloParcial>,
+    web_router: &str,
+) -> impl IntoView + use<> {
     let aviso = solo_lectura.then(|| {
         view! {
             <p class="aviso estado-aviso" role="status" id=ID_SOLO_LECTURA>
@@ -104,16 +100,19 @@ pub(crate) fn introduccion(tema: &str, solo_lectura: bool, foto: bool) -> impl I
             </p>
         }
     });
-    view! {
-        <p class="tema-desc">
-            {desc}
-            {foto.then(|| view! {
+    let web = web_router.to_owned();
+    let parcial = parcial.filter(|_| !solo_lectura).map(|m| {
+        view! {
+            <p class="tema-parcial" id="ajustes-modelo-parcial">
+                {t!("ajustes-parcial", modelo = m.modelo.clone())}
                 " "
-                <a class="tema-foto" href=RUTA_FOTO>{t!("ajustes-foto-enlace")}</a>
-            })}
-        </p>
-        {aviso}
-    }
+                {(!web.is_empty()).then(|| view! {
+                    <a href=web target="_blank" rel="noopener noreferrer">{t!("casa-abrir-web-router")}</a>
+                })}
+            </p>
+        }
+    });
+    view! { {aviso} {parcial} }
 }
 
 /// Componentes de Red local (los nombres de `ajustes::Componente::slug`,
@@ -125,12 +124,9 @@ pub(crate) const PUERTOS: &str = "puertos";
 /// Componente de Seguridad (como [`DISPOSITIVOS`]): un enlace a
 /// «Configuración del router», donde se cambia.
 pub(crate) const CONTRASENA_ROUTER: &str = "contrasena_router";
-/// Componente de Seguridad (como [`DISPOSITIVOS`]): los usuarios de la web
-/// del router con sus acciones ([`usuarios`]).
-pub(crate) const USUARIOS_ROUTER: &str = "usuarios_router";
 
-/// Primera página de la sección (la del menú).
-pub const RUTA_AJUSTES: &str = "/ajustes/internet";
+/// El índice de la sección.
+pub const RUTA_AJUSTES: &str = crate::ui::rutas::SETTINGS;
 
 /// Id del título que recibe el foco cuando la página vuelve a leer el tema
 /// (tras aplicar un cambio, las tarjetas se pintan de nuevo).
@@ -143,128 +139,8 @@ pub fn SeccionAjustes() -> impl IntoView {
     view! { <Outlet /> }
 }
 
-/// `/ajustes`: lleva a Internet (302 en el servidor). En el navegador
-/// sustituye la entrada del historial.
-#[component]
-pub fn InicioAjustes() -> impl IntoView {
-    let options = NavigateOptions {
-        replace: true,
-        ..NavigateOptions::default()
-    };
-    view! { <Redirect path=RUTA_AJUSTES options /> }
-}
-
-fn ruta(t: Tema) -> String {
-    format!("/ajustes/{}", t.slug())
-}
-
 fn nombre(t: Tema) -> String {
     traducir(&format!("ajustes-tema-{}", t.slug()), None)
-}
-
-/// Temas ya precargados (el servidor los tiene en su caché corta). Lo
-/// olvida todo al terminar un cambio (el servidor ha invalidado su caché),
-/// y una precarga que empezó antes de olvidar no cuenta.
-#[derive(Default)]
-struct Precargados {
-    hechas: HashSet<String>,
-    generacion: u64,
-}
-
-impl Precargados {
-    /// ¿Hay que precargar `slug`?
-    fn falta(&self, slug: &str) -> bool {
-        !self.hechas.contains(slug)
-    }
-
-    /// `slug` quedó precargado por una precarga que empezó en `generacion`.
-    fn hecha(&mut self, slug: &str, generacion: u64) {
-        if generacion == self.generacion {
-            self.hechas.insert(slug.to_owned());
-        }
-    }
-
-    /// Pasada la caducidad, el servidor ya no tiene `slug`.
-    fn caducada(&mut self, slug: &str, generacion: u64) {
-        if generacion == self.generacion {
-            self.hechas.remove(slug);
-        }
-    }
-
-    fn olvidar(&mut self) {
-        self.hechas.clear();
-        self.generacion += 1;
-    }
-}
-
-/// Precarga de los temas: al dejar el ratón o el foco en una pestaña, lee
-/// su tema en segundo plano para que el servidor lo tenga en su caché
-/// corta cuando se pulse (en Red local y en Puertos, con la red de casa).
-/// Una sola a la vez (el servidor las lee en serie)
-/// y cada tema una vez por caducidad de la caché. Al desmontarse la
-/// página, lo programado se cancela; lo que ya corre no lee señales (solo
-/// `try_*` y valores guardados).
-#[derive(Clone, Copy)]
-struct Precarga {
-    programada: StoredValue<Option<TimeoutHandle>>,
-    en_curso: StoredValue<bool>,
-    hechas: StoredValue<Precargados>,
-}
-
-impl Precarga {
-    fn nueva() -> Precarga {
-        let p = Precarga {
-            programada: StoredValue::new(None),
-            en_curso: StoredValue::new(false),
-            hechas: StoredValue::new(Precargados::default()),
-        };
-        on_cleanup(move || p.cancelar());
-        p
-    }
-
-    /// Precarga `t` si el ratón o el foco siguen en su pestaña dentro de
-    /// [`RETARDO_PRECARGA`].
-    fn programar(self, t: Tema, actual: Memo<String>) {
-        self.cancelar();
-        let slug = t.slug().to_owned();
-        let precargar = move || {
-            self.programada.try_update_value(|h| *h = None);
-            let falta = self.hechas.try_with_value(|h| h.falta(&slug));
-            let libre = self.en_curso.try_get_value() == Some(false);
-            let otro = actual.try_get_untracked().is_some_and(|a| a != slug);
-            if falta != Some(true) || !libre || !otro {
-                return;
-            }
-            let Some(generacion) = self.hechas.try_with_value(|h| h.generacion) else {
-                return;
-            };
-            self.en_curso.set_value(true);
-            leptos::task::spawn_local(async move {
-                if leer_tema(slug.clone(), false).await.is_ok() {
-                    self.hechas.update_value(|h| h.hecha(&slug, generacion));
-                    set_timeout(
-                        move || self.hechas.update_value(|h| h.caducada(&slug, generacion)),
-                        CADUCIDAD_LECTURAS,
-                    );
-                }
-                self.en_curso.set_value(false);
-            });
-        };
-        if let Ok(h) = set_timeout_with_handle(precargar, RETARDO_PRECARGA) {
-            self.programada.set_value(Some(h));
-        }
-    }
-
-    fn cancelar(self) {
-        if let Some(Some(h)) = self.programada.try_update_value(Option::take) {
-            h.clear();
-        }
-    }
-
-    /// Tras un cambio: el servidor ya no tiene nada precargado.
-    fn olvidar(self) {
-        self.hechas.update_value(Precargados::olvidar);
-    }
 }
 
 /// Página no encontrada dentro del marco (404 en el servidor).
@@ -283,17 +159,27 @@ fn no_encontrada() -> impl IntoView {
     }
 }
 
-/// Elemento de la dirección (`/ajustes/<tema>/<elemento>`), si la hay.
+/// Id del elemento de la dirección (`/settings/<tema>/<elemento>`), si la
+/// hay.
 fn elemento_de(ruta: &str) -> Option<String> {
     let mut partes = ruta.trim_end_matches('/').split('/').skip(3);
-    partes.next().filter(|e| !e.is_empty()).map(str::to_owned)
+    partes
+        .next()
+        .filter(|e| !e.is_empty())
+        .map(|e| crate::ui::rutas::elemento_de_url(e).to_owned())
 }
 
-/// `/ajustes/<tema>` y `/ajustes/<tema>/<elemento>`.
+/// `/settings/<tema>` y `/settings/<tema>/<elemento>`.
 #[component]
 pub fn PaginaTema() -> impl IntoView {
     let params = use_params_map();
-    let slug = Memo::new(move |_| params.with(|p| p.get("tema").unwrap_or_default()));
+    // El id del tema (`red_local`), no el de la dirección (`local-network`).
+    let slug = Memo::new(move |_| {
+        params.with(|p| {
+            let url = p.get("tema").unwrap_or_default();
+            crate::ui::rutas::tema_de_url(&url).map_or(url, |t| t.slug().to_owned())
+        })
+    });
     let existe = Memo::new(move |_| Tema::from_slug(&slug.get()).is_some());
     let ubicacion = use_location();
     let elemento = Memo::new(move |_| elemento_de(&ubicacion.pathname.get()));
@@ -313,13 +199,9 @@ pub fn PaginaTema() -> impl IntoView {
     );
     let foco = Foco(RwSignal::new(None));
     provide_context(foco);
-    let precarga = Precarga::nueva();
     let lectura = Lectura::nueva();
     provide_context(lectura);
-    let recargar = Callback::new(move |()| {
-        precarga.olvidar();
-        datos.refetch();
-    });
+    let recargar = Callback::new(move |()| datos.refetch());
     let volver_a_leer = Callback::new(move |()| {
         fresca.set_value(true);
         recargar.run(());
@@ -360,13 +242,7 @@ pub fn PaginaTema() -> impl IntoView {
             return no_encontrada().into_any();
         }
         view! {
-            <header class="pagina-cabecera">
-                <div>
-                    <h1>{t!("ajustes-titulo")}</h1>
-                    <p class="pagina-sub">{t!("ajustes-desc")}</p>
-                </div>
-            </header>
-            {pestanas(slug, precarga, lectura, pendiente, volver_a_leer)}
+            {cabecera(slug, lectura, pendiente, volver_a_leer)}
             <div class="tema-zona">
                 // Siempre en la página (vacío si no carga) y fuera de la zona
                 // ocupada (`aria-busy` aplaza sus avisos): el lector de
@@ -383,11 +259,16 @@ pub fn PaginaTema() -> impl IntoView {
                 {move || Suspend::new(async move {
                     match datos.await {
                         Ok(Some(p)) => {
-                            let intro = introduccion(&p.tema, p.solo_lectura, p.foto_de_partida);
+                            let intro = introduccion(
+                                p.solo_lectura,
+                                p.modelo_parcial.as_ref(),
+                                &p.web_router,
+                            );
                             let nota = nota_tema::nota_tema(&p.tema);
                             view! {
-                                {intro}
+                                {(p.tema == Tema::Wifi.slug()).then(|| view! { <crate::ui::casa::BotonCompartir /> })}
                                 <ContenidoRejilla p volver_a_leer elemento />
+                                {intro}
                                 {nota}
                             }
                                 .into_any()
@@ -492,35 +373,19 @@ fn aviso_actualizando(pendiente: RwSignal<bool>) -> Actualizando {
 
 #[cfg(test)]
 mod tests {
-    use super::{Precargados, elemento_de};
+    use super::elemento_de;
 
     #[test]
     fn el_elemento_sale_de_la_direccion() {
-        assert_eq!(elemento_de("/ajustes/wifi"), None);
-        assert_eq!(elemento_de("/ajustes/wifi/"), None);
-        assert_eq!(elemento_de("/ajustes/wifi/red-5").as_deref(), Some("red-5"));
+        assert_eq!(elemento_de("/settings/wifi"), None);
+        assert_eq!(elemento_de("/settings/wifi/"), None);
         assert_eq!(
-            elemento_de("/ajustes/wifi/red-5/").as_deref(),
+            elemento_de("/settings/wifi/network-5").as_deref(),
             Some("red-5")
         );
-    }
-
-    /// Tras un cambio, todo vuelve a precargarse, y una precarga que empezó
-    /// antes no cuenta (leyó antes de que el servidor invalidara).
-    #[test]
-    fn olvidar_vuelve_a_precargar() {
-        let mut p = Precargados::default();
-        let g = p.generacion;
-        p.hecha("wifi", g);
-        assert!(!p.falta("wifi"));
-        let en_vuelo = p.generacion;
-        p.olvidar();
-        assert!(p.falta("wifi"));
-        p.hecha("puertos", en_vuelo);
-        assert!(p.falta("puertos"));
-        // La caducidad de una precarga anterior no borra una nueva.
-        p.hecha("wifi", p.generacion);
-        p.caducada("wifi", g);
-        assert!(!p.falta("wifi"));
+        assert_eq!(
+            elemento_de("/settings/wifi/network-5/").as_deref(),
+            Some("red-5")
+        );
     }
 }

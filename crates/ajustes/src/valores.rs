@@ -27,7 +27,8 @@ fn leido<'a>(leidos: &'a BTreeMap<String, String>, nombre: &str) -> Option<&'a s
 /// Valor legible de un campo a partir de los elementos de su lectura
 /// (`leidos`, tal como los devuelve el router). Lo que no casa con el campo
 /// es [`ValorLegible::Desconocido`] con el valor de `lee` (vacío si falta);
-/// una opción con `ademas` solo se reconoce si casan todos sus elementos. Un
+/// una opción con `ademas` solo se reconoce si casan todos sus elementos
+/// (salvo una opción `solo_leer`, que va por su valor). Un
 /// secreto es siempre [`ValorLegible::Secreto`]. MAC e IP salen
 /// normalizadas cuando se pueden interpretar.
 pub fn a_legible(c: &Campo, leidos: &BTreeMap<String, String>) -> ValorLegible {
@@ -50,9 +51,11 @@ pub fn a_legible(c: &Campo, leidos: &BTreeMap<String, String>) -> ValorLegible {
             .iter()
             .find(|o| {
                 o.valor == crudo
-                    && c.ademas.iter().all(|ad| {
-                        leido(leidos, &ad.lee) == o.ademas.get(&ad.parametro).map(String::as_str)
-                    })
+                    && (o.solo_leer
+                        || c.ademas.iter().all(|ad| {
+                            leido(leidos, &ad.lee)
+                                == o.ademas.get(&ad.parametro).map(String::as_str)
+                        }))
             })
             .map_or_else(desconocido, |o| ValorLegible::Opcion(o.clave.clone())),
         TipoCampo::Booleano => {
@@ -87,6 +90,10 @@ pub fn a_legible(c: &Campo, leidos: &BTreeMap<String, String>) -> ValorLegible {
 pub fn a_router(c: &Campo, legible: &str) -> Result<Vec<(String, String)>, ErrorValor> {
     let e = c.escribible().ok_or(ErrorValor::SoloLectura)?;
     let (valor, opcion) = traducir(c, legible)?;
+    // Un valor de otro modelo se reconoce, pero no se escribe.
+    if opcion.is_some_and(|o| o.solo_leer) {
+        return Err(ErrorValor::SoloLectura);
+    }
     let mut pares = vec![(e.parametro.clone(), valor)];
     for ad in &c.ademas {
         let v = opcion

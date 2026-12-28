@@ -36,7 +36,7 @@ const OTHER_HEADERS: [(HeaderName, &str); 4] = [
     (header::REFERRER_POLICY, "same-origin"),
     (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
     (header::X_FRAME_OPTIONS, "DENY"),
-    // Los navegadores solo la hacen caso si llega por HTTPS (la del proxy):
+    // Los navegadores solo le hacen caso si llega por HTTPS (la del proxy):
     // por HTTP no cambia nada. Sin `includeSubDomains`, para no obligar a
     // otros servicios del mismo dominio.
     (header::STRICT_TRANSPORT_SECURITY, "max-age=31536000"),

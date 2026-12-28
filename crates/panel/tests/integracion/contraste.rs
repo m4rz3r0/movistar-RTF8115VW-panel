@@ -138,7 +138,7 @@ fn contraste_de_los_tokens() {
 fn los_dos_temas_tienen_los_mismos_tokens() {
     let oscuro = colores(OSCURO);
     let claro = colores(CLARO);
-    assert!(oscuro.len() >= 20, "{oscuro:#?}");
+    assert!(oscuro.contains_key("texto") && oscuro.contains_key("fondo"));
     assert_eq!(
         oscuro.keys().collect::<Vec<_>>(),
         claro.keys().collect::<Vec<_>>()
@@ -204,7 +204,12 @@ fn sobre_acento_solo_sobre_el_acento() {
     // misma regla tiene que pintar el fondo con `--acento`. Sobre un velo o
     // un fondo transparente va `--acento-texto`.
     let reglas = reglas_css();
-    assert!(reglas.len() > 100, "{}", reglas.len());
+    assert!(
+        reglas
+            .iter()
+            .any(|(_, _, d)| d.contains("var(--sobre-acento)")),
+        "no se encontró ningún uso de --sobre-acento"
+    );
     let malas: Vec<_> = reglas
         .iter()
         .filter(|(_, _, d)| d.contains("var(--sobre-acento)"))

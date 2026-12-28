@@ -1,4 +1,5 @@
-//! Las otras redes de invitados (puntos de acceso 3 a 7), que el panel no muestra: si están separadas de la red de casa.
+//! Las otras redes de invitados (puntos de acceso 3 a 7), que el panel no
+//! muestra: si están separadas de la red de casa.
 //!
 //! Salen de las listas de puntos de acceso de las dos radios, que ya se
 //! leen para la nota de la radio (`claves_de_listas`). En el router real
@@ -108,7 +109,7 @@ fn nombre(i: &Invitada) -> String {
 /// casa. Es un riesgo: quien se conecte a ella llega a los dispositivos de
 /// casa. Si falta la lista de una radio, avisa solo de las redes que se
 /// ven: las de la otra radio no se dan por separadas, solo no se nombran (y
-/// el dato `otras_invitadas` no sale: dice «Sin leer»).
+/// el dato `otras_invitadas` dice «Sin leer»).
 pub(in super::super) fn invitada_sin_separar(ctx: &Contexto) -> Option<RecomendacionVista> {
     let (todas, _) = invitadas(ctx)?;
     let sin_separar: Vec<String> = todas

@@ -24,7 +24,7 @@
 }
 
 /* Una radio sin redes: los arcos exteriores y el punto en ámbar; el
-   interior, gris (como en la maqueta). */
+   interior, gris. */
 .emision-aviso path:nth-child(-n + 2) {
   stroke: var(--aviso);
 }

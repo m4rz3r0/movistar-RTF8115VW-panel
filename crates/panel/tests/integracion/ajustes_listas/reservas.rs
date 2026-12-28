@@ -80,72 +80,33 @@ async fn borrar_reserva_y_deshacer_la_recrea() {
     );
 }
 
-/// Una reserva que no vale no se prepara (400, junto al campo y en el
-/// idioma) y no escribe nada.
+/// Una reserva que no vale no se prepara: 400 con el motivo junto a la
+/// etiqueta del campo, y nada escrito. Los motivos de `validar_reserva` se
+/// prueban en `validar.rs`; aquí, uno de ellos y el campo vacío, que solo
+/// comprueba el servidor.
 #[tokio::test]
 async fn reserva_invalida_da_400() {
     let (p, cookie) = PanelPrueba::nuevo().arrancar_con_gestor().await;
-    let (status, body) = preparar(
-        &p,
-        &cookie,
-        None,
-        false,
-        json!({ "mac": "02:00:00:00:00:03", "ip": "192.0.2.10", "activa": "true" }),
-    )
-    .await;
-    assert_eq!(status, 400, "{body}");
-    assert!(body.contains("Dirección IP"), "{body}");
-    assert!(body.contains("no es de tu red"), "{body}");
-    let en = format!("{cookie}; rp_lang=en");
-    let (status, body) = preparar(
-        &p,
-        &en,
-        None,
-        false,
-        json!({ "mac": "02:00:00:00:00:03", "ip": "192.0.2.10", "activa": "true" }),
-    )
-    .await;
-    assert_eq!(status, 400, "{body}");
-    assert!(body.contains("isn't on your network"), "{body}");
-    // La IP del router, una MAC que ya tiene reserva y, al editar, la IP de
-    // otra reserva.
-    for (instancia, valores, texto) in [
+    let fuera = es_con(
+        "ajuste-red_local-reservas-error-fuera",
+        &[("router", "192.168.1.1".into())],
+    );
+    for (valores, motivo) in [
         (
-            None,
-            json!({ "mac": "02:00:00:00:00:03", "ip": "192.168.1.1", "activa": "true" }),
-            "IP del router",
+            json!({ "mac": "02:00:00:00:00:03", "ip": "192.0.2.10", "activa": "true" }),
+            fuera,
         ),
         (
-            None,
-            json!({ "mac": "02:00:00:00:00:04", "ip": "192.168.1.90", "activa": "true" }),
-            "ya tiene una IP fija",
-        ),
-        (
-            Some("0"),
-            json!({ "ip": "192.168.1.69" }),
-            "IP fija de otro dispositivo",
+            json!({ "mac": "02:00:00:00:00:03", "activa": "true" }),
+            es("ajustes-error-vacio"),
         ),
     ] {
-        let (status, body) = preparar(&p, &cookie, instancia, false, valores).await;
+        let (status, body) = preparar(&p, &cookie, None, false, valores).await;
         assert_eq!(status, 400, "{body}");
-        assert!(body.contains(texto), "{texto}: {body}");
+        let esperado = de_campo("ajuste-red_local-reservas-ip", &motivo);
+        assert!(body.contains(&esperado), "{esperado}: {body}");
     }
-    // Una nueva sin IP.
-    let (status, body) = preparar(
-        &p,
-        &cookie,
-        None,
-        false,
-        json!({ "mac": "02:00:00:00:00:03", "activa": "true" }),
-    )
-    .await;
-    assert_eq!(status, 400, "{body}");
-    assert!(body.contains("Dirección IP"), "{body}");
     assert!(p.sim.control.writes().is_empty());
-    // Editar la misma reserva con su propia IP no es repetirla.
-    let (status, body) =
-        preparar(&p, &cookie, Some("0"), false, json!({ "activa": "false" })).await;
-    assert_eq!(status, 200, "{body}");
 }
 
 /// Cada dispositivo con su nombre, su conexión (la banda por el punto de acceso
@@ -214,7 +175,8 @@ async fn desactivar_sin_corregir_la_ip() {
         .unwrap();
     let (status, body) = preparar(&p, &cookie, Some("0"), false, json!({ "activa": "true" })).await;
     assert_eq!(status, 400, "{body}");
-    assert!(body.contains("IP fija de otro dispositivo"), "{body}");
+    let motivo = es("ajuste-red_local-reservas-error-ip-repetida");
+    assert!(body.contains(&motivo), "{body}");
 }
 
 /// Qué peticiones de una reserva se validan: una nueva, cambiar la MAC o la
@@ -283,7 +245,7 @@ async fn preparar_esperando(
 ) -> (u16, String) {
     llamar(
         p,
-        "preparar_ajuste",
+        "prepare_setting",
         json!({ "p": {
             "ajuste": "red_local.reservas",
             "instancia": instancia,
@@ -342,7 +304,8 @@ async fn editar_o_borrar_otra_reserva_da_409() {
     let (status, body) =
         preparar_esperando(&p, &cookie, "1", true, json!({}), "02:00:00:00:00:01").await;
     assert_eq!(status, 409, "{body}");
-    assert!(body.contains("ha cambiado"), "{body}");
+    let motivo = es("ajuste-red_local-reservas-error-cambiada");
+    assert!(body.contains(&motivo), "{body}");
     let (status, body) = preparar_esperando(
         &p,
         &cookie,
@@ -366,7 +329,7 @@ async fn reserva_inexistente_o_de_difusion_da_400() {
     let (status, body) =
         preparar(&p, &cookie, Some("77"), false, json!({ "activa": "false" })).await;
     assert_eq!(status, 400, "{body}");
-    assert!(body.contains("no ha podido preparar"), "{body}");
+    assert!(body.contains(&es("ajustes-error-invalida")), "{body}");
     let (status, body) = preparar(
         &p,
         &cookie,
@@ -376,7 +339,8 @@ async fn reserva_inexistente_o_de_difusion_da_400() {
     )
     .await;
     assert_eq!(status, 400, "{body}");
-    assert!(body.contains("es de toda la red"), "{body}");
+    let motivo = es("ajuste-red_local-reservas-error-difusion");
+    assert!(body.contains(&motivo), "{body}");
     assert!(p.sim.control.writes().is_empty());
 }
 
@@ -389,7 +353,7 @@ async fn editar_o_borrar_sin_mac_esperada_da_400() {
     for (borrar, valores) in [(true, json!({})), (false, json!({ "activa": "false" }))] {
         let (status, body) = llamar(
             &p,
-            "preparar_ajuste",
+            "prepare_setting",
             json!({ "p": {
                 "ajuste": "red_local.reservas",
                 "instancia": "1",
@@ -400,7 +364,7 @@ async fn editar_o_borrar_sin_mac_esperada_da_400() {
         )
         .await;
         assert_eq!(status, 400, "borrar={borrar}: {body}");
-        assert!(body.contains("no ha podido preparar"), "{body}");
+        assert!(body.contains(&es("ajustes-error-invalida")), "{body}");
     }
     assert!(p.sim.control.writes().is_empty());
 }
@@ -410,7 +374,7 @@ async fn editar_o_borrar_sin_mac_esperada_da_400() {
 #[tokio::test]
 async fn ips_fijas_en_la_pagina() {
     let (p, cookie) = PanelPrueba::nuevo().arrancar_con_gestor().await;
-    let r = ok(&p, "leer_tema", json!({ "tema": "puertos" }), &cookie).await;
+    let r = ok(&p, "get_topic", json!({ "tema": "puertos" }), &cookie).await;
     assert_eq!(
         r["red"]["ips_fijas"],
         json!(["192.168.1.68", "192.168.1.69"])

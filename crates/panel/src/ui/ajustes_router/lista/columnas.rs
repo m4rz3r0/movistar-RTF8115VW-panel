@@ -8,7 +8,7 @@
 //! con el que se filtra.
 
 use super::super::dispositivos::{conexion, nombre};
-use super::super::puertos::{RedPuertos, rango};
+use super::super::puertos::{RedPuertos, conocido, rango};
 use super::super::{DISPOSITIVOS, PUERTOS, RESERVAS};
 use crate::ajustes_router::{
     AjusteVista, CampoVista, DispositivoVista, InstanciaVista, RedCasa, mac_comparable, regla_de,
@@ -101,7 +101,7 @@ impl Celda {
 /// Una fila de la lista.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Fila {
-    /// Id en la dirección (`/ajustes/<tema>/<id>`): el de la instancia en el
+    /// Id en la dirección (`/settings/<tema>/<id>`): el de la instancia en el
     /// router o, en un dispositivo, su MAC con guiones.
     pub id: String,
     pub nombre: String,
@@ -148,7 +148,7 @@ fn celda_de_campo(i: &InstanciaVista, col: &str) -> Celda {
         let (desde, hasta) = (v(&format!("{col}_desde")), v(&format!("{col}_hasta")));
         let orden = Orden::Numero(desde.parse().unwrap_or(u64::MAX));
         return match (desde.parse::<u16>(), hasta.parse::<u16>()) {
-            (Ok(d), Ok(h)) => Celda::mono(rango((d, h)), orden),
+            (Ok(d), Ok(h)) => Celda::mono(rango(crate::ajustes_router::rango_leido(d, h)), orden),
             _ => Celda::mono(desde, orden),
         };
     };
@@ -236,7 +236,15 @@ fn fila_de_regla(a: &AjusteVista, i: &InstanciaVista, red: &RedCasa) -> Fila {
     }
     let perdido = red.destino_perdido(&destino);
     let encendida = activa(&celdas);
+    // Activada, pero el router no la aplica: lo primero que hay que saber.
+    let no_aplicada = encendida == Some(true)
+        && matches!(i.campos.iter().find(|c| c.id == "en_marcha").map(|c| &c.valor),
+            Some(ValorLegible::Opcion(k)) if k == "no_aplicada");
     let (estado, clave) = match (perdido, encendida) {
+        _ if no_aplicada => (
+            EstadoVisual::Atencion,
+            "ajuste-puertos-reglas-estado-no-aplicada",
+        ),
         (true, _) => (
             EstadoVisual::Atencion,
             "ajuste-puertos-reglas-estado-sin-destino",
@@ -252,13 +260,15 @@ fn fila_de_regla(a: &AjusteVista, i: &InstanciaVista, red: &RedCasa) -> Fila {
         .map_or_else(|| v("externo_desde"), |r| rango(r.externo));
     Fila {
         id: i.id.clone(),
+        // Sin nombre (el RTF8316VW no lo guarda), lo que suele ir por ahí.
         nombre: Some(v("nombre"))
             .filter(|n| !n.is_empty())
-            .unwrap_or_else(|| puerto.clone()),
+            .or_else(|| conocido(&v("protocolo"), &puerto).map(str::to_owned))
+            .unwrap_or_else(|| t!("casa-puertos-reglas-puerto-n", puerto = puerto.clone())),
         sub: Some(t!(
             "ajuste-puertos-reglas-hacia",
             puerto = puerto,
-            ip = destino
+            ip = quien.unwrap_or(destino)
         )),
         sub_mono: false,
         activa: encendida,

@@ -1,11 +1,11 @@
 //! Catálogo de ajustes del panel.
 //!
-//! Un **ajuste** es una unidad humana («Red WiFi 5 GHz») con uno o más
-//! **campos** («Nombre», «Contraseña», «Visible»). Cada campo apunta a un
-//! parámetro de una función de escritura del catálogo de funciones, y el
-//! ajuste se lee con una función de lectura. Así un ajuste puede leer y
-//! escribir con varias funciones de la API sin que la interfaz las nombre:
-//! la interfaz solo ve ids y claves de traducción (`ajuste-<tema>-<nombre>-…`).
+//! Un **ajuste** es lo que ve el usuario («Red WiFi 5 GHz») y tiene uno o
+//! más **campos** («Nombre», «Contraseña», «Visible»). Cada campo apunta a
+//! un parámetro de una función de escritura del catálogo de funciones, y el
+//! ajuste se lee con una función de lectura. Un ajuste puede usar varias
+//! funciones de la API; la interfaz no las nombra: solo ve ids y claves de
+//! traducción (`ajuste-<tema>-<nombre>-…`).
 //!
 //! Sin features, la crate solo trae los tipos que usan las vistas del panel,
 //! que también se compilan para el navegador. La feature `catalogo` (servidor)

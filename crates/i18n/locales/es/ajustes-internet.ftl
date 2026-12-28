@@ -80,9 +80,9 @@ ajuste-internet-conexion-monopuesto-pasos =
 ajuste-internet-conexion-monopuesto-avisos =
     Es para quien tiene un router propio detrás de este. Si no lo tienes, no lo hagas.
     Mientras lo cambias, te quedas sin internet hasta que tu router conecte.
-    La WiFi, las direcciones de tu red y los puertos pasan a tu router: los de este dejan de servir y puede que el panel ya no pueda entrar en él.
+    La wifi, las direcciones de tu red y los puertos pasan a tu router: los de este dejan de servir y puede que el panel ya no pueda entrar en él.
     La televisión y el teléfono del operador pueden dejar de funcionar si dependen de este router.
-    El panel no lo hace por ti ni sabe deshacerlo. Si algo sale mal y no hay otra forma de volver atrás, el último recurso es restablecer este router de fábrica y configurarlo de nuevo.
+    Esto no se puede hacer ni deshacer desde el panel. Si algo sale mal y no hay otra forma de volver atrás, el último recurso es restablecer este router de fábrica y configurarlo de nuevo.
 
 ## Fibra
 ajuste-internet-fibra-titulo = Fibra
@@ -94,7 +94,7 @@ ajuste-internet-fibra-estado-desc = En qué punto está el router al conectarse 
 ajuste-internet-fibra-estado-o1 = Inicial (O1)
 ajuste-internet-fibra-estado-o1-desc = Acaba de encenderse o no recibe señal por la fibra.
 ajuste-internet-fibra-estado-o2 = En espera (O2)
-ajuste-internet-fibra-estado-o2-desc = Recibe señal y espera a que el operador le hable.
+ajuste-internet-fibra-estado-o2-desc = Recibe señal y espera la respuesta del operador.
 ajuste-internet-fibra-estado-o3 = Identificándose (O3)
 ajuste-internet-fibra-estado-o3-desc = Da su número de serie al operador.
 ajuste-internet-fibra-estado-o4 = Ajustando la distancia (O4)

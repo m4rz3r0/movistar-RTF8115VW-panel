@@ -17,7 +17,7 @@ async fn editar(
 ) -> Vec<(String, String)> {
     let f = ok(
         p,
-        "formulario",
+        "explorer_form",
         json!({ "funcion": funcion, "instancia": inst, "claves": [] }),
         cookie,
     )
@@ -33,7 +33,7 @@ async fn editar(
     }
     let prep = ok(
         p,
-        "preparar_cambio",
+        "prepare_change",
         json!({ "peticion": { "funcion": funcion, "instancia": inst,
                               "valores": valores, "borrar": false } }),
         cookie,
@@ -41,7 +41,7 @@ async fn editar(
     .await;
     let id = ok(
         p,
-        "confirmar_cambio",
+        "confirm_change",
         json!({ "token": prep["token"], "palabra": null }),
         cookie,
     )

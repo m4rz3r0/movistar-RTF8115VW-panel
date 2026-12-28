@@ -69,7 +69,7 @@ async fn contador_sin_lecturas_no_sale() {
     }
     p.state.lecturas.invalidar();
     assert_eq!(
-        ok(&p, "contar_mejoras", json!({}), &cookie).await,
+        ok(&p, "count_improvements", json!({}), &cookie).await,
         Value::Null
     );
     let m = mejoras(&p, &cookie).await;
@@ -117,7 +117,7 @@ async fn sin_leer_y_lo_demas_hecho_no_es_aplicado() {
 async fn mejoras_sin_nombres_de_la_api() {
     let (p, cookie) = PanelPrueba::nuevo().arrancar_con_gestor().await;
     p.sim.control.fail_reads("cbGetSyslog", true);
-    let (status, body) = llamar(&p, "leer_mejoras", json!({}), Some(&cookie)).await;
+    let (status, body) = llamar(&p, "get_improvements", json!({}), Some(&cookie)).await;
     assert_eq!(status, 200, "{body}");
     let api = regex_lite_cb(&body);
     assert!(api.is_none(), "{api:?}: {body}");

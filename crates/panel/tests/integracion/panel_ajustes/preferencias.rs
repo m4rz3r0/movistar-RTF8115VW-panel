@@ -1,163 +1,29 @@
-//! Preferencias del panel: secciones, instancia y zona horaria.
+//! Parámetros de la instancia: idioma y zona horaria.
 
 use super::*;
 
 #[tokio::test]
-async fn instancia_valida_dns_y_macs() {
-    let p = PanelPrueba::nuevo().arrancar().await;
-    let cookie = sesion(&p).await;
-    let mut c = campos();
-    c["dns_preferidos"] = json!(["9.9.9.9", " 2620:fe::fe ", "194.242.2.2"]);
-    c["dispositivos_confianza"] =
-        json!(["AA-BB-CC-00-11-22", "aabb.cc00.1133", "AA:BB:CC:00:11:44"]);
-    c["mantenimiento"] = json!("03:00-05:30");
-    c["servidor_propio"] = json!("servidor.home.arpa");
-    c["idioma"] = json!({ "Fijo": "En" });
-    ok(&p, "guardar_instancia", json!({ "campos": c }), &cookie).await;
-    let v = ok(&p, "leer_preferencias", json!({}), &cookie).await;
-    assert_eq!(
-        v["dns_preferidos"],
-        json!(["9.9.9.9", "2620:fe::fe", "194.242.2.2"])
-    );
-    assert_eq!(
-        v["dispositivos_confianza"],
-        json!([
-            "aa:bb:cc:00:11:22",
-            "aa:bb:cc:00:11:33",
-            "aa:bb:cc:00:11:44"
-        ])
-    );
-    assert_eq!(v["mantenimiento"], "03:00-05:30");
-    assert_eq!(v["servidor_propio"], "servidor.home.arpa");
-    let panel = ok(&p, "leer_panel", json!({}), &cookie).await;
-    assert_eq!(panel["zona_horaria"], "UTC+01:00");
-    assert_eq!(panel["idioma"], json!({ "Fijo": "En" }));
-
-    let malos: Vec<(&str, Value)> = vec![
-        ("dns_preferidos", json!(["9.9.9.9x"])),
-        ("dns_preferidos", json!(["dns.quad9.net"])),
-        (
-            "dns_preferidos",
-            json!([
-                "1.1.1.1",
-                "1.0.0.1",
-                "9.9.9.9",
-                "149.112.112.112",
-                "194.242.2.2"
-            ]),
-        ),
-        ("dispositivos_confianza", json!(["aa:bb:cc:00:11"])),
-        ("dispositivos_confianza", json!(["aa:bb:cc:00:11:zz"])),
-        ("mantenimiento", json!("3-5")),
-        ("mantenimiento", json!("25:00-05:00")),
-        ("mantenimiento", json!("03:00-03:60")),
-        ("zona_horaria", json!("America/New_York")),
-        ("zona_horaria", json!("UTC+15:00")),
-        ("zona_horaria", json!("UTC+1")),
-        ("servidor_propio", json!("http://servidor.home.arpa/")),
-    ];
-    for (campo, valor) in malos {
-        let mut c = campos();
-        c[campo] = valor.clone();
-        let (status, body) = llamar(
-            &p,
-            "guardar_instancia",
-            json!({ "campos": c }),
-            Some(&cookie),
-        )
-        .await;
-        assert_eq!(status, 400, "{campo} = {valor}: {body}");
-    }
-    // Nada de lo malo se ha guardado.
-    assert_eq!(v, ok(&p, "leer_preferencias", json!({}), &cookie).await);
-    assert_eq!(panel, ok(&p, "leer_panel", json!({}), &cookie).await);
-    assert_eq!(
-        instancia::leer(&p.state.db, claves::MANTENIMIENTO).await,
-        Some(json!("03:00-05:30"))
-    );
-    // Vacío: sin mantenimiento ni servidor propio.
-    let mut c = campos();
-    c["mantenimiento"] = json!("");
-    c["servidor_propio"] = json!("  ");
-    ok(&p, "guardar_instancia", json!({ "campos": c }), &cookie).await;
-    let v = ok(&p, "leer_preferencias", json!({}), &cookie).await;
-    assert_eq!(v["mantenimiento"], Value::Null);
-    assert_eq!(v["servidor_propio"], Value::Null);
-}
-
-#[tokio::test]
-async fn cada_seccion_guarda_solo_lo_suyo() {
+async fn cada_parametro_se_guarda_por_su_cuenta() {
     let p = PanelPrueba::nuevo().arrancar().await;
     let cookie = sesion(&p).await;
     ok(
         &p,
-        "guardar_instancia",
+        "save_instance_settings",
         json!({ "campos": campos() }),
         &cookie,
     )
     .await;
-    // Guardar solo los parámetros de las recomendaciones no toca la zona
-    // ni el idioma.
+    // Guardar solo el idioma no toca la zona.
     ok(
         &p,
-        "guardar_instancia",
-        json!({ "campos": { "dns_preferidos": ["9.9.9.9"], "dispositivos_confianza": [],
-            "mantenimiento": "", "servidor_propio": "" } }),
+        "save_instance_settings",
+        json!({ "campos": { "idioma": { "Fijo": "En" } } }),
         &cookie,
     )
     .await;
-    let v = ok(&p, "leer_panel", json!({}), &cookie).await;
+    let v = ok(&p, "get_panel_settings", json!({}), &cookie).await;
     assert_eq!(v["zona_horaria"], "UTC+01:00");
-    let pref = ok(&p, "leer_preferencias", json!({}), &cookie).await;
-    assert_eq!(pref["dns_preferidos"], json!(["9.9.9.9"]));
-    // «Ajustes del panel» no manda los DNS.
-    ok(
-        &p,
-        "guardar_instancia",
-        json!({ "campos": { "idioma": { "Fijo": "En" }, "zona_horaria": "UTC-03:00" } }),
-        &cookie,
-    )
-    .await;
-    let v = ok(&p, "leer_panel", json!({}), &cookie).await;
-    assert_eq!(v["zona_horaria"], "UTC-03:00");
     assert_eq!(v["idioma"], json!({ "Fijo": "En" }));
-    let pref = ok(&p, "leer_preferencias", json!({}), &cookie).await;
-    assert_eq!(pref["dns_preferidos"], json!(["9.9.9.9"]));
-}
-
-#[tokio::test]
-async fn leer_preferencias_exige_sesion() {
-    let p = PanelPrueba::nuevo().arrancar().await;
-    let (status, _) = llamar(&p, "leer_preferencias", json!({}), None).await;
-    assert_eq!(status, 401);
-    let cookie = sesion(&p).await;
-    let resp = send(&p.app, {
-        let mut req = post_json("/api/leer_preferencias", "{}", "127.0.0.1");
-        req.headers_mut().insert("cookie", cookie.parse().unwrap());
-        req
-    })
-    .await;
-    assert_eq!(resp.status(), 200);
-    assert_eq!(resp.headers()["cache-control"], "no-store");
-    let v: Value = serde_json::from_str(&body_text(resp).await).unwrap();
-    assert_eq!(v["dns_preferidos"], json!([]));
-    assert_eq!(v["dispositivos_confianza"], json!([]));
-    assert_eq!(v["mantenimiento"], Value::Null);
-    assert_eq!(v["servidor_propio"], Value::Null);
-}
-
-/// Los parámetros que usarán las recomendaciones no están en «Ajustes del
-/// panel», y su subtítulo no enlaza con Recomendaciones (volverá en una versión futura
-/// con sus tarjetas).
-#[tokio::test]
-async fn preferencias_fuera_de_ajustes_del_panel() {
-    let p = PanelPrueba::nuevo().arrancar().await;
-    let cookie = sesion(&p).await;
-    let html = body_text(get_con_cookie(&p.app, "/panel", &cookie).await).await;
-    assert!(html.contains(r#"id="panel-idioma""#), "{html}");
-    assert!(!html.contains(r#"id="panel-dns""#), "{html}");
-    assert!(!html.contains("/recomendaciones"), "{html}");
-    assert!(!html.contains("Tus preferencias"), "{html}");
 }
 
 /// Zonas horarias que se aceptan (Península, Canarias, UTC y desfases fijos
@@ -180,19 +46,19 @@ async fn zona_valida_y_no_valida() {
     ] {
         let c = ok(
             &p,
-            "guardar_instancia",
+            "save_instance_settings",
             json!({ "campos": { "zona_horaria": zona } }),
             &cookie,
         )
         .await;
         assert_eq!(c["zona_horaria"], guardada, "{zona}");
-        let v = ok(&p, "leer_panel", json!({}), &cookie).await;
+        let v = ok(&p, "get_panel_settings", json!({}), &cookie).await;
         assert_eq!(v["zona_horaria"], guardada, "{zona}");
         assert_eq!(p.state.zona(), en_memoria, "{zona}");
     }
     ok(
         &p,
-        "guardar_instancia",
+        "save_instance_settings",
         json!({ "campos": { "zona_horaria": "Atlantic/Canary" } }),
         &cookie,
     )
@@ -206,7 +72,7 @@ async fn zona_valida_y_no_valida() {
     ] {
         let (status, body) = llamar(
             &p,
-            "guardar_instancia",
+            "save_instance_settings",
             json!({ "campos": { "zona_horaria": zona } }),
             Some(&cookie),
         )
@@ -230,12 +96,12 @@ async fn html_lleva_data_zona() {
     assert!(html.contains(r#"data-zona="Europe/Madrid""#), "{html}");
     ok(
         &p,
-        "guardar_instancia",
+        "save_instance_settings",
         json!({ "campos": { "zona_horaria": "Atlantic/Canary" } }),
         &cookie,
     )
     .await;
-    for ruta in ["/panel", "/", "/historial", "/login"] {
+    for ruta in ["/panel", "/", "/history", "/login"] {
         // /login, sin sesión: con ella lleva a la portada.
         let resp = if ruta == "/login" {
             crate::comun::get(&p.app, ruta).await
@@ -257,7 +123,7 @@ async fn html_lleva_data_zona() {
     // Un desfase fijo distinto de UTC va en «Otra», con su propio selector.
     ok(
         &p,
-        "guardar_instancia",
+        "save_instance_settings",
         json!({ "campos": { "zona_horaria": "UTC+05:45" } }),
         &cookie,
     )
@@ -273,7 +139,7 @@ async fn html_lleva_data_zona() {
     // Uno válido que no está en la lista, también se ve elegido.
     ok(
         &p,
-        "guardar_instancia",
+        "save_instance_settings",
         json!({ "campos": { "zona_horaria": "UTC-14:00" } }),
         &cookie,
     )

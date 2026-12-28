@@ -1,8 +1,9 @@
-//! Interruptores de la validación real en el gestor: qué funciones de la validación en el router real deja hacer este proceso.
+//! Interruptores de la validación real en el gestor: qué funciones
+//! pendientes de validar en el router real deja hacer este proceso.
 //!
 //! La base son los valores de la versión
 //! ([`crate::validacion_real::en_la_version`]). Las pruebas contra
-//! router-sim (integración y e2e) recorren los caminos felices de las
+//! router-sim recorren los caminos felices de las
 //! funciones que la versión desactiva: las habilitan con
 //! [`crate::config::Config::habilitar_todo`], el mismo interruptor que da
 //! por comprobadas las escrituras del catálogo, y que solo atiende un
@@ -23,7 +24,7 @@ pub(super) struct Interruptores {
 }
 
 impl Interruptores {
-    /// Con la base de la versión o, `en_pruebas`, todas habilitadas.
+    /// Con la base de la versión o, con `en_pruebas`, todas habilitadas.
     pub(super) fn new(en_pruebas: bool) -> Interruptores {
         Interruptores {
             en_pruebas,
@@ -41,8 +42,9 @@ impl ChangeManager {
         let _ = self.interruptores.forzados.set(f);
     }
 
-    /// Las funciones de la validación real que deja hacer este gestor: lo que manda
-    /// el servidor a la interfaz y lo que comprueba antes de escribir.
+    /// Las funciones de la validación real que este gestor tiene
+    /// desactivadas: lo que manda el servidor a la interfaz y lo que
+    /// comprueba antes de escribir.
     pub fn desactivadas(&self) -> Desactivadas {
         combinar(
             self.interruptores.en_pruebas,

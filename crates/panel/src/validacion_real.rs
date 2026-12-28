@@ -1,21 +1,17 @@
-//! Interruptores de las funciones que dependían de una prueba en el router real.
+//! Interruptores de las funciones que dependían de una prueba en el router
+//! real.
 //!
 //! Con una función desactivada ([`Desactivadas::motivo`] da `Some(clave)`),
 //! la interfaz no la ofrece (solo enseña el valor y una nota con el
-//! motivo) y el servidor responde 409 sin escribir: la tarjeta y, para todo lo que entra por el
-//! gestor (Biblioteca o petición fabricada), `planificar_especial`. El
-//! deshacer y la reversión de lo ya hecho siguen funcionando.
+//! motivo) y el servidor responde 409 sin escribir: lo comprueban la
+//! tarjeta y, para todo lo que entra por el gestor (Biblioteca o petición
+//! fabricada), `planificar_especial`. El deshacer y la reversión de lo ya
+//! hecho siguen funcionando.
 //!
-//! Estado de la 1.0, tras la validación en el router real ([`en_la_version`]):
+//! Estado de la 1.0, tras la validación en el router real
+//! ([`en_la_version`]):
 //!
-//! - **Usuarios** (crear y borrar cuentas de la web del router): validada,
-//!   habilitada.
-//! - **ContrasenaOtro** (cambiar la contraseña o el grupo de otra cuenta):
-//!   desactivada. En este router, el inicio de sesión avanzado
-//!   (`cbCheckLogin`) responde `Result=4` (EXECUTE_FORBIDDEN) a cualquier
-//!   cuenta que no sea el usuario fijo de la web (`1234`), así que el panel
-//!   no puede comprobar que la contraseña nueva funciona.
-//! - **SinPing** («No responder al ping desde internet»): desactivada. Con
+//! - `SinPing` («No responder al ping desde internet»): desactivada. Con
 //!   la regla puesta, el router sigue respondiendo al ping desde internet:
 //!   otra regla del cortafuegos del operador lo permite.
 //!
@@ -38,24 +34,19 @@ use serde::{Deserialize, Serialize};
 /// comprobada en el router real (`comprobada` en el catálogo).
 pub const SIN_COMPROBAR: &str = "funcion-sin-comprobar";
 
+/// Clave del motivo de un campo que la web del modelo del router no manda
+/// (`en = { MODELO = false }` en el catálogo): se ve, pero no se cambia.
+pub const NO_LO_GUARDA: &str = "campo-no-lo-guarda-este-router";
+
 /// Funciones que dependían de la validación en el router real.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Funcion3 {
-    /// Crear y borrar usuarios de la web del router.
-    Usuarios,
-    /// Cambiar la contraseña o el grupo de otro usuario.
-    ContrasenaOtro,
     /// «No responder al ping desde internet».
     SinPing,
 }
 
 impl Funcion3 {
-    /// Las tres.
-    pub const TODAS: [Funcion3; 3] = [
-        Funcion3::Usuarios,
-        Funcion3::ContrasenaOtro,
-        Funcion3::SinPing,
-    ];
+    pub const TODAS: [Funcion3; 1] = [Funcion3::SinPing];
 }
 
 /// Clave del motivo por el que `f` está desactivada en esta versión, o
@@ -64,27 +55,22 @@ impl Funcion3 {
 /// del gestor ([`Desactivadas`]).
 pub const fn en_la_version(f: Funcion3) -> Option<&'static str> {
     match f {
-        Funcion3::Usuarios => None,
-        Funcion3::ContrasenaOtro | Funcion3::SinPing => Some(motivo(f)),
+        Funcion3::SinPing => Some(motivo(f)),
     }
 }
 
 /// Clave del motivo de cada función, para cuando está desactivada.
 pub const fn motivo(f: Funcion3) -> &'static str {
     match f {
-        Funcion3::Usuarios => "funcion-no-disponible-usuarios",
-        Funcion3::ContrasenaOtro => "funcion-no-disponible-contrasena-otro",
         Funcion3::SinPing => "funcion-no-disponible-sin-ping",
     }
 }
 
-/// Qué funciones pendientes de validar tiene desactivadas un proceso del panel. La
-/// calcula el servidor y viaja a la interfaz; sin ella (`Default`), las de
-/// la versión.
+/// Qué funciones pendientes de validar tiene desactivadas un proceso del
+/// panel. Lo calcula el servidor y viaja a la interfaz; sin él
+/// (`Default`), las de la versión.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Desactivadas {
-    usuarios: bool,
-    contrasena_otro: bool,
     sin_ping: bool,
 }
 
@@ -92,8 +78,6 @@ impl Desactivadas {
     /// Las desactivadas según `desactivada`.
     pub fn segun(desactivada: impl Fn(Funcion3) -> bool) -> Desactivadas {
         Desactivadas {
-            usuarios: desactivada(Funcion3::Usuarios),
-            contrasena_otro: desactivada(Funcion3::ContrasenaOtro),
             sin_ping: desactivada(Funcion3::SinPing),
         }
     }
@@ -112,8 +96,6 @@ impl Desactivadas {
     /// habilitada.
     pub fn motivo(self, f: Funcion3) -> Option<&'static str> {
         let desactivada = match f {
-            Funcion3::Usuarios => self.usuarios,
-            Funcion3::ContrasenaOtro => self.contrasena_otro,
             Funcion3::SinPing => self.sin_ping,
         };
         desactivada.then(|| motivo(f))
@@ -124,6 +106,39 @@ impl Default for Desactivadas {
     fn default() -> Self {
         Desactivadas::de_la_version()
     }
+}
+
+/// El router es de un modelo en el que el panel aún escribe menos que en el
+/// de partida: solo lo comprobado en él (`comprobada_en` del catálogo). Lo
+/// demás se ve y no se cambia; la interfaz lo dice una vez, con esto.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ModeloParcial {
+    /// `ModelName` del router.
+    pub modelo: String,
+    /// Escrituras y acciones comprobadas en él.
+    pub comprobadas: u32,
+    /// Las comprobadas en el modelo de partida.
+    pub total: u32,
+}
+
+/// [`ModeloParcial`] del router de ahora, o `None` si el panel escribe en
+/// él todo lo comprobado en el de partida (es ese modelo, o las pruebas
+/// contra router-sim lo habilitan todo).
+#[cfg(feature = "ssr")]
+pub fn modelo_parcial(c: &catalogo::Catalogo) -> Option<ModeloParcial> {
+    let cuenta = |n: usize| u32::try_from(n).unwrap_or(u32::MAX);
+    let total = cuenta(c.comprobadas().count());
+    let comprobadas = cuenta(
+        c.todas()
+            .iter()
+            .filter(|f| f.comprobada() && c.escribible(f))
+            .count(),
+    );
+    (comprobadas < total).then(|| ModeloParcial {
+        modelo: c.modelo(),
+        comprobadas,
+        total,
+    })
 }
 
 /// ¿Se escribe `a`? No si alguno de sus campos lo escribe una función sin
@@ -159,16 +174,10 @@ mod tests {
         }
     }
 
-    /// Los valores de la 1.0, tras la validación en el router real: crear y
-    /// borrar usuarios, habilitada; cambiar otra cuenta y «sin ping»,
-    /// desactivadas con su motivo.
+    /// Los valores de la 1.0, tras la validación en el router real: «sin
+    /// ping», desactivada con su motivo.
     #[test]
     fn valores_de_la_1_0() {
-        assert_eq!(en_la_version(Funcion3::Usuarios), None);
-        assert_eq!(
-            en_la_version(Funcion3::ContrasenaOtro),
-            Some("funcion-no-disponible-contrasena-otro")
-        );
         assert_eq!(
             en_la_version(Funcion3::SinPing),
             Some("funcion-no-disponible-sin-ping")

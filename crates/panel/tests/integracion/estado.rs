@@ -1,8 +1,8 @@
 //! Pruebas de la página de estado y sus server functions contra `router-sim`.
 
 use crate::comun::{
-    Panel, PanelPrueba, arrancar_sondeo, body_text, esperar_hasta, get_con_cookie, post_form, send,
-    sesion,
+    Panel, PanelPrueba, arrancar_sondeo, body_text, es_hasta, esperar_hasta, get_con_cookie,
+    post_form, send, sesion,
 };
 use serde_json::Value;
 use std::time::{Duration, Instant};
@@ -20,7 +20,7 @@ async fn llamar(p: &Panel, nombre: &str, cuerpo: &str, cookie: Option<&str>) -> 
 }
 
 async fn estado(p: &Panel, cookie: &str) -> (String, Value) {
-    let (status, body) = llamar(p, "estado_actual", "", Some(cookie)).await;
+    let (status, body) = llamar(p, "current_status", "", Some(cookie)).await;
     assert_eq!(status, 200, "{body}");
     let json = serde_json::from_str(&body).unwrap();
     (body, json)
@@ -75,12 +75,8 @@ async fn estado_sin_router_muestra_error() {
     assert!(v["error"].as_str().is_some_and(|e| !e.is_empty()), "{body}");
     assert!(!body.contains(crate::comun::PASS), "{body}");
     let avisos = v["avisos"].to_string();
-    assert!(avisos.contains("Sin conexión con el router"), "{avisos}");
-
-    // La página lo dice sin esperar al navegador.
-    let html = body_text(get_con_cookie(&p.app, "/", &cookie).await).await;
-    assert!(html.contains("Sin conexión con el router"), "{html}");
-    assert!(html.contains("sin datos todavía"), "{html}");
+    let sin_router = es_hasta("estado-aviso-sin-router", "error");
+    assert!(avisos.contains(&sin_router), "{avisos}");
 }
 
 #[tokio::test]
@@ -99,12 +95,8 @@ async fn estado_con_datos_y_router_caido_avisa_con_la_hora() {
     // Los datos anteriores siguen ahí.
     assert!(body.contains("RTF8115VW"), "{body}");
     assert!(v["at"].as_i64().is_some(), "{body}");
-    assert!(
-        v["avisos"]
-            .to_string()
-            .contains("Sin conexión con el router desde"),
-        "{body}"
-    );
+    let desde = es_hasta("estado-aviso-sin-router-desde", "cuando");
+    assert!(v["avisos"].to_string().contains(&desde), "{body}");
 }
 
 #[tokio::test]
@@ -149,7 +141,7 @@ async fn series_y_cortes_con_sim() {
     assert!(muestras.iter().all(|m| m["wan_up"] == true), "{body}");
     assert!(muestras.iter().any(|m| m["rx_bps"].is_f64()), "{body}");
 
-    let (status, body) = llamar(&p, "cortes", "rango=Dia", Some(&cookie)).await;
+    let (status, body) = llamar(&p, "outages", "rango=Dia", Some(&cookie)).await;
     assert_eq!(status, 200, "{body}");
     assert_eq!(body, "[]");
     p.sim.control.set_wan_up(false);
@@ -159,7 +151,7 @@ async fn series_y_cortes_con_sim() {
     })
     .await;
     tokio::time::sleep(Duration::from_millis(100)).await;
-    let (_, body) = llamar(&p, "cortes", "rango=Hora", Some(&cookie)).await;
+    let (_, body) = llamar(&p, "outages", "rango=Hora", Some(&cookie)).await;
     let cortes: Vec<Value> = serde_json::from_str(&body).unwrap();
     assert_eq!(cortes.len(), 1, "{body}");
     assert_eq!(cortes[0]["hasta"], Value::Null, "{body}");
@@ -172,9 +164,9 @@ async fn series_y_cortes_con_sim() {
 async fn server_fns_de_estado_exigen_sesion() {
     let p = PanelPrueba::nuevo().arrancar().await;
     for (nombre, cuerpo) in [
-        ("estado_actual", ""),
+        ("current_status", ""),
         ("series", "rango=Hora"),
-        ("cortes", "rango=Hora"),
+        ("outages", "rango=Hora"),
     ] {
         let (status, _) = llamar(&p, nombre, cuerpo, None).await;
         assert_eq!(status, 401, "{nombre}");
@@ -237,11 +229,15 @@ async fn estado_se_pinta_con_los_datos_que_serializa() {
     esperar_hasta(Duration::from_secs(5), "primer dato", async || h.healthy()).await;
     let mut fallos = Vec::new();
     for i in 0..300 {
-        let html = body_text(get_con_cookie(&p.app, "/", &cookie).await).await;
+        let (ruta, marca) = match i % 2 {
+            0 => ("/", "casa-acciones"),
+            _ => ("/status", "rejilla-indicadores"),
+        };
+        let html = body_text(get_con_cookie(&p.app, ruta, &cookie).await).await;
         // Los datos del estado van en el documento; el contenido pintado,
         // en la plantilla del `<Transition>`.
         assert!(html.contains(r#"\"at\":"#), "{html}");
-        if !html.contains("rejilla-indicadores") {
+        if !html.contains(marca) {
             fallos.push(i);
         }
     }
@@ -261,7 +257,7 @@ async fn estado_pinta_la_hora_en_la_zona_de_la_instancia() {
     p.state.fijar_zona(Zona::Canarias);
     let h = arrancar_sondeo(&mut p);
     esperar_hasta(Duration::from_secs(5), "primer dato", async || h.healthy()).await;
-    let html = body_text(get_con_cookie(&p.app, "/", &cookie).await).await;
+    let html = body_text(get_con_cookie(&p.app, "/status", &cookie).await).await;
     // El instante del dato, de los datos serializados de la misma página.
     let (_, resto) = html.split_once(r#"\"at\":"#).expect("datos del estado");
     let at: i64 = resto

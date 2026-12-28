@@ -4,8 +4,9 @@ use super::persistencia::a_cambio;
 use super::*;
 
 impl ChangeManager {
-    /// ¿Se puede escribir `nombre`? Mismas reglas que [`ChangeManager::preparar`]
-    /// (catálogo y bloqueos de la v1), sin leer el router.
+    /// ¿Se puede escribir `nombre`? Mismas reglas que
+    /// [`ChangeManager::preparar`] (catálogo y bloqueos fijos), sin leer el
+    /// router.
     pub fn escribible(&self, nombre: &str) -> Result<(), CambioError> {
         self.funcion_escribible(nombre).map(drop)
     }
@@ -23,9 +24,11 @@ impl ChangeManager {
         let f = self.funcion_escribible(funcion)?;
         match lectura_de(f, valores, instancia)? {
             Lectura::Ninguna => Ok(None),
-            l => self.leer(&l).await.map(Some).map_err(|e| {
-                CambioError::Router(format!("no se puede leer el estado actual: {e}"))
-            }),
+            l => self
+                .leer(&l)
+                .await
+                .map(Some)
+                .map_err(|e| CambioError::router(&e)),
         }
     }
 
@@ -38,13 +41,13 @@ impl ChangeManager {
     ) -> Result<Vec<BTreeMap<String, String>>, CambioError> {
         let f = self.funcion_escribible(funcion)?;
         if f.lista.is_none() {
-            return Err(CambioError::Invalida(format!("{funcion} no es una lista")));
+            return Err(CambioError::Invalida(
+                Motivo::new(NO_ES_LISTA).tecnico(funcion),
+            ));
         }
         // El id de la lectura se quita al listar: cualquier valor sirve.
         let l = lectura_de(f, valores, Some("-1"))?;
-        self.listar(&l)
-            .await
-            .map_err(|e| CambioError::Router(format!("no se pueden listar las instancias: {e}")))
+        self.listar(&l).await.map_err(|e| CambioError::router(&e))
     }
 
     /// Un cambio del historial.
@@ -53,22 +56,14 @@ impl ChangeManager {
         a_cambio(&f, &self.filas_pasos(id).await)
     }
 
-    /// ¿Crea o borra usuarios del router el cambio `id`? Deshacerlo también
-    /// los toca, así que exige reautenticación, como hacerlo.
-    pub async fn es_de_usuarios_el_cambio(&self, id: i64) -> bool {
-        self.cambio(id).await.is_some_and(|c| {
-            super::es_de_usuarios(&c.funcion)
-                || c.pasos.iter().any(|p| super::es_de_usuarios(&p.funcion))
-        })
-    }
-
     /// Los secretos que cambiaron en cada paso del cambio `id`, con su valor
     /// anterior y el nuevo en claro: `(orden, parámetro, antes, después,
     /// tapado)` (`None` si ese lado no se guardó: al crear no hay anterior;
     /// al borrar, nuevo; ni el anterior de uno que el router da tapado al
-    /// leer, que es el vacío de la lectura). Descifra solo este cambio. Para el detalle de un cambio en el
-    /// Historial, que los enseña censurados con el ojo; un paso que no se
-    /// puede descifrar (otra clave) queda fuera y se anota, sin valores.
+    /// leer, que es el vacío de la lectura). Descifra solo este cambio. Para
+    /// el detalle de un cambio en el Historial, que los enseña censurados con
+    /// el ojo; un paso que no se puede descifrar (otra clave) queda fuera y
+    /// se anota, sin valores.
     pub async fn secretos_en_claro(
         &self,
         id: i64,
@@ -136,3 +131,6 @@ impl ChangeManager {
         }
     }
 }
+
+/// La función no tiene lista de elementos (clave i18n).
+const NO_ES_LISTA: &str = "motivo-no-es-lista";

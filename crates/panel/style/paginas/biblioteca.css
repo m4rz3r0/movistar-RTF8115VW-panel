@@ -82,25 +82,12 @@
   width: 100%;
 }
 
-.tarjeta-enlace {
-  height: 100%;
-  gap: var(--esp-1);
-  color: var(--texto);
-  text-decoration: none;
-  transition: border-color 120ms ease;
-}
-
-.tarjeta-enlace:hover {
-  border-color: var(--acento);
-}
-
 .lista-funciones {
   display: flex;
   flex-direction: column;
   margin: 0;
   padding: 0;
   list-style: none;
-  border: 1px solid var(--borde);
   border-radius: var(--radio);
   background: var(--sup);
 }
@@ -110,7 +97,6 @@
   flex-direction: column;
   gap: var(--esp-1);
   padding: var(--esp-3) var(--esp-4);
-  border-bottom: 1px solid var(--borde);
 }
 
 .funcion-item:last-child {
@@ -146,7 +132,6 @@
   align-items: center;
   min-height: 22px;
   padding: 0 var(--esp-2);
-  border: 1px solid var(--borde);
   border-radius: 4px;
   color: var(--suave);
   font-size: 12.5px;

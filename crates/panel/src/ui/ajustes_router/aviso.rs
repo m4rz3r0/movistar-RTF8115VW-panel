@@ -19,10 +19,11 @@ use super::tras_borrar::{FocoTrasBorrar, antes_de_releer};
 use crate::ajustes_router::{GrupoVista, confirmar_ajuste, deshacer_ajuste};
 use crate::t;
 use crate::ui::comun::EstadoVisual;
-use crate::ui::explorador::{CambioVista, EstadoDeCambio, estado_cambio, texto_error};
+use crate::ui::explorador::{CambioVista, EstadoDeCambio, estado_cambio};
 use crate::ui::grupo::{DialogoGrupo, texto_valor};
 use crate::ui::i18n::traducir;
 use crate::ui::layout::RecargaMarco;
+use crate::ui::texto_error;
 use leptos::{prelude::*, task::spawn_local};
 use std::time::Duration;
 
@@ -30,7 +31,7 @@ mod consultas;
 mod lista;
 mod vista;
 
-use lista::{CambioActivo, afecta, anadir, filas_de};
+use lista::{CambioActivo, afecta, anadir};
 
 pub(crate) use vista::AvisoCambio;
 

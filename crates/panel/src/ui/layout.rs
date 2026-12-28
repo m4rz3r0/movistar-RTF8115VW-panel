@@ -1,90 +1,86 @@
-//! Marco de las páginas con sesión: barra lateral (Estado, Ajustes, Mejoras
-//! con su contador, Historial, Biblioteca y Configuración del router; debajo,
-//! el selector de idioma y la zona de sesión: el nombre de usuario, que abre
-//! «Ajustes del panel», y «Salir») que en pantallas estrechas pasa a ser una
-//! barra superior con el menú plegable.
+//! Marco de las páginas con sesión: las cinco secciones y el contenido. En
+//! el móvil van abajo, al alcance del pulgar; en el PC, a la izquierda. Lo
+//! que no es de cada día cuelga de Ajustes ([`super::indice`]).
 
 use crate::ajustes_router::{CADUCIDAD_LECTURAS, contar_mejoras};
-use crate::auth::{Logout, quien_soy};
 use crate::t;
-use crate::ui::i18n::SelectorIdioma;
+use crate::ui::rutas;
 use leptos::prelude::*;
-use leptos_router::{
-    components::{A, Outlet},
-    hooks::{use_location, use_navigate},
-};
+use leptos_router::{components::Outlet, hooks::use_location};
 
 /// ¿`ruta` está en la sección de `prefijo`? Lo está la propia `prefijo` y
-/// cualquier ruta que siga con `/` (`/router` y `/router/conexion`, pero no
+/// cualquier ruta que siga con `/` (`/router` y `/router/connection`, pero no
 /// `/routerx`).
 pub fn seccion_activa(prefijo: &str, ruta: &str) -> bool {
     ruta.strip_prefix(prefijo)
         .is_some_and(|resto| resto.is_empty() || resto.starts_with('/'))
 }
 
-/// Enlace a una sección del menú: marcado (`aria-current="page"`) en
-/// cualquier página de la sección, no solo en la de `href` (el `<A>` de
-/// leptos_router compara con el `href`). Los atributos y eventos que se le
-/// pongan (`attr:class`, `on:click`) van al `<a>`.
-#[component]
-pub fn EnlaceSeccion(
-    href: &'static str,
-    prefijo: &'static str,
-    children: Children,
-) -> impl IntoView {
-    let ruta = use_location().pathname;
-    let actual = move || ruta.with(|r| seccion_activa(prefijo, r)).then_some("page");
-    view! {
-        <a href=href aria-current=actual>
-            {children()}
-        </a>
-    }
+/// Los iconos de trazo del marco y del índice de Ajustes.
+#[derive(Clone, Copy)]
+pub(crate) enum Icono {
+    Casa,
+    Wifi,
+    Puerta,
+    Graficas,
+    Ajustes,
+    Mundo,
+    Escudo,
+    Telefono,
+    Mejoras,
+    Reloj,
+    Foto,
+    Bloques,
+    Router,
+    Persona,
 }
 
-/// Icono de trazo de 20 px; `d` es el trazado.
-fn icono(d: &'static str) -> impl IntoView {
-    view! {
-        <svg
-            class="icono"
-            viewBox="0 0 20 20"
-            width="20"
-            height="20"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.6"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            aria-hidden="true"
-            focusable="false"
-        >
-            <path d=d />
-        </svg>
+impl Icono {
+    fn trazado(self) -> &'static str {
+        match self {
+            Icono::Casa => {
+                "M3.5 11 12 4l8.5 7M6 9.5V19a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1V9.5M10 20v-5h4v5"
+            }
+            Icono::Wifi => {
+                "M3 9.5a13 13 0 0 1 18 0M6.3 13a8.2 8.2 0 0 1 11.4 0M9.5 16.3a3.6 3.6 0 0 1 5 0M12 19.5h.01"
+            }
+            Icono::Puerta => "M6 21V4a1 1 0 0 1 1-1h7v18M14 5l5 1.5V21h-5M3 21h18M10.5 12v1",
+            Icono::Graficas => "M3 13h4l3-8 4 14 3-6h4",
+            Icono::Ajustes => "M4 7h9M17 7h3M4 17h3M11 17h9M15 4.5v5M9 14.5v5",
+            Icono::Mundo => {
+                "M12 3a9 9 0 1 1 0 18 9 9 0 0 1 0-18zM3 12h18M12 3c5 5 5 13 0 18M12 3c-5 5-5 13 0 18"
+            }
+            Icono::Escudo => {
+                "M12 3l7.5 3v5.5c0 4.5-3 7.800-7.5 9.5-4.5-1.700-7.5-5-7.5-9.5V6zM9 12l2.2 2.2L15.2 10"
+            }
+            Icono::Telefono => {
+                "M6 3.5h3l1.5 4.5-2 1.5a12 12 0 0 0 6 6l1.5-2 4.5 1.5v3a2 2 0 0 1-2.2 2A17 17 0 0 1 4 5.700 2 2 0 0 1 6 3.5z"
+            }
+            Icono::Mejoras => "M12 3a9 9 0 1 1 0 18 9 9 0 0 1 0-18zM12 16.5v-9M8 11.5l4-4 4 4",
+            Icono::Reloj => "M12 3a9 9 0 1 1 0 18 9 9 0 0 1 0-18zM12 7v5l3.5 2",
+            Icono::Foto => {
+                "M4 7.5h3.5L9 5h6l1.5 2.5H20a1 1 0 0 1 1 1V18a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8.5a1 1 0 0 1 1-1zM12 9.5a3.5 3.5 0 1 1 0 7 3.5 3.5 0 0 1 0-7z"
+            }
+            Icono::Bloques => {
+                "M4 4h6.5v6.5H4zM13.5 4H20v6.5h-6.5zM4 13.5h6.5V20H4zM13.5 13.5H20V20h-6.5z"
+            }
+            Icono::Router => {
+                "M4 14h16v5H4zM7.5 16.5h.01M10.5 16.5h.01M6 14 5 7M18 14l1-7M9 10a4.5 4.5 0 0 1 6 0"
+            }
+            Icono::Persona => {
+                "M12 4a4 4 0 1 1 0 8 4 4 0 0 1 0-8zM4.5 20.5c.7-3.700 3.700-6 7.5-6s6.800 2.3 7.5 6"
+            }
+        }
+    }
+
+    pub(crate) fn ver(self) -> impl IntoView {
+        view! {
+            <svg class="trazo" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                <path d=self.trazado() />
+            </svg>
+        }
     }
 }
-
-/// Pulso (Estado).
-const ICONO_ESTADO: &str = "M2 10h3.5l2-5 3.5 10 2-5H18";
-/// Reguladores (Ajustes).
-const ICONO_AJUSTES: &str = "M3 6h9M16 6h1M3 14h1M8 14h9M14 4v4M6 12v4";
-/// Rejilla de bloques (Biblioteca).
-const ICONO_BIBLIOTECA: &str =
-    "M3 3h5.5v5.5H3zM11.5 3H17v5.5h-5.5zM3 11.5h5.5V17H3zM11.5 11.5H17V17h-5.5z";
-/// Flecha hacia arriba en un círculo (Mejoras).
-const ICONO_MEJORAS: &str = "M10 2.75a7.25 7.25 0 1 1 0 14.5 7.25 7.25 0 0 1 0-14.5zM10 13.75v-7.5M6.75 9.5 10 6.25l3.25 3.25";
-/// Reloj (Historial).
-const ICONO_HISTORIAL: &str =
-    "M10 2.75a7.25 7.25 0 1 1 0 14.5 7.25 7.25 0 0 1 0-14.5zM10 6v4l2.75 1.75";
-/// Router con antenas (Configuración del router).
-const ICONO_ROUTER: &str =
-    "M3 11.5h14v5H3zM6 14h.01M9 14h.01M5 11.5 4 6M15 11.5l1-5.5M8 8.25a3 3 0 0 1 4 0";
-/// Puerta con flecha (Salir).
-const ICONO_SALIR: &str =
-    "M8 3H4.5A1.5 1.5 0 0 0 3 4.5v11A1.5 1.5 0 0 0 4.5 17H8M12.5 6.5 16 10l-3.5 3.5M16 10H7.5";
-/// Persona (usuario).
-const ICONO_USUARIO: &str =
-    "M10 3a3.25 3.25 0 1 1 0 6.5A3.25 3.25 0 0 1 10 3zM3.75 17c.6-3.1 3.1-5 6.25-5s5.65 1.9 6.25 5";
-/// Tres rayas (menú).
-const ICONO_MENU: &str = "M3 5.5h14M3 10h14M3 14.5h14";
 
 /// Pide al marco que vuelva a contar lo que muestra la barra lateral (el
 /// contador de Mejoras): el seguimiento de los cambios (Ajustes y Mejoras)
@@ -101,7 +97,7 @@ pub struct CuentaMejoras(pub RwSignal<Option<Option<u32>>>);
 
 /// ¿`ruta` es la página Mejoras, que da la cuenta con su propia lectura?
 fn en_mejoras(ruta: &str) -> bool {
-    seccion_activa("/mejoras", ruta)
+    seccion_activa(rutas::IMPROVEMENTS, ruta)
 }
 
 /// La píldora del contador: nada sin pasos pendientes o sin lectura.
@@ -115,15 +111,15 @@ fn pildora(n: Option<u32>) -> Option<impl IntoView + use<>> {
     })
 }
 
-/// El contador de pasos pendientes de Mejoras, en su entrada del menú. Una
-/// consulta propia, que no bloquea ni espera al nombre de usuario, al
-/// cargar el marco (salvo en `/mejoras`, donde la página da el total) y con
-/// [`RecargaMarco`]. Al cambiar de página solo se repite si la cuenta tiene
-/// más de [`CADUCIDAD_LECTURAS`] (la caché de lecturas del servidor): así no
-/// multiplica las lecturas del router. Sin nada pendiente, o si no se pudo
-/// leer nada, no sale.
+/// El contador de pasos pendientes de Mejoras, en su entrada del menú. Hace
+/// su propia consulta, que no bloquea ni espera al nombre de usuario, al
+/// cargar el marco (salvo en `/improvements`, donde la página da el total)
+/// y con [`RecargaMarco`]. Al cambiar de página solo se repite si la cuenta
+/// tiene más de [`CADUCIDAD_LECTURAS`] (la caché de lecturas del servidor),
+/// para no multiplicar las lecturas del router. Sin nada pendiente, o si no
+/// se pudo leer nada, no sale.
 #[component]
-fn ContadorMejoras() -> impl IntoView {
+pub(crate) fn ContadorMejoras() -> impl IntoView {
     let ruta = use_location().pathname;
     let recarga = expect_context::<RecargaMarco>().0;
     let valor = expect_context::<CuentaMejoras>().0;
@@ -186,122 +182,55 @@ fn ContadorMejoras() -> impl IntoView {
     }
 }
 
-/// Marco común: navegación y contenido de la ruta hija.
+/// Las cinco secciones: a dónde llevan, su icono y su nombre.
+const SECCIONES: [(&str, Icono, &str); 5] = [
+    ("/", Icono::Casa, "comun-nav-casa"),
+    ("/settings/wifi", Icono::Wifi, "comun-nav-wifi"),
+    ("/settings/ports", Icono::Puerta, "comun-nav-puertos"),
+    (rutas::STATUS, Icono::Graficas, "comun-nav-graficas"),
+    (rutas::SETTINGS, Icono::Ajustes, "comun-nav-ajustes"),
+];
+
+/// La sección de la página `ruta`. Lo que no es de las otras cuatro cuelga
+/// de Ajustes.
+fn seccion(ruta: &str) -> &'static str {
+    SECCIONES[1..4]
+        .iter()
+        .map(|(href, ..)| *href)
+        .find(|p| seccion_activa(p, ruta))
+        .unwrap_or(if ruta == "/" { "/" } else { rutas::SETTINGS })
+}
+
+/// Marco común: las cinco secciones (abajo en el móvil, a la izquierda en
+/// el PC) y el contenido de la ruta hija.
 #[component]
 pub fn Layout() -> impl IntoView {
-    let (abierto, set_abierto) = signal(false);
-    // Bloqueante: el nombre (una consulta de la sesión, rápida) ya va en el
-    // HTML del servidor, dentro de su enlace, no en un trozo posterior.
-    let usuario = OnceResource::new_blocking(quien_soy());
-    let salir = ServerAction::<Logout>::new();
-    let navigate = use_navigate();
-    Effect::new(move |_| {
-        if let Some(Ok(())) = salir.value().get() {
-            navigate("/login", Default::default());
-        }
-    });
-    let cerrar = move |_| set_abierto.set(false);
     provide_context(RecargaMarco(RwSignal::new(0)));
     provide_context(CuentaMejoras(RwSignal::new(None)));
-
+    let ruta = use_location().pathname;
+    let actual = Memo::new(move |_| ruta.with(|r| seccion(r)));
+    let enlaces = SECCIONES
+        .into_iter()
+        .map(|(href, icono, clave)| {
+            view! {
+                <a href=href aria-current=move || (actual.get() == href).then_some("page")>
+                    {icono.ver()}
+                    <span>{crate::ui::i18n::traducir(clave, None)}</span>
+                </a>
+            }
+        })
+        .collect_view();
     view! {
         <a class="saltar" href="#contenido">
             {t!("comun-saltar")}
         </a>
         <div class="marco">
-            <header class="barra" class:abierta=abierto>
-                <div class="barra-cabeza">
-                    <a class="marca" href="/" aria-label=t!("comun-marca-inicio")>
-                        <svg
-                            class="marca-logo"
-                            viewBox="0 0 24 24"
-                            width="24"
-                            height="24"
-                            fill="none"
-                            stroke="currentColor"
-                            stroke-width="1.6"
-                            stroke-linecap="round"
-                            aria-hidden="true"
-                            focusable="false"
-                        >
-                            <rect x="2.5" y="12.5" width="19" height="7" rx="1.5" />
-                            <path d="M6 16h.01M9 16h.01M6 12.5 4.5 6M18 12.5 19.5 6M9.5 9.5a3.5 3.5 0 0 1 5 0M7.5 7.2a6.4 6.4 0 0 1 9 0" />
-                        </svg>
-                        <span class="marca-texto">
-                            <span class="marca-nombre">"RTF8115VW"</span>
-                            <span class="marca-sub">{t!("comun-marca-sub")}</span>
-                        </span>
-                    </a>
-                    <button
-                        class="menu-boton"
-                        type="button"
-                        aria-controls="barra-cuerpo"
-                        aria-expanded=move || abierto.get().to_string()
-                        on:click=move |_| set_abierto.update(|a| *a = !*a)
-                    >
-                        {icono(ICONO_MENU)}
-                        <span class="solo-lector">{t!("comun-menu")}</span>
-                    </button>
-                </div>
-                <div class="barra-cuerpo" id="barra-cuerpo">
-                    <nav class="nav" aria-label=t!("comun-nav-principal") on:click=cerrar>
-                        <A href="/" exact=true>
-                            {icono(ICONO_ESTADO)}
-                            <span>{t!("comun-nav-estado")}</span>
-                        </A>
-                        <EnlaceSeccion href=crate::ui::ajustes_router::RUTA_AJUSTES prefijo="/ajustes">
-                            {icono(ICONO_AJUSTES)}
-                            <span>{t!("comun-nav-ajustes")}</span>
-                        </EnlaceSeccion>
-                        <EnlaceSeccion href="/mejoras" prefijo="/mejoras">
-                            {icono(ICONO_MEJORAS)}
-                            <span>{t!("comun-nav-mejoras")}</span>
-                            <ContadorMejoras />
-                        </EnlaceSeccion>
-                        <EnlaceSeccion href="/historial" prefijo="/historial">
-                            {icono(ICONO_HISTORIAL)}
-                            <span>{t!("comun-nav-historial")}</span>
-                        </EnlaceSeccion>
-                        <EnlaceSeccion href="/explorador" prefijo="/explorador">
-                            {icono(ICONO_BIBLIOTECA)}
-                            <span>{t!("comun-nav-biblioteca")}</span>
-                        </EnlaceSeccion>
-                        <EnlaceSeccion href=crate::ui::router::RUTA_CONEXION prefijo="/router">
-                            {icono(ICONO_ROUTER)}
-                            <span>{t!("comun-nav-router")}</span>
-                        </EnlaceSeccion>
-                    </nav>
-                    <div class="sesion">
-                        <SelectorIdioma />
-                        <EnlaceSeccion
-                            href="/panel"
-                            prefijo="/panel"
-                            attr:class="sesion-usuario"
-                            on:click=cerrar
-                        >
-                            {icono(ICONO_USUARIO)}
-                            <span class="sesion-nombre">
-                                <Suspense fallback=|| view! { "…" }>
-                                    {move || Suspend::new(async move {
-                                        usuario.await.unwrap_or_else(|_| "—".to_owned())
-                                    })}
-                                </Suspense>
-                            </span>
-                            <span class="solo-lector">{t!("comun-usuario-ajustes")}</span>
-                        </EnlaceSeccion>
-                        <button
-                            class="b-sec salir"
-                            type="button"
-                            disabled=move || salir.pending().get()
-                            on:click=move |_| {
-                                salir.dispatch(Logout {});
-                            }
-                        >
-                            {icono(ICONO_SALIR)}
-                            <span>{t!("comun-salir")}</span>
-                        </button>
-                    </div>
-                </div>
+            <header class="barra">
+                <a class="marca" href="/" aria-label=t!("comun-marca-inicio", marca = crate::ui::modelo::marca())>
+                    <img class="marca-logo" src="/icono.svg" alt="" width="44" height="44" />
+                    <span class="marca-nombre">{crate::ui::modelo::marca()}</span>
+                </a>
+                <nav class="nav" aria-label=t!("comun-nav-principal")>{enlaces}</nav>
             </header>
             <main class="contenido" id="contenido" tabindex="-1">
                 <Outlet />
@@ -317,9 +246,9 @@ mod tests {
 
     #[test]
     fn seccion_activa_por_prefijo() {
-        assert!(seccion_activa("/router", "/router/conexion"));
+        assert!(seccion_activa("/router", "/router/connection"));
         assert!(seccion_activa("/router", "/router"));
         assert!(!seccion_activa("/router", "/routerx"));
-        assert!(!seccion_activa("/recomendaciones", "/"));
+        assert!(!seccion_activa("/history", "/"));
     }
 }

@@ -14,7 +14,6 @@
   position: relative;
   min-width: 0;
   background: var(--sup);
-  border: 1px solid var(--borde);
   border-radius: var(--radio);
 }
 
@@ -153,7 +152,6 @@ summary.hist-cabeza:hover {
   flex-direction: column;
   gap: var(--esp-3);
   padding: var(--esp-2) var(--esp-4) var(--esp-4);
-  border-top: 1px solid var(--borde);
 }
 
 .hist-tiempos {
@@ -195,7 +193,6 @@ summary.hist-cabeza:hover {
 
 .hist-paso {
   min-width: 0;
-  border: 1px solid var(--borde);
   border-radius: var(--radio);
 }
 

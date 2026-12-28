@@ -1,4 +1,5 @@
-/* Ajustes del router: textos de un ajuste, sus campos, la recomendación y los detalles técnicos. */
+/* Ajustes del router: textos de un ajuste, sus campos, la recomendación y
+   los detalles técnicos. */
 .ajuste-desc {
   color: var(--suave);
   max-width: 72ch;
@@ -22,7 +23,6 @@
   max-width: 72ch;
   margin-top: var(--esp-2);
   padding-left: var(--esp-3);
-  border-left: 2px solid var(--borde);
 }
 
 /* Valor actual: etiqueta a la izquierda, valor a la derecha; en móvil, uno
@@ -31,15 +31,13 @@
   display: flex;
   flex-direction: column;
   margin: 0;
-  border-top: 1px solid var(--borde);
 }
 
 .ajuste-fila {
   display: grid;
   grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
-  gap: var(--esp-1) var(--esp-4);
-  padding: var(--esp-2) 0;
-  border-bottom: 1px solid var(--borde);
+  gap: 2px var(--esp-4);
+  padding: 2px 0;
 }
 
 .ajuste-fila dt {
@@ -158,11 +156,11 @@
 .campo-ajuste input:not([type="checkbox"]),
 .campo-ajuste select {
   width: 100%;
-  min-height: 40px;
+  min-height: 48px;
   padding: 0 var(--esp-3);
-  border: 1px solid var(--borde);
+  border: 1px solid transparent;
   border-radius: var(--radio);
-  background: var(--fondo);
+  background: var(--sup3);
   color: var(--texto);
   font: inherit;
 }
@@ -199,7 +197,6 @@
   flex-direction: column;
   gap: var(--esp-1);
   padding: var(--esp-2) var(--esp-3);
-  border-left: 2px solid color-mix(in srgb, var(--acento) 55%, var(--borde));
   color: var(--suave);
   font-size: 13px;
 }
@@ -215,7 +212,6 @@
 /* Detalles técnicos: lo único con nombres de la API, apagado. */
 .detalles-tecnicos {
   padding-top: var(--esp-2);
-  border-top: 1px dashed var(--borde);
   font-size: 13px;
 }
 

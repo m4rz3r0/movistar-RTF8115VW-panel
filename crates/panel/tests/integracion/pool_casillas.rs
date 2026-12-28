@@ -92,7 +92,7 @@ async fn una_condicion_con_valor_se_lee_marcada_y_se_conserva() {
     assert!(c.fijar_en_lista(LECTURA, ID, "0", "dhcpv4_opt60_value", "MSFT 5.0"));
     let f = ok(
         &p,
-        "formulario",
+        "explorer_form",
         json!({ "funcion": FUNCION, "instancia": "0", "claves": [] }),
         &cookie,
     )
@@ -122,7 +122,7 @@ async fn una_condicion_activa_sin_valor_se_desactiva() {
     assert!(c.fijar_en_lista(LECTURA, ID, "0", "mac_addr_value", "00:00:00:00:00:00"));
     let f = ok(
         &p,
-        "formulario",
+        "explorer_form",
         json!({ "funcion": FUNCION, "instancia": "0", "claves": [] }),
         &cookie,
     )
@@ -131,7 +131,7 @@ async fn una_condicion_activa_sin_valor_se_desactiva() {
     fijar(&mut valores, "lease_time", "86400");
     let prep = ok(
         &p,
-        "preparar_cambio",
+        "prepare_change",
         json!({ "peticion": { "funcion": FUNCION, "instancia": "0",
                               "valores": valores, "borrar": false } }),
         &cookie,
@@ -173,7 +173,7 @@ async fn preparar_en(
 ) -> (u16, String) {
     let f = ok(
         p,
-        "formulario",
+        "explorer_form",
         json!({ "funcion": FUNCION, "instancia": inst, "claves": [] }),
         cookie,
     )
@@ -184,7 +184,7 @@ async fn preparar_en(
     }
     llamar(
         p,
-        "preparar_cambio",
+        "prepare_change",
         json!({ "peticion": { "funcion": FUNCION, "instancia": inst,
                               "valores": valores, "borrar": false } }),
         Some(cookie),
@@ -212,7 +212,7 @@ async fn activar_una_condicion_pide_su_valor() {
     let prep: serde_json::Value = serde_json::from_str(&body).unwrap();
     let id = ok(
         &p,
-        "confirmar_cambio",
+        "confirm_change",
         json!({ "token": prep["token"], "palabra": null }),
         &cookie,
     )

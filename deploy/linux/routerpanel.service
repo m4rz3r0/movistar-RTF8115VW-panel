@@ -7,7 +7,7 @@
 # /var/lib/routerpanel (panel.db, history.key e instalar.token).
 
 [Unit]
-Description=Panel del router Askey RTF8115VW
+Description=Panel de los routers Askey RTF8115VW y RTF8316VW
 Documentation=file:///opt/routerpanel/current/deploy/linux/README.md
 Wants=network-online.target
 After=network-online.target

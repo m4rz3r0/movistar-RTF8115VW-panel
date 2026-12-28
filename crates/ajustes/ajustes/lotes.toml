@@ -89,7 +89,7 @@ ajuste = "red_local.dns_casa"
 elegir = "proveedor_dns"
 fuentes = ["pg-dns", "pg-dns-vision"]
 
-# Proveedores de DNS neutros (spec §4.3). Mullvad no está: solo funciona
+# Proveedores de DNS neutros. Mullvad no está: solo funciona
 # cifrado, y el router no cifra.
 [[eleccion]]
 id = "proveedor_dns"

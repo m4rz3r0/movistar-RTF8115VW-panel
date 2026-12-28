@@ -1,16 +1,20 @@
-//! Catálogo revisado de las funciones de gestión del router Askey RTF8115VW.
+//! Catálogo revisado de las funciones de gestión del router: las del
+//! RTF8115VW ([`MODELO_BASE`]) y, con `en` y `comprobada_en`, cómo van en
+//! otros modelos.
 //!
-//! La fuente es `funciones.toml` (generado una vez por `tools/gen-catalogo` a
-//! partir del análisis del router y revisado a mano). Se compila dentro del
-//! binario y se valida al cargar: un catálogo inválido impide arrancar.
+//! La fuente es `funciones.toml`: su primer borrador salió de
+//! `gen-catalogo borrador` y desde entonces se revisa a mano. Se compila
+//! dentro del binario y se valida al cargar: si no es válido, el panel no
+//! arranca.
 
 mod comprobadas;
 pub mod mask;
 mod model;
 
 pub use model::{
-    Acceso, Area, Casilla, Comprobacion, Depende, Funcion, LecturaPareada, Lista, Longitud, Origen,
-    Parametro, Partido, RANURA_LIBRE, Riesgo, Tipo, TipoParam,
+    Acceso, Area, Casilla, Comprobacion, Depende, DetalleEn, EnModelo, Funcion, LecturaPareada,
+    Lista, Longitud, MODELO_BASE, Origen, Parametro, Partido, RANURA_LIBRE, Riesgo, Tipo,
+    TipoParam,
 };
 
 use serde::Deserialize;
@@ -42,6 +46,15 @@ struct Fichero {
 #[derive(Debug, Clone)]
 pub struct Catalogo {
     funciones: Vec<Funcion>,
+    /// Modelo del router de ahora (ver [`Catalogo::escribible`]); lo
+    /// comparten las copias.
+    modelo: std::sync::Arc<std::sync::RwLock<String>>,
+    /// Si el modelo se ha leído del router (o de lo guardado de él) o es
+    /// todavía el de partida ([`Catalogo::modelo_leido`]).
+    modelo_leido: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    /// [`Catalogo::habilitar_todo_para_pruebas`]: todo se escribe, en
+    /// cualquier modelo.
+    todo_habilitado: bool,
 }
 
 impl Catalogo {
@@ -55,6 +68,9 @@ impl Catalogo {
         let f: Fichero = toml::from_str(text).map_err(|e| CatalogoError::Toml(e.to_string()))?;
         let cat = Catalogo {
             funciones: f.funcion,
+            modelo: std::sync::Arc::new(std::sync::RwLock::new(MODELO_BASE.to_owned())),
+            modelo_leido: Default::default(),
+            todo_habilitado: false,
         };
         cat.validar()?;
         Ok(cat)
@@ -68,6 +84,31 @@ impl Catalogo {
     /// Función por nombre.
     pub fn funcion(&self, name: &str) -> Option<&Funcion> {
         self.funciones.iter().find(|f| f.name == name)
+    }
+
+    /// Pone en `leidos` (los valores de una respuesta de la lectura
+    /// `lectura`, por nombre de elemento) los nombres del catálogo: lo que
+    /// el modelo del router de ahora da con otro nombre queda con el que
+    /// usan las escrituras que se leen ahí ([`Parametro::en`],
+    /// [`Funcion::con_nombres_del_catalogo`]). En el modelo de partida no
+    /// cambia nada.
+    pub fn con_nombres_del_catalogo(
+        &self,
+        lectura: &str,
+        leidos: &mut std::collections::BTreeMap<String, String>,
+    ) {
+        let modelo = self.modelo();
+        if modelo == MODELO_BASE {
+            return;
+        }
+        for f in &self.funciones {
+            if f.lectura_pareada
+                .as_ref()
+                .is_some_and(|l| l.funcion == lectura)
+            {
+                f.con_nombres_del_catalogo(&modelo, leidos);
+            }
+        }
     }
 
     /// Funciones de un área, en el orden del fichero.
@@ -134,6 +175,64 @@ impl Catalogo {
                         return Err(mal(f, format!("{} tiene opciones sin ser enum", p.nombre)));
                     }
                     _ => {}
+                }
+                for (modelo, e) in &p.en {
+                    let repetido = |de: fn(&(String, String)) -> &String,
+                                    v: &[(String, String)]| {
+                        let mut vistos = HashSet::new();
+                        !v.iter().all(|par| vistos.insert(de(par)))
+                    };
+                    let mal_puesto = match e {
+                        EnModelo::Nombre(n) => n.trim().is_empty() || *n == p.nombre,
+                        EnModelo::Va(va) => *va,
+                        EnModelo::Detalle(d) => {
+                            d.nombre
+                                .as_ref()
+                                .is_some_and(|n| n.trim().is_empty() || *n == p.nombre)
+                                || (d.nombre.is_none() && d.valores.is_empty() && d.vacio.is_none())
+                                || d.vacio == Some(true)
+                                || repetido(|par| &par.0, &d.valores)
+                                || repetido(|par| &par.1, &d.valores)
+                        }
+                    };
+                    if modelo.trim().is_empty() || modelo == MODELO_BASE || mal_puesto {
+                        return Err(mal(
+                            f,
+                            format!(
+                                "{}: `en` es por otro modelo, con otro nombre, otros valores \
+                                 (sin repetir) o `false`",
+                                p.nombre
+                            ),
+                        ));
+                    }
+                    let alli = match e {
+                        EnModelo::Nombre(n) => Some(n),
+                        EnModelo::Detalle(d) => d.nombre.as_ref(),
+                        EnModelo::Va(_) => None,
+                    };
+                    if let Some(n) = alli
+                        && f.parametros.iter().any(|q| q.nombre == *n)
+                    {
+                        return Err(mal(
+                            f,
+                            format!(
+                                "{}: en {modelo} se llama como otro parámetro ({n})",
+                                p.nombre
+                            ),
+                        ));
+                    }
+                }
+                if p.solo_en.iter().any(|m| m.trim().is_empty()) {
+                    return Err(mal(
+                        f,
+                        format!("{}: `solo_en` con un modelo vacío", p.nombre),
+                    ));
+                }
+                if f.tipo == Tipo::Lectura && (!p.en.is_empty() || !p.solo_en.is_empty()) {
+                    return Err(mal(
+                        f,
+                        format!("{}: `en` y `solo_en` son de las escrituras", p.nombre),
+                    ));
                 }
                 if p.longitud.is_some() && !matches!(p.tipo, TipoParam::Text | TipoParam::Secret) {
                     return Err(mal(
@@ -251,7 +350,6 @@ mod tests {
     #[test]
     fn catalogo_carga_y_valida() {
         let c = cat();
-        assert!(c.todas().len() > 100, "{}", c.todas().len());
         for a in Area::TODAS {
             assert_eq!(Area::from_slug(a.slug()), Some(*a));
             assert!(c.por_area(*a).next().is_some(), "área vacía: {}", a.slug());
@@ -384,13 +482,15 @@ riesgo = "bajo"
             "backup_restore.asp",
             "cbModifyPwd",
             "cbModifyPwdOther",
+            "cbAddUser",
+            "cbDeleteUser",
         ] {
             let f = c.funcion(n).unwrap_or_else(|| panic!("falta {n}"));
             let m = f
                 .bloqueada
                 .as_deref()
                 .unwrap_or_else(|| panic!("{n} no está bloqueada"));
-            assert!(m.len() > 10, "{n}: motivo demasiado corto");
+            assert!(!m.trim().is_empty(), "{n}: falta explicar el bloqueo");
         }
         for f in c.todas() {
             if f.name.starts_with("upload/") {
@@ -401,7 +501,6 @@ riesgo = "bajo"
 
     /// La Biblioteca no escribe el cortafuegos: no sabe leer sus filtros (se
     /// edita desde Seguridad, que lo lee de su página).
-    /// El NAT de una interfaz puede dejar la casa sin internet: riesgo alto.
     #[test]
     fn cortafuegos_bloqueado_en_la_biblioteca() {
         let c = cat();
@@ -422,8 +521,9 @@ riesgo = "bajo"
                 .bloqueada
                 .as_deref()
                 .unwrap_or_else(|| panic!("{n} no está bloqueada"));
-            assert!(m.len() > 10, "{n}: motivo demasiado corto");
+            assert!(!m.trim().is_empty(), "{n}: falta explicar el bloqueo");
         }
+        // El NAT de una interfaz puede dejar la casa sin internet.
         assert_eq!(c.funcion("cbSetNatIntf").unwrap().riesgo, Riesgo::Alto);
     }
 

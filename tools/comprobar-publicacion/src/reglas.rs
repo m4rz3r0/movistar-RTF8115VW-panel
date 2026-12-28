@@ -243,11 +243,10 @@ static MAC: LazyLock<Regex> = LazyLock::new(|| {
 /// MAC con OUI real, escrita con `:` (también con grupos de una cifra, como
 /// la muestra `arp` en BSD y macOS), `-`, `_`, espacios, `.` cada cuatro
 /// cifras (Cisco), `-` entre dos mitades (HP) o sin separador, en mayúsculas o
-/// minúsculas. Valen las especiales,
-/// las administradas localmente, el rango de documentación `00:00:5e:00:53:xx`
-/// y las de `permitidos`. Sin separador o con espacios solo cuenta si tiene
-/// alguna letra (un contador de 12 cifras o una lista de números no es una
-/// MAC).
+/// minúsculas. Valen las especiales, las administradas localmente, el rango de
+/// documentación `00:00:5e:00:53:xx` y las de `permitidos`. Sin separador o
+/// con espacios solo cuenta si tiene alguna letra (un contador de 12 cifras o
+/// una lista de números no es una MAC).
 pub(crate) fn regla_mac(linea: &str, p: &Permitidos) -> Vec<&'static str> {
     let b = linea.as_bytes();
     // Todos los filtros van en `acepta`: una coincidencia descartada, también

@@ -29,7 +29,7 @@ async fn volver_a_un_sensible_tapado_no_lo_escribe() {
     .await;
     // El gestor lo bloquea como a una clave tapada.
     assert_eq!(status, 403, "{body}");
-    assert!(body.contains("reenviarla podría borrarla"), "{body}");
+    assert!(body.contains(&es("cambio-error-secreto-tapado")), "{body}");
     assert_eq!(p.sim.control.writes().len(), antes, "no se escribe nada");
     let n = p.state.hgu.call("cbGetTr69Config", &[]).await.unwrap();
     assert_eq!(

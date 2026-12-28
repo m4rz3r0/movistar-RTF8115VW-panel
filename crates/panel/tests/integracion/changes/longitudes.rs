@@ -20,7 +20,7 @@ async fn ssid_de_mas_de_32_bytes_se_rechaza() {
     for ssid in ["a".repeat(33), "ñ".repeat(17)] {
         let r = preparar_wifi(&m, &[("ssid", &ssid)]).await;
         assert!(
-            matches!(&r, Err(CambioError::Invalida(e)) if e.contains("ssid") && e.contains("32")),
+            matches!(&r, Err(CambioError::Invalida(e)) if e.to_string().contains("ssid") && e.to_string().contains("32")),
             "{ssid}: {r:?}"
         );
     }
@@ -41,7 +41,7 @@ async fn clave_wpa_fuera_de_8_a_63_se_rechaza_sin_enseñarla() {
     ] {
         let r = preparar_wifi(&m, &[("key_phrase", clave)]).await;
         assert!(
-            matches!(&r, Err(CambioError::Invalida(e)) if e.contains("key_phrase") && e.contains("8") && !e.contains(clave)),
+            matches!(&r, Err(CambioError::Invalida(e)) if e.to_string().contains("key_phrase") && e.to_string().contains("8") && !e.to_string().contains(clave)),
             "{r:?}"
         );
     }
@@ -69,7 +69,7 @@ async fn clave_wep_solo_de_5_o_13_caracteres_o_10_o_26_cifras_hex() {
     for clave in ["clav", "clave6", &"a".repeat(14), &"g".repeat(10)] {
         let r = preparar_wifi(&m, &[("wep_key1_data", clave)]).await;
         assert!(
-            matches!(&r, Err(CambioError::Invalida(e)) if e.contains("wep_key1_data") && !e.contains(clave)),
+            matches!(&r, Err(CambioError::Invalida(e)) if e.to_string().contains("wep_key1_data") && !e.to_string().contains(clave)),
             "{r:?}"
         );
     }

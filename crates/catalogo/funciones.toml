@@ -689,11 +689,11 @@ riesgo = "medio"
 acceso = "puede_cortar"
 lectura_pareada = { funcion = "cbGetDhcpv4ServerPool", params = [["rtm_cfg_dhcpv4_svr_pool_0i", "{rtm_cfg_dhcpv4_svr_pool_id}"]] }
 lista = { id_param = "rtm_cfg_dhcpv4_svr_pool_id", all = false, del = true }
-# Antes de mandar las condiciones como casillas, cambiar solo lease_time dejó
-# activas con valor vacío las cuatro condiciones del grupo (opción 60, 61, 77
-# y MAC), y tras reiniciar el router dejó de dar IP nueva. Las casillas de
-# condición son checkbox sin value en dhcp.asp: el router las da por marcadas
-# si el campo llega, valga lo que valga.
+# Las condiciones van como casillas: en dhcp.asp son checkbox sin value y el
+# router las da por marcadas si el campo llega, valga lo que valga. Mandadas
+# con valor, cambiar solo lease_time dejó activas y vacías las cuatro
+# condiciones del grupo (opción 60, 61, 77 y MAC), y tras reiniciar el router
+# dejó de dar IP nueva.
 comprobada = "pool id 0; tras reiniciar, un dispositivo nuevo toma IP"
 
 [[funcion.parametro]]
@@ -845,6 +845,7 @@ partido = "ip4"
 nombre = "ipv4_dns_addr_1"
 etiqueta = "DNS secundario"
 tipo = "ip"
+vacio = true
 partido = "ip4"
 
 [[funcion.parametro]]
@@ -870,6 +871,43 @@ nombre = "mac_addr_value"
 etiqueta = "MAC de la condición"
 tipo = "mac"
 partido = "mac6"
+
+# RTF8316VW (dhcp.asp, 14-12-2026): su formulario lleva además el paso de
+# DHCP y la condición de la opción 125 (casilla con su valor, como la 60 y
+# la 61); el panel los reenvía como los lee y nunca deja la condición activa
+# sin valor. Sin comprobar.
+[[funcion.parametro]]
+nombre = "dhcp_passthrough"
+etiqueta = "Paso de DHCP"
+tipo = "enum"
+opciones = [["0", "Desactivado"], ["1", "Activado"]]
+solo_en = ["RTF8316VW"]
+
+[[funcion.parametro]]
+nombre = "dhcpv4_opt125_sub_opt"
+etiqueta = "Condición: opción 125"
+tipo = "bool"
+casilla = { valor = "dhcpv4_opt125_sub_opt_value" }
+solo_en = ["RTF8316VW"]
+
+[[funcion.parametro]]
+nombre = "dhcpv4_opt125_sub_opt_value"
+etiqueta = "Valor de la opción 125"
+tipo = "text"
+solo_en = ["RTF8316VW"]
+
+[[funcion.parametro]]
+nombre = "dhcpv4_opt125_sub_opt_ex"
+etiqueta = "Opción 125: incluir o excluir"
+tipo = "enum"
+opciones = [["0", "Incluir"], ["1", "Excluir"]]
+solo_en = ["RTF8316VW"]
+
+[[funcion.parametro]]
+nombre = "dhcpv4_opt125_enterprise"
+etiqueta = "Opción 125: número de empresa"
+tipo = "text"
+solo_en = ["RTF8316VW"]
 
 [[funcion]]
 name = "cbGetLanHostList"
@@ -1384,10 +1422,13 @@ nombre = "adm_channel"
 etiqueta = "Canal (0 = automático)"
 tipo = "int"
 
+# RTF8316VW (wifi.asp, 14-12-2026): su formulario de la radio no lleva los
+# campos marcados abajo con `en = { RTF8316VW = false }`.
 [[funcion.parametro]]
 nombre = "wifi_bg_rate"
 etiqueta = "Velocidad b/g (0 = auto)"
 tipo = "int"
+en = { RTF8316VW = false }
 
 [[funcion.parametro]]
 nombre = "mcs"
@@ -1399,6 +1440,7 @@ nombre = "spatial_streams"
 etiqueta = "Flujos espaciales"
 tipo = "enum"
 opciones = [["1", "1"], ["2", "2"], ["3", "3"], ["4", "4"]]
+en = { RTF8316VW = false }
 
 [[funcion.parametro]]
 nombre = "frag_threshold"
@@ -1448,18 +1490,21 @@ nombre = "scs"
 etiqueta = "Selección inteligente de canal"
 tipo = "enum"
 opciones = [["1", "Activado"], ["0", "Desactivado"]]
+en = { RTF8316VW = false }
 
 [[funcion.parametro]]
 nombre = "wifi_off_cac"
 etiqueta = "Sin CAC (DFS)"
 tipo = "enum"
 opciones = [["1", "Activado"], ["0", "Desactivado"]]
+en = { RTF8316VW = false }
 
 [[funcion.parametro]]
 nombre = "qhop"
 etiqueta = "QHop"
 tipo = "enum"
 opciones = [["1", "Activado"], ["0", "Desactivado"]]
+en = { RTF8316VW = false }
 
 [[funcion.parametro]]
 nombre = "beamforming"
@@ -1472,12 +1517,39 @@ nombre = "roaming_adm_state"
 etiqueta = "Roaming"
 tipo = "enum"
 opciones = [["1", "Activado"], ["0", "Desactivado"]]
+en = { RTF8316VW = false }
 
 [[funcion.parametro]]
 nombre = "roaming_role"
 etiqueta = "Papel en el roaming"
 tipo = "enum"
 opciones = [["1", "Principal"], ["0", "Secundario"]]
+en = { RTF8316VW = false }
+
+# RTF8316VW (wifi.asp, 14-12-2026): su formulario de la radio lleva además
+# estos tres; el panel los reenvía como los lee, igual que su web. La red
+# única (`wifi_unique_ssid_adm_state`) junta las dos bandas en un nombre: al
+# quitarla, el router renombra la de 5 GHz.
+[[funcion.parametro]]
+nombre = "mld_group"
+etiqueta = "Grupo MLO (WiFi 7)"
+tipo = "enum"
+opciones = [["1", "Activado"], ["0", "Desactivado"]]
+solo_en = ["RTF8316VW"]
+
+[[funcion.parametro]]
+nombre = "obss_coexistence"
+etiqueta = "Coexistencia con redes vecinas (OBSS)"
+tipo = "enum"
+opciones = [["0", "Desactivada"], ["1", "Activada"]]
+solo_en = ["RTF8316VW"]
+
+[[funcion.parametro]]
+nombre = "wifi_unique_ssid_adm_state"
+etiqueta = "Red única en las dos bandas"
+tipo = "enum"
+opciones = [["1", "Activada"], ["0", "Desactivada"]]
+solo_en = ["RTF8316VW"]
 
 [[funcion]]
 name = "cbGetWifiAccPt"
@@ -1543,6 +1615,12 @@ longitud = { min = 1, max = 32 }
 nombre = "ssid_hide"
 etiqueta = "Ocultar SSID"
 tipo = "bool"
+# Casilla sin `value` en wifi.asp: el router oculta la red si el campo llega,
+# valga lo que valga. Comprobado el 2026-11-08: `ssid_hide=0` con WPS apagado
+# ocultó la red de 5 GHz y otro `ssid_hide=0` no la volvió a mostrar. En las
+# primeras pruebas parecía ir por valor porque las redes tenían WPS encendido
+# (sin comprobar: el router dejaría visible una red con WPS).
+casilla = {}
 
 [[funcion.parametro]]
 nombre = "authentication"
@@ -1550,17 +1628,21 @@ etiqueta = "Autenticación"
 tipo = "enum"
 opciones = [["0", "Ninguna"], ["3", "WPA2-PSK"], ["4", "WPA/WPA2-PSK mixto"]]
 
+# RTF8316VW (wifi.asp, 14-12-2026): su formulario de cada red no lleva ni el
+# cifrado ni las claves WEP (`en = { RTF8316VW = false }` abajo).
 [[funcion.parametro]]
 nombre = "encryption"
 etiqueta = "Cifrado"
 tipo = "enum"
 opciones = [["0", "Ninguna"], ["1", "WEP 64"], ["2", "WEP 128"], ["3", "TKIP"], ["4", "AES"], ["5", "TKIP-AES"]]
+en = { RTF8316VW = false }
 
 [[funcion.parametro]]
 nombre = "wep_key_idx"
 etiqueta = "Clave WEP activa"
 tipo = "enum"
 opciones = [["1", "Clave 1"], ["2", "Clave 2"], ["3", "Clave 3"], ["4", "Clave 4"]]
+en = { RTF8316VW = false }
 
 [[funcion.parametro]]
 nombre = "wep_key1_data"
@@ -1568,6 +1650,7 @@ etiqueta = "Clave WEP 1"
 tipo = "secret"
 # Estándar WEP: 5 o 13 ASCII (64 o 128 bits) o 10 o 26 cifras hex.
 longitud = { exactas = [5, 13], hex = [10, 26], ascii = true }
+en = { RTF8316VW = false }
 
 [[funcion.parametro]]
 nombre = "wep_key2_data"
@@ -1575,6 +1658,7 @@ etiqueta = "Clave WEP 2"
 tipo = "secret"
 # Estándar WEP: 5 o 13 ASCII (64 o 128 bits) o 10 o 26 cifras hex.
 longitud = { exactas = [5, 13], hex = [10, 26], ascii = true }
+en = { RTF8316VW = false }
 
 [[funcion.parametro]]
 nombre = "wep_key3_data"
@@ -1582,6 +1666,7 @@ etiqueta = "Clave WEP 3"
 tipo = "secret"
 # Estándar WEP: 5 o 13 ASCII (64 o 128 bits) o 10 o 26 cifras hex.
 longitud = { exactas = [5, 13], hex = [10, 26], ascii = true }
+en = { RTF8316VW = false }
 
 [[funcion.parametro]]
 nombre = "wep_key4_data"
@@ -1589,6 +1674,7 @@ etiqueta = "Clave WEP 4"
 tipo = "secret"
 # Estándar WEP: 5 o 13 ASCII (64 o 128 bits) o 10 o 26 cifras hex.
 longitud = { exactas = [5, 13], hex = [10, 26], ascii = true }
+en = { RTF8316VW = false }
 
 [[funcion.parametro]]
 nombre = "key_phrase"
@@ -1644,6 +1730,15 @@ tipo = "int"
 nombre = "validation_only"
 etiqueta = "Solo validar (1) o aplicar (0)"
 tipo = "bool"
+
+# RTF8316VW (wifi.asp, 14-12-2026): su formulario de cada red lleva además la
+# protección de las tramas de gestión; el panel la reenvía como la lee.
+[[funcion.parametro]]
+nombre = "wifi_pmf"
+etiqueta = "Protección de tramas de gestión (PMF)"
+tipo = "enum"
+opciones = [["2", "Obligatoria"], ["1", "Opcional"], ["0", "Desactivada"]]
+solo_en = ["RTF8316VW"]
 
 [[funcion]]
 name = "cbListWifiAccPtAssociation"
@@ -2208,10 +2303,15 @@ descripcion = "Activa o desactiva los ALG de FTP, H.323, PPTP y SIP (formulario 
 riesgo = "bajo"
 acceso = "no_corta"
 lectura_pareada = { funcion = "cbGetNatConfig", params = [] }
-# En el router real: acepta h323_enable pero no lo aplica.
-# Causa (natalg.asp): las ALG son casillas sin value (presencia) y la web
+# Mandado como valor, el router acepta h323_enable pero no lo aplica: en
+# natalg.asp las ALG son casillas sin value (cuentan por presencia) y la web
 # manda siempre set_nf_conntrack=1, que la lectura no da.
 comprobada = "h323 apagado y vuelta"
+# RTF8316VW (11-12-2026): los ALG vienen sueltos en la lectura (no dentro de
+# rtm_cfg_nat_lb_intf) y lleva además rtsp_enable e ipsec_enable, que la web
+# no manda y el router conserva. ALG de FTP encendido y apagado con el panel:
+# el router lo aplica y lo demás no cambia.
+comprobada_en = { RTF8316VW = "ftp encendido y vuelta (11-12-2026)" }
 
 [[funcion.parametro]]
 nombre = "ftp_enable"
@@ -2337,6 +2437,13 @@ acceso = "no_corta"
 lectura_pareada = { funcion = "cbGetNatPortMapping", params = [["nat_port_mapping_0i", "{nat_port_mapping_id}"]] }
 lista = { id_param = "nat_port_mapping_id", all = false, del = true }
 comprobada = "ida y vuelta"
+# RTF8316VW: regla de prueba creada, desactivada y borrada sin desc, como su
+# web. El router cambia por su cuenta la IP de destino (la lleva por la MAC):
+# el panel no usa el destino para reconocer la regla en ese modelo. Al
+# crearla, el panel manda la interfaz de internet (ip_intf_id) y, con un
+# solo puerto, los «hasta» a 0, como la web: la regla de prueba quedó
+# aplicada (opr_status 1) al momento (14-12-2026).
+comprobada_en = { RTF8316VW = "regla de prueba creada, desactivada y borrada; con interfaz, aplicada (14-12-2026)" }
 
 [[funcion.parametro]]
 nombre = "adm_state"
@@ -2363,6 +2470,10 @@ tipo = "int"
 nombre = "desc"
 etiqueta = "Descripción"
 tipo = "text"
+# RTF8316VW (natportmap.asp, 14-12-2026): su formulario no lleva la
+# descripción (cbGetNatPortMapping sí la da). Sin comprobar la escritura en
+# ese modelo.
+en = { RTF8316VW = false }
 
 [[funcion.parametro]]
 nombre = "l4_protocol_value"
@@ -2457,6 +2568,8 @@ riesgo = "bajo"
 acceso = "no_corta"
 lectura_pareada = { funcion = "cbGetUpnpCfg", params = [] }
 comprobada = "ida y vuelta"
+# RTF8316VW: el mismo formulario (upnp.asp, adm_state 1/0).
+comprobada_en = { RTF8316VW = "encendido y apagado con el panel, el router lo muestra (14-12-2026)" }
 
 [[funcion.parametro]]
 nombre = "adm_state"
@@ -3210,6 +3323,8 @@ riesgo = "medio"
 acceso = "puede_cortar"
 lectura_pareada = { funcion = "cbGetDnsRelay", params = [] }
 comprobada = "ida y vuelta"
+# RTF8316VW: el mismo formulario (dnsrelay.asp).
+comprobada_en = { RTF8316VW = "encendido y apagado con el panel, con vigilancia; el router lo muestra (14-12-2026)" }
 
 [[funcion.parametro]]
 nombre = "dns_relay_adm_state"
@@ -3387,6 +3502,15 @@ tipo = "int"
 nombre = "dhcpv6_svr_pool_id"
 etiqueta = "Pool DHCPv6 (id)"
 tipo = "int"
+
+# RTF8316VW (ipv6.asp, 14-12-2026): su formulario lleva además la máscara del
+# prefijo propio; el panel la reenvía como la lee. Sin comprobar.
+[[funcion.parametro]]
+nombre = "ss_ipv6_mask"
+etiqueta = "Longitud del prefijo propio"
+tipo = "text"
+vacio = true
+solo_en = ["RTF8316VW"]
 
 [[funcion]]
 name = "scbidirectionalfwl.cmd?action=create"
@@ -3896,6 +4020,15 @@ nombre = "rtm_cfg_qos_cls_id"
 etiqueta = "Regla (id; -1 = nueva)"
 tipo = "int"
 
+# RTF8316VW (classification.asp, 14-12-2026): admite un rango de DSCP; la web
+# activa el máximo con la casilla del DSCP. Sin comprobar.
+[[funcion.parametro]]
+nombre = "cls_dscp_value_max"
+etiqueta = "DSCP de origen (hasta)"
+tipo = "int"
+depende = { de = "cls_dscp" }
+solo_en = ["RTF8316VW"]
+
 [[funcion]]
 name = "cbGetQueue"
 area = "qos"
@@ -4118,7 +4251,10 @@ fijo = "ADVANCED"
 nombre = "auth_username"
 etiqueta = "Usuario SIP"
 tipo = "text"
+en = { RTF8316VW = false }
 
+# RTF8316VW (voiceadvance.asp, 14-12-2026): su formulario no lleva los
+# campos marcados abajo con `en = { RTF8316VW = false }`. Sin comprobar.
 [[funcion.parametro]]
 nombre = "auth_password"
 etiqueta = "Contraseña SIP"
@@ -4126,12 +4262,14 @@ tipo = "secret"
 # El router la da vacía al leerla (cbGetVoiceLine): sin valor de verdad que
 # reenviar. Pendiente: comprobar en el router real qué devuelve cada secreto.
 tapado = true
+en = { RTF8316VW = false }
 
 [[funcion.parametro]]
 nombre = "vad_state"
 etiqueta = "Detección de silencio (VAD)"
 tipo = "enum"
 opciones = [["1", "Activado"], ["0", "Desactivado"]]
+en = { RTF8316VW = false }
 
 [[funcion]]
 name = "cbGetVoicePhysical"
@@ -4257,81 +4395,97 @@ tipo = "text"
 nombre = "ip_intf_id"
 etiqueta = "Interfaz IP"
 tipo = "int"
+en = { RTF8316VW = false }
 
 [[funcion.parametro]]
 nombre = "user_agent_domain"
 etiqueta = "Dominio SIP"
 tipo = "text"
+en = { RTF8316VW = false }
 
 [[funcion.parametro]]
 nombre = "user_agent_port"
 etiqueta = "Puerto local SIP"
 tipo = "int"
+en = { RTF8316VW = false }
 
 [[funcion.parametro]]
 nombre = "user_agent_transport"
 etiqueta = "Transporte local"
 tipo = "enum"
 opciones = [["1", "UDP"]]
+en = { RTF8316VW = false }
 
 [[funcion.parametro]]
 nombre = "outbound_proxy_cfg"
 etiqueta = "Proxy de salida"
 tipo = "text"
+en = { RTF8316VW = false }
 
 [[funcion.parametro]]
 nombre = "outbound_proxy_port"
 etiqueta = "Puerto del proxy de salida"
 tipo = "int"
+en = { RTF8316VW = false }
 
 [[funcion.parametro]]
 nombre = "proxy_server_cfg"
 etiqueta = "Servidor proxy"
 tipo = "text"
+en = { RTF8316VW = false }
 
 [[funcion.parametro]]
 nombre = "proxy_server_port"
 etiqueta = "Puerto del proxy"
 tipo = "int"
+en = { RTF8316VW = false }
 
 [[funcion.parametro]]
 nombre = "proxy_server_transport"
 etiqueta = "Transporte del proxy"
 tipo = "enum"
 opciones = [["1", "UDP"]]
+en = { RTF8316VW = false }
 
 [[funcion.parametro]]
 nombre = "registrar_server_cfg"
 etiqueta = "Servidor de registro"
 tipo = "text"
+en = { RTF8316VW = false }
 
 [[funcion.parametro]]
 nombre = "registrar_server_port"
 etiqueta = "Puerto de registro"
 tipo = "int"
+en = { RTF8316VW = false }
 
 [[funcion.parametro]]
 nombre = "registrar_server_transport"
 etiqueta = "Transporte de registro"
 tipo = "enum"
 opciones = [["1", "UDP"]]
+en = { RTF8316VW = false }
 
 [[funcion.parametro]]
 nombre = "digit_map_str"
 etiqueta = "Plan de marcación"
 tipo = "text"
 
+# RTF8316VW (voiceadvance.asp, 14-12-2026): su formulario no lleva los
+# campos marcados abajo con `en = { RTF8316VW = false }`. Sin comprobar.
 [[funcion.parametro]]
 nombre = "dtmf_method"
 etiqueta = "Método DTMF"
 tipo = "enum"
 opciones = [["1", "InBand"], ["2", "RFC2833"], ["3", "SIPInfo"]]
+en = { RTF8316VW = false }
 
 [[funcion.parametro]]
 nombre = "hook_flash_method"
 etiqueta = "Método de flash"
 tipo = "enum"
 opciones = [["0", "Ninguna"], ["1", "SIPInfo"]]
+en = { RTF8316VW = false }
 
 [[funcion.parametro]]
 nombre = "t38_enable"
@@ -4341,6 +4495,7 @@ opciones = [["1", "Activado"], ["0", "Desactivado"]]
 
 # ======================================================================
 # Área: tr069
+en = { RTF8316VW = false }
 
 [[funcion]]
 name = "cbGetTr69Config"
@@ -4415,10 +4570,9 @@ origen = "avanzada"
 tipo = "escritura"
 pagina = "user_profile.asp"
 descripcion = "Crea un usuario de la interfaz web con su grupo (user, admin; system solo si la sesión es system). Usuario, contraseña y grupo van en claro."
-# Medio: crea una cuenta que puede entrar en el router. El gestor no deja
-# crear uno con el nombre del panel ni con el papel system.
 riesgo = "medio"
 acceso = "no_corta"
+bloqueada = "el panel no gestiona las cuentas de la web del router: solo deja entrar a la cuenta 1234, y borrar esa dejaría al panel fuera"
 lectura_pareada = { funcion = "cbGetUserList", params = [] }
 comprobada = "ida y vuelta"
 
@@ -4496,10 +4650,9 @@ origen = "avanzada"
 tipo = "escritura"
 pagina = "user_profile.asp"
 descripcion = "Borra usuarios de la interfaz web (lista de nombres, cada uno seguido de «:»)."
-# Medio: borrar el usuario con el que entra el panel lo dejaría fuera. El
-# gestor no deja borrar ese ni el del operador (system), y de uno en uno.
 riesgo = "medio"
 acceso = "no_corta"
+bloqueada = "el panel no gestiona las cuentas de la web del router: solo deja entrar a la cuenta 1234, y borrar esa dejaría al panel fuera"
 lectura_pareada = { funcion = "cbGetUserList", params = [] }
 comprobada = "ida y vuelta"
 
@@ -4528,11 +4681,8 @@ descripcion = "Cambia la contraseña del usuario con sesión iniciada (contrase�
 riesgo = "medio"
 acceso = "puede_cortar"
 bloqueada = "cambia la contraseña con la que el propio panel inicia sesión: la vigilancia no podría volver a entrar ni revertir; se cambia desde el router"
-# TODO: la contraseña del propio router sigue activa sin comprobar: su
-# flujo (Configuración del router) no pasa por el gestor, está protegido
-# (comprueba, restaura y avisa) y la prueba en el router real se hará con
-# él. Después, la
-# referencia de la prueba aquí, o el flujo se desactiva si falla.
+# Al probarla en el router real, aquí la referencia de la prueba: entonces se
+# puede cambiar desde «Conexión con el router».
 comprobada = false
 
 [[funcion.parametro]]
@@ -4736,6 +4886,10 @@ riesgo = "bajo"
 acceso = "puede_cortar"
 lectura_pareada = { funcion = "cbGetDiagConfig", params = [] }
 comprobada = "ida y vuelta"
+# RTF8316VW: copia a la toma 1 (libre), cambiada a la 3 (mirror_port=3, no
+# la máscara 4) y deshecha hasta ninguna (mirror_port=0, que el router
+# acepta aunque su web no lo ofrece); el router lo muestra.
+comprobada_en = { RTF8316VW = "toma 1, toma 3 y apagada (14-12-2026)" }
 
 [[funcion.parametro]]
 nombre = "wan_mirror"
@@ -4748,6 +4902,11 @@ nombre = "dst_lan_port"
 etiqueta = "Puerto LAN de destino"
 tipo = "enum"
 opciones = [["1", "1"], ["2", "2"], ["4", "3"], ["8", "4"]]
+# RTF8316VW (diagsw.asp, 14-12-2026): el campo es mirror_port y lleva el
+# número del puerto (1 a 4), no su máscara: el 3.º es 3 (aquí 4) y el 4.º, 4
+# (aquí 8). Así lo da también cbGetDiagConfig. Sin comprobar la escritura en
+# ese modelo.
+en = { RTF8316VW = { nombre = "mirror_port", valores = [["4", "3"], ["8", "4"]] } }
 
 [[funcion]]
 name = "cbGetFWUpgradeInfo"
@@ -4787,6 +4946,10 @@ riesgo = "bajo"
 acceso = "no_corta"
 lectura_pareada = { funcion = "cbGetSyslog", params = [] }
 comprobada = "ida y vuelta"
+# RTF8316VW: envío al servidor de casa encendido y apagado con el panel; el
+# router guarda remote_svr y lo muestra. Vaciar remote_svr no se puede (ver
+# su parámetro).
+comprobada_en = { RTF8316VW = "envío a un servidor encendido y apagado; remote_svr no se vacía (14-12-2026)" }
 
 [[funcion.parametro]]
 nombre = "syslog_enable"
@@ -4815,6 +4978,12 @@ tipo = "text"
 nombre = "remote_ip"
 etiqueta = "Servidor syslog"
 tipo = "ip"
+vacio = true
+# RTF8316VW (syslog.asp, 14-12-2026): el campo es remote_svr, que admite
+# además un nombre de servidor; así lo da también cbGetSyslog. No se puede
+# dejar vacío: su web no lo deja y el router, con Result 0, se queda con el
+# que tenía (comprobado el 14-12-2026).
+en = { RTF8316VW = { nombre = "remote_svr", vacio = false } }
 
 [[funcion.parametro]]
 nombre = "remote_port"
@@ -4991,6 +5160,9 @@ riesgo = "bajo"
 acceso = "no_corta"
 lectura_pareada = { funcion = "cbGetTimeNtp", params = [] }
 comprobada = "ida y vuelta"
+# RTF8316VW: servidor de reserva vacío → hora.roa.es → vacío con el panel,
+# con ntp_type reenviado como en su web; el router lo muestra.
+comprobada_en = { RTF8316VW = "servidor de reserva puesto y quitado (14-12-2026)" }
 
 [[funcion.parametro]]
 nombre = "adm_state"
@@ -5002,6 +5174,15 @@ opciones = [["1", "Activado"], ["0", "Desactivado"]]
 nombre = "ip_intf_id"
 etiqueta = "Interfaz IP"
 tipo = "int"
+
+# RTF8316VW (ntp.asp, 14-12-2026): su formulario lleva además el tipo de
+# sincronización; el panel lo reenvía como lo lee, igual que su web.
+[[funcion.parametro]]
+nombre = "ntp_type"
+etiqueta = "Tipo de sincronización"
+tipo = "enum"
+opciones = [["0", "NTP"], ["1", "SNTP"]]
+solo_en = ["RTF8316VW"]
 
 [[funcion.parametro]]
 nombre = "ntp_svr_1"
@@ -5184,11 +5365,11 @@ pagina = "system.asp"
 descripcion = "Fuerza la sincronización horaria según system.asp. Restos de system.asp: la página existe pero el router responde 404 a sus llamadas."
 riesgo = "bajo"
 acceso = "no_corta"
+# En el router real no confirma la acción; no hay forma de comprobarla.
+comprobada = false
 
 # ======================================================================
 # Área: ocultas
-# En el router real no confirma la acción; no hay forma de comprobarla.
-comprobada = false
 
 [[funcion]]
 name = "cwmp.asp"

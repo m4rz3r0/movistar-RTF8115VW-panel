@@ -5,8 +5,8 @@ use super::*;
 
 impl Seguimiento {
     /// Insignia de `elemento` mientras cambia, también si lo que cambia es
-    /// una de sus filas (`<elemento>/<fila>`, un usuario del router): la
-    /// tarjeta y el detalle dicen «Aplicando…» o «Comprobando…». Reactivo.
+    /// una de sus filas (`<elemento>/<fila>`): la tarjeta y el detalle dicen
+    /// «Aplicando…» o «Comprobando…». Reactivo.
     pub(crate) fn insignia(self, elemento: &str) -> Option<(EstadoVisual, String)> {
         self.cambios.with(|l| {
             let a = l
@@ -24,18 +24,6 @@ impl Seguimiento {
                 }
                 Some(_) => None,
             }
-        })
-    }
-
-    /// Las filas de `elemento` (lo que va tras `<elemento>/`) que cambia el
-    /// cambio en curso, mientras no termine: la lista las enseña ya, con su
-    /// insignia, aunque aún no se haya vuelto a leer. Reactivo.
-    pub(crate) fn filas_en_curso(self, elemento: &str) -> Vec<String> {
-        self.cambios.with(|l| {
-            l.iter()
-                .filter(|a| !a.terminado())
-                .flat_map(|a| filas_de(&a.elementos, elemento))
-                .collect()
         })
     }
 

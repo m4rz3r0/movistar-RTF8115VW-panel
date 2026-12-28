@@ -14,8 +14,8 @@ pub(super) fn es_de_accion(titulo: &str) -> bool {
 
 /// Los pasos que escriben `valores` (legibles, por id de campo) en el ajuste
 /// `aj`, con la instancia de sus `fijos`. 400 si un valor no vale o si la
-/// escritura reenviaría una clave que el router no deja leer: desde una
-/// acción o un lote no se puede escribir.
+/// escritura reenviaría una clave que el router no deja leer (la de una
+/// línea de teléfono): la borraría, y una acción o un lote no la piden.
 pub(crate) fn subgrupo(
     state: &AppState,
     aj: &Ajuste,
@@ -34,8 +34,6 @@ pub(crate) fn subgrupo(
     };
     let mut sub = grupo_de(aj, &p).map_err(|e| invalida(e.to_string()))?;
     instancias_fijas(&state.catalogo, aj, &mut sub).map_err(invalida)?;
-    // Una escritura que reenvía una clave que el router no deja leer (la
-    // de una línea de teléfono) la borraría.
     exigir_tapados(&state.catalogo, aj, std::slice::from_ref(&p), &sub).map_err(|_| {
         fallo(
             StatusCode::BAD_REQUEST,

@@ -19,16 +19,16 @@ export RP_ORIGIN=https://panel.home.arpa PANEL_DOMINIO=panel.home.arpa
 podman compose -f deploy/docker/compose.yaml up -d --build
 ```
 
-`RP_ORIGIN` es obligatoria. Es la dirección del panel tal como la escribe el
+`RP_ORIGIN` es obligatoria: la dirección del panel tal como la escribe el
 navegador, con el puerto si no es el 443. Las demás variables están
-explicadas al principio de `compose.yaml` y se pueden dejar en un `.env` junto
-a él. `PANEL_DOMINIO` tiene que resolver a la IP de este equipo, en el DNS de
+explicadas al principio de `compose.yaml` y pueden ir en un `.env` junto a
+él. `PANEL_DOMINIO` tiene que resolver a la IP de este equipo, en el DNS de
 tu red o en el `hosts` de cada equipo.
 
 Para probarlo sin router, añade `--profile prueba`. El router simulado está
 en `http://router-sim:8081`, con usuario y contraseña `sim`.
 
-Con Podman sin root hay que cambiar dos cosas más; lo explica
+Con Podman sin root hacen falta más variables: ver
 [Podman sin root](#podman-sin-root).
 
 El proxy usa su propia CA (`tls internal`), así que el navegador avisará
@@ -38,12 +38,12 @@ hasta que instales su certificado raíz:
 podman compose -f deploy/docker/compose.yaml exec proxy find /data -name root.crt
 ```
 
-El Caddyfile va dentro de la imagen del proxy. Si lo cambias, levántalo otra
+El Caddyfile va dentro de la imagen del proxy: si lo cambias, levántalo otra
 vez con `--build`.
 
 ## Primer arranque: el token del asistente
 
-Sin usuarios, el panel solo sirve `/instalar` y pide un token de un solo uso
+Sin usuarios, el panel solo sirve `/setup` y pide un token de un solo uso
 que crea al arrancar. El registro solo dice dónde está, para que no lo vea
 quien pueda leer los registros del contenedor:
 
@@ -91,8 +91,8 @@ al asistente, y solo la pararía el token.
 
 Sin root, el reenvío de puertos de Podman no conserva la IP del cliente. El
 proxy ve todas las conexiones como si vinieran de su propia IP, así que corta
-todo y el asistente dice que no es la red local. Para usarlo así, hay que
-aceptarlo a sabiendas:
+todo y el asistente dice que no es la red local. Para usarlo así, a
+sabiendas de lo que se pierde:
 
 ```sh
 export PROXY_REDES_EXTRA=198.51.100.10/32   # la IP del proxy

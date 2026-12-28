@@ -15,23 +15,18 @@
   gap: var(--esp-4);
 }
 
-/* Siete indicadores sin huecos: en 3 columnas, «Internet» ocupa la primera
-   fila; en 4, «Clientes» ocupa dos columnas; en 2, «Internet» la primera
-   fila. */
+/* Ocho indicadores: cuatro por fila o, en pantallas estrechas, dos. */
 .rejilla-indicadores {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--esp-3);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--esp-5) var(--esp-6);
 }
 
-.rejilla-indicadores > :first-child {
-  grid-column: 1 / -1;
-}
 
 .rejilla-estado {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--esp-4);
+  gap: var(--esp-6);
 }
 
 @media (min-width: 861px) {
@@ -49,13 +44,7 @@
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 
-  .rejilla-indicadores > :first-child {
-    grid-column: auto;
-  }
 
-  .rejilla-indicadores > :last-child {
-    grid-column: span 2;
-  }
 }
 
 @media (min-width: 1360px) {
@@ -83,9 +72,6 @@
   gap: var(--esp-2);
   margin: 0;
   padding: var(--esp-2) var(--esp-3);
-  border: 1px solid color-mix(in srgb, var(--estado) 35%, transparent);
-  border-left-width: 3px;
-  border-left-color: var(--estado);
   border-radius: var(--radio);
   background: var(--estado-velo);
   overflow-wrap: anywhere;
@@ -113,7 +99,6 @@
 
 .franja-tarjeta {
   gap: var(--esp-3);
-  padding: var(--esp-4);
 }
 
 .franja-titulo {
@@ -125,9 +110,9 @@
 }
 
 /* Biblioteca sin JavaScript o con el wasm caído: el catálogo, la ficha, la
-   lectura, la lista y el formulario llegan o se hacen en el navegador. El aviso aparece a los 3 s (sin
-   destellos mientras hidrata) y nunca tras hidratar (data-hidratado lo pone
-   el wasm en <body>). */
+   lectura, la lista y el formulario llegan o se hacen en el navegador. El
+   aviso aparece a los 3 s (sin destellos mientras hidrata) y nunca tras
+   hidratar (data-hidratado lo pone el wasm en <body>). */
 .aviso-sin-hidratar {
   animation: aparece-tarde 0s 3s both;
 }
@@ -172,13 +157,6 @@ body[data-hidratado] .aviso-sin-hidratar {
     gap: var(--esp-2);
   }
 
-  .rejilla-indicadores > :last-child {
-    grid-column: auto;
-  }
-
-  .rejilla-indicadores .indicador {
-    padding: var(--esp-3) var(--esp-3) var(--esp-2);
-  }
 
   .rejilla-indicadores .indicador-valor {
     font-size: 19px;

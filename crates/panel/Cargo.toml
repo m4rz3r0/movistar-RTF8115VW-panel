@@ -1,7 +1,7 @@
 [package]
 name = "panel"
-version = "1.0.1"
-description = "Panel web (Leptos + Axum) para gestionar el router Askey RTF8115VW"
+version.workspace = true
+description = "Panel web para los routers Askey RTF8115VW y RTF8316VW de Movistar y O2"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
@@ -11,10 +11,8 @@ autotests = false
 [lib]
 crate-type = ["cdylib", "rlib"]
 
-[lints.rust]
-# cargo-leptos compila en depuración con `--cfg erase_components` (main.rs
-# lo comprueba para el e2e).
-unexpected_cfgs = { level = "warn", check-cfg = ["cfg(erase_components)"] }
+[lints]
+workspace = true
 
 [dependencies]
 leptos.workspace = true
@@ -22,19 +20,24 @@ leptos_meta.workspace = true
 leptos_router.workspace = true
 # Datos de las server functions (servidor y navegador).
 serde.workspace = true
-# Textos de la interfaz en español e inglés.
 i18n = { path = "../i18n" }
 # Catálogo de ajustes: los tipos en las vistas; con `ssr`, carga y validación.
 ajustes = { path = "../ajustes" }
-# Posición del puntero en los gráficos (`getBoundingClientRect`); ya la trae
-# Leptos, aquí solo se activa `DomRect`.
-web-sys = { workspace = true, features = ["Blob", "DomRect", "HtmlAnchorElement", "HtmlDetailsElement", "NodeList", "Url"] }
+# Lo del DOM que Leptos no activa: `DomRect` (posición del puntero en los
+# gráficos), `Blob`, `Url` y `HtmlAnchorElement` (descargar la copia y el
+# registro), `HtmlDetailsElement` (Historial) y `NodeList`
+# (`query_selector_all`).
+web-sys = { workspace = true, features = ["Blob", "Clipboard", "DomRect", "HtmlAnchorElement", "HtmlDetailsElement", "Navigator", "NodeList", "Performance", "Response", "Url"] }
+# Esperar a las promesas del navegador (medir la conexión, copiar).
+wasm-bindgen-futures.workspace = true
 # Servidor (feature `ssr`).
 leptos_axum = { workspace = true, optional = true }
 axum = { workspace = true, optional = true }
 tokio = { workspace = true, optional = true }
 sqlx = { workspace = true, optional = true }
 tower = { workspace = true, optional = true }
+# Los ficheros de la web, sin pasar por Leptos (ver `estaticos.rs`).
+tower-http = { workspace = true, optional = true }
 serde_json = { workspace = true, optional = true }
 hgu = { path = "../hgu", optional = true }
 catalogo = { path = "../catalogo", optional = true }
@@ -62,6 +65,9 @@ regex.workspace = true
 tracing-subscriber.workspace = true
 
 [features]
+# El servidor: así `cross build -p panel` ya lo hace entero. cargo-leptos pide las
+# suyas en cada parte.
+default = ["ssr"]
 hydrate = ["leptos/hydrate", "dep:wasm-bindgen", "dep:console_error_panic_hook"]
 ssr = [
     "dep:leptos_axum",
@@ -69,6 +75,7 @@ ssr = [
     "dep:tokio",
     "dep:sqlx",
     "dep:tower",
+    "dep:tower-http",
     "dep:serde_json",
     "dep:hgu",
     "dep:catalogo",
@@ -87,10 +94,6 @@ ssr = [
     "leptos_meta/ssr",
     "leptos_router/ssr",
 ]
-
-[[example]]
-name = "e2e_grupo"
-required-features = ["ssr"]
 
 # Un solo binario de integración (tests/integracion/main.rs), con un módulo
 # por área: se enlaza una vez en lugar de una por fichero.

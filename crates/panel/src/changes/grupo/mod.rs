@@ -19,6 +19,7 @@
 //! falla otro paso.
 
 mod aplicar;
+pub(in crate::changes) use aplicar::INTERRUMPIDA;
 mod fallos;
 mod token;
 
@@ -186,7 +187,7 @@ impl FalloPaso {
 pub(super) enum ErrorReversion {
     /// Sin valores anteriores (o sin la instancia creada) no hay inversa.
     SinInversa,
-    Fallo(String),
+    Fallo(Motivo),
 }
 
 impl std::fmt::Display for ErrorReversion {
@@ -205,7 +206,7 @@ impl ErrorReversion {
     pub(super) fn nota(&self) -> Nota {
         match self {
             ErrorReversion::SinInversa => Nota::clave(nota::ERROR_SIN_INVERSA),
-            ErrorReversion::Fallo(e) => Nota::clave(nota::ERROR_SIN_REVERTIR).tecnico(e.clone()),
+            ErrorReversion::Fallo(e) => Nota::clave(nota::ERROR_SIN_REVERTIR).y(e.nota()),
         }
     }
 }

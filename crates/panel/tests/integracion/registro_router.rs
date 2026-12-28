@@ -5,7 +5,7 @@
 use crate::comun::{PanelPrueba, llamar, ok, pagina, sesion};
 use serde_json::json;
 
-const LEER: &str = "leer_registro_router";
+const LEER: &str = "get_router_log";
 
 #[tokio::test]
 async fn exige_sesion() {
@@ -87,8 +87,8 @@ async fn sin_router_configurado() {
 async fn la_seccion_esta_en_sistema() {
     let p = PanelPrueba::nuevo().arrancar().await;
     let cookie = sesion(&p).await;
-    let html = pagina(&p, &cookie, "/ajustes/sistema").await;
+    let html = pagina(&p, &cookie, "/settings/system").await;
     assert!(html.contains("Registro del router"), "{html}");
-    let html = pagina(&p, &cookie, "/ajustes/wifi").await;
+    let html = pagina(&p, &cookie, "/settings/wifi").await;
     assert!(!html.contains("Registro del router"));
 }

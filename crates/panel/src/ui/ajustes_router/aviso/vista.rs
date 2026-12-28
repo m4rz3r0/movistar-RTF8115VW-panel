@@ -1,7 +1,6 @@
 //! El aviso de los cambios en curso (con sus botones) y el diálogo de revisión de la página.
 
 use super::*;
-use crate::ui::panel_ajustes::{DialogoReautenticar, Reautenticacion, repetible};
 use crate::ui::vigilancia::BotonesEnCurso;
 
 /// El diálogo de revisión abierto, que solo revisa: «Aplicar» lo cierra y
@@ -73,10 +72,10 @@ fn estado_texto(a: &CambioActivo) -> String {
 pub(crate) fn AvisoCambio() -> impl IntoView {
     let s = expect_context::<Seguimiento>();
     let preparando = RwSignal::new(false);
-    // Deshacer un alta o una baja de usuarios del router pide la contraseña
-    // del panel y se repite al darla.
-    let (reauth, dialogo_reauth) = Reautenticacion::de_la_pagina();
-    let deshacer_con = move |id: i64, elementos: Vec<String>, yo: Callback<()>| {
+    let deshacer = move |id: i64, elementos: Vec<String>| {
+        if preparando.get_untracked() {
+            return;
+        }
         preparando.set(true);
         spawn_local(async move {
             match deshacer_ajuste(id).await {
@@ -90,16 +89,10 @@ pub(crate) fn AvisoCambio() -> impl IntoView {
                         extra: None,
                     }));
                 }
-                Err(e) => reauth.tratar(&e, s.error, yo),
+                Err(e) => s.error.set(Some(texto_error(&e))),
             }
             preparando.try_set(false);
         });
-    };
-    let deshacer = move |id: i64, elementos: Vec<String>| {
-        if preparando.get_untracked() {
-            return;
-        }
-        repetible(move |yo| deshacer_con(id, elementos.clone(), yo)).run(());
     };
     let linea = move |a: CambioActivo| {
         let aplicado = a
@@ -183,8 +176,5 @@ pub(crate) fn AvisoCambio() -> impl IntoView {
             <div role="alert">{error}</div>
         </div>
         <DialogoDeLaPagina />
-        {move || {
-            (dialogo_reauth && reauth.abierto()).then(|| view! { <DialogoReautenticar /> })
-        }}
     }
 }

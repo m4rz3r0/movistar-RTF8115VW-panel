@@ -53,7 +53,6 @@ mod tests {
         // Sin la IP del router no se sabe, salvo lo que nunca es propio.
         assert_eq!(dns_propio(principal, "192.168.1.70", None), None);
         assert_eq!(dns_propio(principal, "80.58.61.250", None), Some(false));
-        // Un campo sin `del_operador`.
         let secundario = a.campo("secundario").unwrap();
         assert_eq!(dns_propio(secundario, "192.168.1.70", router), None);
     }

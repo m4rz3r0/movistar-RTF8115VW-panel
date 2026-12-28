@@ -3,11 +3,11 @@
 //! Uso: `sanear-fixtures <dir_bruto> <dir_fixtures> [--secrets <fichero>]`
 //!
 //! Copia las respuestas `cbGet*`, `cbList*` y `cbDhcpV4SvrPool*` que sean un
-//! `<Response>` válido, sustituyendo los valores sensibles y neutralizando la
-//! topología de la red (ver [`Neutralizador`]). Falla sin tocar
-//! las fixtures si aparece una etiqueta que no está en `fixtures-tags.txt` o
-//! un nombre de fichero con parámetros sensibles. Con `--secrets` añade (modo
-//! 600) los valores reales retirados al fichero, conservando las líneas que ya
+//! `<Response>` válido, con los valores sensibles sustituidos y la topología
+//! de la red neutralizada (ver [`Neutralizador`]). Falla sin tocar las
+//! fixtures si aparece una etiqueta que no está en `fixtures-tags.txt` o un
+//! nombre de fichero con parámetros sensibles. Con `--secrets` añade (modo
+//! 600) los valores reales retirados al fichero y conserva las líneas que ya
 //! tuviera (p. ej. secretos conocidos por otra vía añadidos a mano).
 
 use router_sim::sanitize::{Neutralizador, Sanitizer};

@@ -11,7 +11,7 @@ const FUNCION: &str = "cbSetLocalTime";
 async fn fijar_hora(p: &Panel, cookie: &str, hora: &str) -> (u16, String) {
     llamar(
         p,
-        "preparar_cambio",
+        "prepare_change",
         json!({ "peticion": { "funcion": FUNCION, "instancia": null,
                               "valores": [["SysTime", hora]], "borrar": false } }),
         Some(cookie),
@@ -25,7 +25,7 @@ async fn enviada(p: &Panel, cookie: &str, hora: &str) -> String {
     let prep: serde_json::Value = serde_json::from_str(&body).unwrap();
     let id = ok(
         p,
-        "confirmar_cambio",
+        "confirm_change",
         json!({ "token": prep["token"], "palabra": "CONFIRMAR" }),
         cookie,
     )

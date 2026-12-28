@@ -1,8 +1,7 @@
 /target
+/salida/
 /.superpowers/
 node_modules/
-/e2e/test-results/
-/e2e/capturas/
 /deploy/config.local
 *.secret
 *.key
@@ -15,3 +14,6 @@ real-secrets*.txt
 # Notas locales de trabajo.
 /odd/
 /.atl/
+# Copia local de las auditorías de terceros que importa cargo vet (con los
+# nombres y correos de sus auditores): la CI la vuelve a traer.
+/supply-chain/imports.lock

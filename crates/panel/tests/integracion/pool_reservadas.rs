@@ -37,7 +37,7 @@ fn con_reservada(p: &Panel, i: usize, ip: &str) {
 async fn formulario(p: &Panel, cookie: &str) -> Value {
     ok(
         p,
-        "formulario",
+        "explorer_form",
         json!({ "funcion": FUNCION, "instancia": "0", "claves": [] }),
         cookie,
     )
@@ -52,7 +52,7 @@ async fn preparar_pool(p: &Panel, cookie: &str, cambios: &[(&str, &str)]) -> (u1
     }
     llamar(
         p,
-        "preparar_cambio",
+        "prepare_change",
         json!({ "peticion": { "funcion": FUNCION, "instancia": "0",
                               "valores": valores, "borrar": false } }),
         Some(cookie),
@@ -67,7 +67,7 @@ async fn aplicar_pool(p: &Panel, cookie: &str, cambios: &[(&str, &str)]) -> i64 
     let prep: Value = serde_json::from_str(&body).unwrap();
     let id = ok(
         p,
-        "confirmar_cambio",
+        "confirm_change",
         json!({ "token": prep["token"], "palabra": null }),
         cookie,
     )
@@ -219,10 +219,10 @@ async fn deshacer_una_reservada_nueva_deja_libre_su_ranura() {
     let (p, cookie) = PanelPrueba::nuevo().arrancar_con_gestor().await;
     let antes = pool(&p, CASA).await;
     let id = aplicar_pool(&p, &cookie, &[(IP, "192.168.1.71"), (MASCARA, "")]).await;
-    let prep = ok(&p, "deshacer", json!({ "change_id": id }), &cookie).await;
+    let prep = ok(&p, "undo_change", json!({ "change_id": id }), &cookie).await;
     let nuevo = ok(
         &p,
-        "confirmar_cambio",
+        "confirm_change",
         json!({ "token": prep["token"], "palabra": null }),
         &cookie,
     )
@@ -244,7 +244,7 @@ async fn sin_ranura_libre_no_se_anade() {
     }
     let (status, body) = preparar_pool(&p, &cookie, &[(IP, "192.168.1.60")]).await;
     assert_eq!(status, 400, "{body}");
-    assert!(body.contains(IP), "{body}");
+    assert!(body.contains("32 usados"), "{body}");
     assert!(p.sim.control.writes().is_empty());
 }
 

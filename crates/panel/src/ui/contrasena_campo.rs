@@ -67,7 +67,7 @@ pub fn CampoContrasena(
     }
 }
 
-/// «Contraseña nueva» → «contraseña nueva», para «Mostrar contraseña nueva».
+/// «Contraseña nueva» → «contraseña nueva», para «Mostrar «contraseña nueva»».
 fn minuscula_inicial(s: &str) -> String {
     let mut c = s.chars();
     c.next()

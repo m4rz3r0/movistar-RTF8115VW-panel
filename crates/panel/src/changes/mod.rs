@@ -14,10 +14,10 @@
 //!    cifrados), escribe la instancia completa y relee para verificar. Si el
 //!    router no muestra lo escrito, `fallido` (no se revierte lo que el
 //!    router no aceptó).
-//! 3. Vigilancia (`vigilando`), ya sin pausar el sondeo: cada `intervalo`, el
-//!    router deja iniciar sesión y la conexión a internet sigue arriba (la
-//!    detectada o elegida a mano; sin ninguna, cualquier conexión de datos:
-//!    [`plan::wan_arriba`]). Tras
+//! 3. Vigilancia (`vigilando`), ya sin pausar el sondeo: cada `intervalo`
+//!    comprueba que el router deja iniciar sesión y que la conexión a
+//!    internet sigue arriba (la detectada o la elegida a mano; sin ninguna,
+//!    cualquier conexión de datos: [`plan::wan_arriba`]). Tras
 //!    `fallos_para_revertir` fallos seguidos se escriben los valores
 //!    anteriores, se verifica y queda `revertido`; si no, `aplicado`.
 //!    `cbReboot` (palabra `REINICIAR`) espera la vuelta del router sin
@@ -27,12 +27,13 @@
 //!
 //! Un único cambio activo a la vez: otro `confirmar` mientras tanto espera
 //! su turno en la cola (`cola.rs`; como mucho [`MAX_COLA`], después
-//! [`CambioError::ColaLlena`]). Al arrancar, [`ChangeManager::reanudar_pendientes`]
-//! retoma los cambios que quedaron en `aplicando`/`vigilando`; hasta que
-//! termina, `confirmar` espera. La aplicación corre en su propia tarea: si
-//! quien llamó a `confirmar` se va, el cambio sigue hasta un estado final.
+//! [`CambioError::ColaLlena`]). Al arrancar,
+//! [`ChangeManager::reanudar_pendientes`] retoma los cambios que quedaron en
+//! `aplicando`/`vigilando`; hasta que termina, `confirmar` espera. La
+//! aplicación corre en su propia tarea: si quien llamó a `confirmar` se va,
+//! el cambio sigue hasta un estado final.
 //!
-//! Bloqueos de la v1 (antes de dar token): escrituras de la web básica con
+//! Bloqueos fijos (antes de dar token): escrituras de la web básica con
 //! parámetros secretos (falta validar su formato con el router real) y las
 //! que cambian la IP LAN del router (cortarían la conexión del panel).
 //! Una edición que cambia un campo que el router no muestra se rechaza: sin
@@ -51,6 +52,7 @@ mod consultas;
 mod especiales;
 mod grupo;
 mod interruptores;
+pub mod motivo;
 mod motivos;
 mod nota;
 mod persistencia;
@@ -67,11 +69,9 @@ pub use cola::{ErrorQuitar, MAX_COLA};
 /// Motivo (clave i18n) de un 409 cuando la regla «sin ping» del
 /// cortafuegos ya está en el router.
 pub(crate) use especiales::SIN_PING_YA_PUESTA;
-/// La lista de usuarios del router, como la lee el gestor (para el cambio
-/// de otro usuario, que no pasa por él).
-pub(crate) use especiales::{LECTURA_USUARIOS, es_de_usuarios, usuarios_de};
 use grupo::{Ejecucion, PasoGuardado};
 pub use grupo::{EstadoPaso, GrupoRequest, Paso, PasoCambio, PasoPreparado, PreparadoGrupo};
+pub use motivo::Motivo;
 pub use motivos::*;
 pub use nota::Nota;
 use plan::*;

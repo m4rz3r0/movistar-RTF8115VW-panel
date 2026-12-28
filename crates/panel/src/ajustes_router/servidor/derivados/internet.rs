@@ -1,10 +1,11 @@
-//! Derivados de Internet: la conexión, el relé DNS, el DNS dinámico y la franja de resumen.
+//! Derivados de Internet: la conexión, el relé DNS, el DNS dinámico y la
+//! franja de resumen.
 //!
-//! La conexión es de solo lectura (cambiarla puede cortar el acceso): su
-//! estado sale de `cbGetWanIPIntf`, la lectura que usa también la página de
-//! inicio, eligiendo la conexión de internet como el gestor: la del panel
-//! (elegida a mano o detectada) y, sin ella, la de la detección. Las demás
-//! conexiones (voz, servicios) se marcan «del operador».
+//! La conexión es de solo lectura (cambiarla puede cortar el acceso). Su
+//! estado sale de `cbGetWanIPIntf`, la misma lectura que la página de
+//! inicio, y la conexión de internet se elige como en el gestor: la del
+//! panel (elegida a mano o detectada) y, sin ella, la de la detección. Las
+//! demás conexiones (voz, servicios) se marcan «del operador».
 
 use super::*;
 use hgu::models::{TipoConexion, WanConn};
@@ -34,8 +35,8 @@ pub(in crate::ajustes_router::servidor) fn conexiones(
 
 /// La conexión de internet entre `conns`, como el gestor y el cortafuegos:
 /// la del panel (`wan`, la elegida a mano o la detectada, ver
-/// `RedActual::wan_en`) si existe; si no, la que elige la
-/// detección. `None` si no se sabe cuál es.
+/// `RedActual::wan_en`) si existe; si no, la que elige la detección.
+/// `None` si no se sabe cuál es.
 fn de_internet<'a>(conns: &'a [WanConn], wan: Option<&str>) -> Option<&'a WanConn> {
     wan.and_then(|n| conns.iter().find(|c| c.name == n))
         .or_else(|| hgu::deteccion::elegir_wan(conns, None))
@@ -107,26 +108,6 @@ pub(super) fn estado_conexion(ctx: &Contexto) -> (EstadoVisual, String) {
     (estado, clave.to_owned())
 }
 
-/// Cifra y explicación del dato «Conexión»: conectada (tiene dirección y
-/// está en marcha) o no, y de qué tipo. Pura.
-pub(super) fn cifra_conexion(c: Option<&WanConn>) -> (String, String) {
-    let Some(c) = c else {
-        return (sin_dato(), t!("ajustes-resumen-internet-conexion-sin-leer"));
-    };
-    let cifra = if c.up && c.ipv4.is_some() {
-        t!("ajustes-resumen-internet-conectada")
-    } else {
-        t!("ajustes-resumen-internet-sin-conexion")
-    };
-    let tipo = match c.tipo() {
-        TipoConexion::Pppoe => t!("ajustes-resumen-internet-tipo-pppoe"),
-        TipoConexion::Dhcp => t!("ajustes-resumen-internet-tipo-dhcp"),
-        TipoConexion::Estatica => t!("ajustes-resumen-internet-tipo-fija"),
-        TipoConexion::Otro => t!("ajustes-resumen-internet-tipo-otro"),
-    };
-    (cifra, tipo)
-}
-
 /// `derivado:estado_dns`: el relé, activado o no.
 pub(super) fn estado_dns(ctx: &Contexto) -> (EstadoVisual, String) {
     segun(
@@ -180,61 +161,4 @@ pub(super) fn nombres_ddns(ctx: &Contexto) -> Option<ValorLegible> {
             .collect::<Vec<_>>()
             .join(", ")
     }))
-}
-
-/// Franja de resumen de Internet: la conexión, el relé DNS, los nombres del
-/// DNS dinámico y las recomendaciones pendientes.
-pub(super) fn resumen(
-    ctx: &Contexto,
-    elementos: &[(&Elemento, &ElementoVista)],
-) -> Vec<DatoResumen> {
-    let (cifra, tipo) = cifra_conexion(conexion(ctx).as_ref());
-    let rele = "ajustes-resumen-internet-rele";
-    let ddns = "ajustes-resumen-internet-ddns";
-    vec![
-        dato_resumen("ajustes-resumen-internet-conexion", cifra, tipo, false),
-        dato_resumen(
-            rele,
-            cifra_si_no(si_no(ctx, "internet.dns", "rele")),
-            detalle_fijo(rele),
-            false,
-        ),
-        dato_resumen(
-            ddns,
-            nombres(ctx).map_or_else(sin_dato, |n| n.len().to_string()),
-            detalle_fijo(ddns),
-            false,
-        ),
-        recomendaciones(elementos),
-    ]
-}
-
-#[cfg(all(test, feature = "ssr"))]
-mod tests {
-    use super::*;
-
-    fn conn(up: bool, ip: Option<&str>, wan_type: &str) -> WanConn {
-        WanConn {
-            name: "ip2".into(),
-            ip_intf_id: "2".into(),
-            up,
-            enabled: true,
-            wan_type: wan_type.into(),
-            app_mask: 3,
-            ipv4: ip.map(|i| i.parse().unwrap()),
-        }
-    }
-
-    #[test]
-    fn conexion_conectada_o_no_y_su_tipo() {
-        let (cifra, tipo) = cifra_conexion(Some(&conn(true, Some("203.0.113.6"), "0")));
-        assert_eq!(cifra, "Conectada");
-        assert!(tipo.contains("PPPoE"), "{tipo}");
-        let (cifra, _) = cifra_conexion(Some(&conn(false, Some("203.0.113.6"), "1")));
-        assert_eq!(cifra, "Sin conexión");
-        let (cifra, _) = cifra_conexion(Some(&conn(true, None, "2")));
-        assert_eq!(cifra, "Sin conexión");
-        let (cifra, _) = cifra_conexion(None);
-        assert_eq!(cifra, "—");
-    }
 }

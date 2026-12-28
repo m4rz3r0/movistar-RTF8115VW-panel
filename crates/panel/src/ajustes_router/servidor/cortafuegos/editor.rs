@@ -1,4 +1,6 @@
-//! Lado del servidor del editor completo del cortafuegos: la lectura para la página, la preparación de cada cambio y su resumen (también el de su deshacer).
+//! Lado del servidor del editor completo del cortafuegos: la lectura para
+//! la página, la preparación de cada cambio y su resumen (también el de su
+//! deshacer).
 //!
 //! Lo usan las funciones de servidor de `ajustes_router`
 //! (`cortafuegos_editor`); el gestor de cambios hace el resto
@@ -40,7 +42,7 @@ fn bloqueo(state: &crate::state::AppState, funcion: &str) -> Option<String> {
     let comprobada = state
         .catalogo
         .funcion(funcion)
-        .is_some_and(|f| f.comprobada());
+        .is_some_and(|f| state.catalogo.escribible(f));
     (!comprobada).then(|| traducir(crate::validacion_real::SIN_COMPROBAR, None))
 }
 

@@ -162,22 +162,31 @@ pub fn valor_de(campos: &[CampoVista], id: &str) -> String {
     }
 }
 
+/// Un rango de puertos tal como lo guarda el router: con un solo puerto, la
+/// web manda el «hasta» a 0 (y así lo da la lectura). Ese 0 es «hasta el
+/// mismo»: el rango es `(desde, desde)`.
+pub fn rango_leido(desde: u16, hasta: u16) -> (u16, u16) {
+    if hasta == 0 {
+        (desde, desde)
+    } else {
+        (desde, hasta)
+    }
+}
+
 /// La regla de una instancia leída de `puertos.reglas`; `None` si un puerto
-/// o la IP no lo son. Un protocolo que no es TCP ni UDP queda como
-/// [`Protocolo::Ambos`]: no se sabe con cuál choca.
+/// o la IP no lo son. Un protocolo que no es TCP ni UDP puede ser
+/// cualquiera: queda como [`Protocolo::Ambos`] para comprobar si choca.
 pub fn regla_de(i: &InstanciaVista) -> Option<ReglaPuertos> {
     let v = |id: &str| valor_de(&i.campos, id);
     let puerto = |id: &str| v(id).parse::<u16>().ok();
     Some(ReglaPuertos {
         id: Some(i.id.clone()),
         nombre: v("nombre"),
-        // Un protocolo que el panel no conoce puede ser cualquiera: cuenta
-        // como los dos (al comprobar si otra regla choca con ella).
         protocolo: Protocolo::de_clave(&v("protocolo"))
             .filter(|p| *p != Protocolo::Ambos)
             .unwrap_or(Protocolo::Ambos),
-        externo: (puerto("externo_desde")?, puerto("externo_hasta")?),
-        interno: (puerto("interno_desde")?, puerto("interno_hasta")?),
+        externo: rango_leido(puerto("externo_desde")?, puerto("externo_hasta")?),
+        interno: rango_leido(puerto("interno_desde")?, puerto("interno_hasta")?),
         ip: v("destino").parse().ok()?,
         activa: v("activa") == "true",
     })
@@ -187,6 +196,25 @@ pub fn regla_de(i: &InstanciaVista) -> Option<ReglaPuertos> {
 /// `esperados` al editarla o borrarla, y el servidor comprueba que el
 /// router aún los tiene (si no, 409).
 pub const IDENTIFICAN_REGLA: [&str; 3] = ["protocolo", "externo_desde", "destino"];
+
+/// Modelos cuyo router cambia por su cuenta la IP de destino de una regla
+/// de puertos (la lleva por la MAC del dispositivo y la pone a la que crea
+/// que tiene): en ellos, el destino no sirve para reconocer una regla.
+/// Visto en el RTF8316VW (14-12-2026): el destino de una regla recién
+/// creada cambió solo en menos de un minuto.
+pub const DESTINO_LO_CAMBIA_EL_ROUTER: &[&str] = &["RTF8316VW"];
+
+/// ¿Cuenta `campo` para reconocer una instancia del componente
+/// `componente` en el router del modelo `modelo`? Todos los de
+/// [`identifican`], salvo el destino de una regla de puertos en un modelo
+/// de [`DESTINO_LO_CAMBIA_EL_ROUTER`]: ahí basta lo que abre (protocolo y
+/// puerto externo), que el router no deja repetir.
+pub fn identifica_en(componente: Option<&str>, campo: &str, modelo: &str) -> bool {
+    identifican(componente).contains(&campo)
+        && !(componente == Some("puertos")
+            && campo == "destino"
+            && DESTINO_LO_CAMBIA_EL_ROUTER.contains(&modelo))
+}
 
 /// Campos que identifican una instancia de la lista con el componente
 /// `componente` (`puertos`, `reservas`): una regla por lo que abre y hacia

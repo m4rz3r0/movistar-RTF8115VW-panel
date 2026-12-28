@@ -14,13 +14,12 @@ pub mod auth;
 pub mod contrasena_forma;
 pub mod contrasena_router;
 pub mod copia_router;
+pub mod dispositivos;
 pub mod instalar;
 pub mod panel_ajustes;
-pub mod preferencias;
 pub mod registro_router;
 pub mod tema;
 pub mod ui;
-pub mod usuarios_router;
 pub mod validacion_real;
 pub mod vista;
 
@@ -53,6 +52,8 @@ pub mod security;
 #[cfg(feature = "ssr")]
 pub mod series;
 #[cfg(feature = "ssr")]
+pub mod servidor;
+#[cfg(feature = "ssr")]
 pub mod state;
 
 #[cfg(feature = "ssr")]
@@ -65,10 +66,18 @@ mod server {
         auth, security,
         state::AppState,
     };
-    use axum::{Json, Router, extract::State, middleware, routing::get};
+    use axum::{
+        Json, Router,
+        extract::{ConnectInfo, Request, State},
+        http::StatusCode,
+        middleware,
+        response::Response,
+        routing::get,
+    };
+    use leptos::prelude::provide_context;
     use leptos_axum::{AxumRouteListing, LeptosRoutes, generate_route_list};
     use serde_json::{Value, json};
-    use std::sync::OnceLock;
+    use std::{net::SocketAddr, sync::OnceLock};
 
     /// Rutas de la aplicación, generadas una sola vez por proceso. Leptos las
     /// saca renderizando `App` con la carga de recursos suspendida mediante un
@@ -84,7 +93,7 @@ mod server {
 
     /// Construye el router Axum completo: rutas Leptos (páginas con sesión
     /// obligatoria salvo `/login`; server functions en `/api/*`, que la
-    /// comprueban ellas mismas), `/salud`, ficheros estáticos (con su caché
+    /// comprueban ellas mismas), `/health`, ficheros estáticos (con su caché
     /// del navegador: [`crate::estaticos`]), freno de CSRF en `/api/*` y
     /// cabeceras de seguridad en todas las respuestas.
     pub fn build_router(state: AppState) -> Router {
@@ -94,14 +103,21 @@ mod server {
                 let options = state.leptos.clone();
                 move || shell(options.clone())
             })
-            // Solo afecta a las rutas ya registradas (las de Leptos): `/salud`
+            .route("/measure", get(medir))
+            // Solo afecta a las rutas ya registradas (las de Leptos): `/health`
             // y los ficheros estáticos quedan públicos.
             .route_layer(middleware::from_fn_with_state(
                 state.clone(),
                 auth::require_page_session,
             ))
+            .route("/health", get(salud))
+            // El mismo, con el nombre que conocen todas las versiones: es el
+            // que pide quien las instala (deploy/linux), que así puede
+            // comprobar también la vuelta a una anterior.
             .route("/salud", get(salud))
-            .fallback(leptos_axum::file_and_error_handler::<AppState, _>(shell))
+            .merge(crate::estaticos::rutas(&state.leptos))
+            .fallback(no_encontrada)
+            .layer(middleware::from_fn(direcciones_de_antes))
             .layer(middleware::from_fn_with_state(
                 state.clone(),
                 security::csrf,
@@ -111,18 +127,89 @@ mod server {
             .with_state(state)
     }
 
-    /// Comprobación de vida para el actualizador (sin login). No consulta al
-    /// router (una petición propia competiría con la sesión del panel):
+    /// La página «no existe», con su 404.
+    async fn no_encontrada(State(state): State<AppState>, req: Request) -> Response {
+        let options = state.leptos.clone();
+        let mut resp = leptos_axum::render_app_async_with_context(
+            move || provide_context(state.clone()),
+            move || shell(options.clone()),
+        )(req)
+        .await;
+        // Si la página ya puso otro (una redirección), se respeta.
+        if resp.status() == StatusCode::OK {
+            *resp.status_mut() = StatusCode::NOT_FOUND;
+        }
+        resp
+    }
+
+    /// `/measure?n=…`: `n` octetos que no se comprimen, para que el navegador
+    /// mida su conexión con la casa («¿Va lento?»). Con sesión.
+    async fn medir(
+        axum::extract::RawQuery(q): axum::extract::RawQuery,
+    ) -> axum::response::Response {
+        use axum::{body::Bytes, http::header, response::IntoResponse};
+        const TOPE: usize = 4_000_000;
+        static RUIDO: OnceLock<Bytes> = OnceLock::new();
+        let n = q
+            .as_deref()
+            .and_then(|q| q.strip_prefix("n="))
+            .and_then(|n| n.parse::<usize>().ok())
+            .unwrap_or(1)
+            .min(TOPE);
+        let ruido = RUIDO.get_or_init(|| {
+            let mut x = 0x9E37_79B9_7F4A_7C15_u64;
+            let mut v = Vec::with_capacity(TOPE);
+            while v.len() < TOPE {
+                x ^= x << 13;
+                x ^= x >> 7;
+                x ^= x << 17;
+                v.extend_from_slice(&x.to_le_bytes());
+            }
+            v.into()
+        });
+        let cabeceras = [
+            (header::CONTENT_TYPE, "application/octet-stream"),
+            (header::CACHE_CONTROL, "no-store"),
+        ];
+        (cabeceras, ruido.slice(..n)).into_response()
+    }
+
+    /// Las direcciones de las páginas de antes (en castellano: `/ajustes/…`,
+    /// `/historial`…) llevan a las nuevas con un 308, con su consulta: los
+    /// marcadores siguen valiendo ([`crate::ui::rutas::ruta_nueva`]).
+    async fn direcciones_de_antes(req: Request, next: middleware::Next) -> Response {
+        use axum::http::{HeaderValue, Method, header};
+        use axum::response::IntoResponse;
+        if matches!(*req.method(), Method::GET | Method::HEAD)
+            && let Some(nueva) = crate::ui::rutas::ruta_nueva(req.uri().path())
+        {
+            let destino = match req.uri().query() {
+                Some(q) => format!("{nueva}?{q}"),
+                None => nueva,
+            };
+            if let Ok(v) = HeaderValue::from_str(&destino) {
+                return (StatusCode::PERMANENT_REDIRECT, [(header::LOCATION, v)]).into_response();
+            }
+        }
+        next.run(req).await
+    }
+
+    /// Comprobación de vida para quien instala las versiones (sin login). No
+    /// consulta al router (una petición propia competiría con la sesión del panel):
     /// `router` dice cómo acabó la última comunicación real con él
     /// ([`crate::salud::router_en_salud`]). `ok` es siempre `true`: el panel funciona.
-    /// Sin la versión: responde a cualquiera, y la versión diría qué arreglos
-    /// le faltan al panel.
-    async fn salud(State(state): State<AppState>) -> Json<Value> {
+    /// La versión, para saber cuál ha arrancado, solo se la dice al propio equipo
+    /// ([`crate::salud::es_del_equipo`]).
+    async fn salud(State(state): State<AppState>, req: Request) -> Json<Value> {
         let router = crate::salud::router_en_salud(&state.hgu);
-        Json(json!({
-            "ok": true,
-            "router": router,
-        }))
+        let mut dice = json!({"ok": true, "router": router});
+        let de = req.extensions().get::<ConnectInfo<SocketAddr>>();
+        if de.is_some_and(|de| {
+            crate::salud::es_del_equipo(de.ip(), req.headers(), state.cfg.listen.ip())
+        }) {
+            dice["version"] = env!("CARGO_PKG_VERSION").into();
+        }
+        Json(dice)
     }
 }
 
@@ -132,11 +219,8 @@ mod server {
 pub fn hydrate() {
     console_error_panic_hook::set_once();
     leptos::mount::hydrate_body(app::App);
-    // Marca de «raíz hidratada» para las pruebas de navegador: lo que pintó
-    // el servidor fuera de un `Suspense` ya tiene sus manejadores (antes, un
-    // clic o un envío lo atendería el HTML del servidor). Lo de dentro de un
-    // `Suspense` o un `Transition` se hidrata después, al llegar sus datos.
-    // No cambia nada a la vista.
+    // Marca de «raíz hidratada»: quita el aviso de que falta JavaScript
+    // (`.aviso-sin-hidratar`).
     if let Some(body) = leptos::prelude::document().body() {
         let _ = body.set_attribute("data-hidratado", "");
     }

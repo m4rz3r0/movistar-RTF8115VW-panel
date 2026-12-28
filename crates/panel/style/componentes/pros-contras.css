@@ -10,7 +10,6 @@
 
 .pros-contras > div {
   padding-left: var(--esp-3);
-  border-left: 2px solid var(--borde-fuerte);
 }
 
 .pros-contras > .pros-contras-favor {

@@ -25,7 +25,7 @@ async fn invitados_separada_solo_se_lee() {
 fn motivo_de_separada_no_culpa_al_router() {
     let ruta = concat!(env!("CARGO_MANIFEST_DIR"), "/../i18n/locales");
     for (idioma, esperado) in [
-        ("es", "El panel todavía no sabe"),
+        ("es", "Todavía no se puede cambiar desde aquí"),
         ("en", "The panel does not yet know"),
     ] {
         let ftl = std::fs::read_to_string(format!("{ruta}/{idioma}/ajustes-wifi.ftl")).unwrap();

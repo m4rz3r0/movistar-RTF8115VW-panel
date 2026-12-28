@@ -1,6 +1,0 @@
-# Panel del router (movistar-RTF8115VW-panel). La jail solo lleva el binario y
-# su web; las versiones llegan hechas (deploy/freebsd-jail/README.md).
-@JAIL_PANEL@ {
-    allow.chflags;
-    ip4.addr = @JAIL_PANEL_IP@;
-}

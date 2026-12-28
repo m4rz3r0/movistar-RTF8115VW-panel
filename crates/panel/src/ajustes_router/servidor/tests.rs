@@ -81,8 +81,8 @@ fn grupo_de_valida_cada_valor() {
     let e = grupo_de(a, &peticion("wifi.red_24", &[("seguridad", "wep")], false));
     assert_eq!(e.unwrap_err(), ErrorValor::Opcion);
     // Un campo de solo lectura no se escribe.
-    let u = cat.ajuste("seguridad.usuarios_router").unwrap();
-    let e = grupo_de(u, &peticion("x", &[("papel", "x")], false));
+    let u = cat.ajuste("seguridad.cortafuegos").unwrap();
+    let e = grupo_de(u, &peticion("x", &[("filtro", "x")], false));
     assert_eq!(e.unwrap_err(), ErrorValor::SoloLectura);
 }
 
@@ -160,7 +160,7 @@ fn resumen_legible_de_una_opcion_con_ademas() {
     );
 }
 
-/// Los usuarios del router llegan como pares nombre/papel seguidos, sin
+/// `cbGetUserList` da los usuarios como pares nombre/papel seguidos, sin
 /// elemento que agrupe cada uno: una hoja suelta en la respuesta (la de la
 /// variante `listas-irregulares`) no crea un usuario de más ni se mezcla.
 #[test]
@@ -175,4 +175,38 @@ fn pares_seguidos_con_ruido() {
     let papeles: Vec<&str> = v.iter().map(|l| l["UserRole"].as_str()).collect();
     assert_eq!(papeles, ["system", "admin", "user"]);
     assert!(v.iter().all(|l| l.len() == 2), "{v:?}");
+}
+
+/// Con un valor de otro modelo (WiFi 7 del RTF8316VW) no se recomienda nada:
+/// lo recomendado (802.11b/g/n) sería ir a peor. Con un valor del modelo
+/// probado, la recomendación sigue.
+#[test]
+fn sin_recomendacion_frente_a_un_valor_de_otro_modelo() {
+    let f = Catalogo::load().unwrap();
+    let cat = CatalogoAjustes::load().unwrap();
+    let a = cat.ajuste("wifi.radio_24_avanzado").unwrap();
+    let nodo = |standard: &str| {
+        hgu::xml::parse_response(
+            "cbGetWifi",
+            &format!(
+                "<Response><cbGetWifi><dpm_cfg_wifi><dpm_cfg_wifi_0i>0</dpm_cfg_wifi_0i>\
+                 <dpm_cfg_wifi_id>0</dpm_cfg_wifi_id><standard>{standard}</standard>\
+                 </dpm_cfg_wifi><Result>0</Result></cbGetWifi></Response>"
+            ),
+        )
+        .unwrap()
+    };
+    let modo = |standard: &str| {
+        lectura::vista(&f, a, Some(&nodo(standard)))
+            .campos
+            .into_iter()
+            .find(|c| c.id == "modo")
+            .unwrap()
+    };
+    let wifi7 = modo("110");
+    assert_eq!(wifi7.valor, ValorLegible::Opcion("be".into()));
+    assert_eq!(wifi7.recomendado, None);
+    assert!(wifi7.opciones.iter().all(|o| !o.recomendada));
+    let gn = modo("12");
+    assert_eq!(gn.recomendado.as_deref(), Some("bgn"));
 }

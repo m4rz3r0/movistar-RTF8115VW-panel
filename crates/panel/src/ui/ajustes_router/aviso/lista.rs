@@ -65,18 +65,9 @@ pub(super) fn afecta(cambia: &str, elemento: &str) -> bool {
             .is_some_and(|resto| resto.starts_with('/'))
 }
 
-/// Las filas de `elemento` entre los `elementos` que cambian.
-pub(super) fn filas_de(elementos: &[String], elemento: &str) -> Vec<String> {
-    elementos
-        .iter()
-        .filter_map(|e| e.strip_prefix(elemento)?.strip_prefix('/'))
-        .map(str::to_owned)
-        .collect()
-}
-
 #[cfg(test)]
 mod tests {
-    use super::{CambioActivo, afecta, anadir, filas_de};
+    use super::{CambioActivo, afecta, anadir};
     use crate::ui::explorador::{CambioVista, EstadoDeCambio};
 
     fn cambio(clave: u64, id: Option<i64>, estado: Option<EstadoDeCambio>) -> CambioActivo {
@@ -128,21 +119,13 @@ mod tests {
         assert_eq!(claves(&l), [4]);
     }
 
-    /// La tarjeta de los usuarios del router dice que cambia cuando cambia
-    /// uno de sus usuarios, no cuando cambia otra tarjeta con un nombre que
-    /// empieza igual.
+    /// La tarjeta de una lista dice que cambia cuando cambia una de sus
+    /// filas, no cuando cambia otra tarjeta con un nombre que empieza igual.
     #[test]
     fn una_fila_afecta_a_su_elemento() {
-        assert!(afecta("usuarios_router", "usuarios_router"));
-        assert!(afecta("usuarios_router/ana", "usuarios_router"));
-        assert!(!afecta("usuarios_router_x", "usuarios_router"));
-        assert!(!afecta("usuarios_router", "usuarios_router/ana"));
-    }
-
-    #[test]
-    fn filas_que_cambian() {
-        let e = vec!["usuarios_router/ana".to_owned(), "wifi".to_owned()];
-        assert_eq!(filas_de(&e, "usuarios_router"), ["ana"]);
-        assert!(filas_de(&e, "wifi").is_empty());
+        assert!(afecta("reservas", "reservas"));
+        assert!(afecta("reservas/7", "reservas"));
+        assert!(!afecta("reservas_x", "reservas"));
+        assert!(!afecta("reservas", "reservas/7"));
     }
 }

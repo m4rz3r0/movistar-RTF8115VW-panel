@@ -5,11 +5,17 @@
 //! ranura está libre.
 
 use super::{BTreeMap, BTreeSet, Funcion, Operacion, Parametro, buscar, iguales};
+use crate::changes::Motivo;
 use catalogo::RANURA_LIBRE;
 
 /// Valor de los demás parámetros de una ranura nueva que llegan vacíos:
 /// una sola dirección.
 const UNA_SOLA: &str = "255.255.255.255";
+
+// Motivos (claves i18n).
+const RANURA_SOLO_EDITAR: &str = "motivo-ranura-solo-editar";
+const RANURA_SIN_IP: &str = "motivo-ranura-sin-ip";
+const RANURA_LLENA: &str = "motivo-ranura-llena";
 
 /// Los parámetros de ranuras de `f`, en su orden.
 fn de(f: &Funcion) -> Vec<&Parametro> {
@@ -68,7 +74,7 @@ pub(in crate::changes) fn preparar(
     explicito: bool,
     actual: &BTreeMap<String, String>,
     valores: &mut BTreeMap<String, String>,
-) -> Result<(), String> {
+) -> Result<(), Motivo> {
     let ps = de(f);
     let Some(ip) = ps.first().copied() else {
         return Ok(());
@@ -80,7 +86,7 @@ pub(in crate::changes) fn preparar(
     let hay_nueva = nuevos.iter().any(|(_, v)| !v.is_empty());
     let con_indice = valores.keys().any(|k| f.ranura(k).is_some());
     if op != Operacion::Editar && (hay_nueva || con_indice) {
-        return Err(format!("{}: solo al editar", ip.nombre));
+        return Err(Motivo::new(RANURA_SOLO_EDITAR).tecnico(ip.nombre.clone()));
     }
     if explicito {
         return Ok(());
@@ -101,13 +107,11 @@ pub(in crate::changes) fn preparar(
         .find(|(p, _)| p.nombre == ip.nombre)
         .map(|(_, v)| v.as_str())
         .filter(|v| !v.is_empty())
-        .ok_or_else(|| format!("{}: falta la IP de la nueva", ip.nombre))?;
+        .ok_or_else(|| Motivo::new(RANURA_SIN_IP).tecnico(ip.nombre.clone()))?;
     let i = nueva(f, actual).ok_or_else(|| {
-        format!(
-            "{}: no queda ninguna ranura libre ({} usadas)",
-            ip.nombre,
-            ip.ranuras.unwrap_or(0)
-        )
+        Motivo::new(RANURA_LLENA)
+            .con("n", ip.ranuras.unwrap_or(0))
+            .tecnico(ip.nombre.clone())
     })?;
     valores.insert(nombre(ip, i), ip_nueva.to_owned());
     for p in ps.iter().skip(1) {

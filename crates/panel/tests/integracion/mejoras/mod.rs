@@ -16,7 +16,7 @@ mod proveedor;
 
 /// `leer_mejoras`, sin caché.
 async fn mejoras(p: &Panel, cookie: &str) -> Value {
-    ok(p, "leer_mejoras", json!({ "fresca": true }), cookie).await
+    ok(p, "get_improvements", json!({ "fresca": true }), cookie).await
 }
 
 /// El lote `id` de la página.
@@ -47,7 +47,7 @@ fn pendientes(pendientes: u32, total: u32) -> Value {
 async fn preparar(p: &Panel, cookie: &str, id: &str, opciones: Value) -> (u16, String) {
     llamar(
         p,
-        "preparar_lote",
+        "prepare_batch",
         json!({ "id": id, "opciones": opciones }),
         Some(cookie),
     )
@@ -77,7 +77,7 @@ async fn confirmar_sin(p: &Panel, cookie: &str, g: &Value, claves: &[&str]) -> i
     let desmarcados: Vec<&Value> = claves.iter().map(|c| &del_grupo(g, c)["indice"]).collect();
     let id = ok(
         p,
-        "confirmar_ajuste",
+        "confirm_setting",
         json!({ "token": g["token"], "desmarcados": desmarcados }),
         cookie,
     )
@@ -185,7 +185,10 @@ async fn mejoras_con_las_fixtures() {
         proveedores[1],
         json!({ "id": "quad9", "servidores": ["9.9.9.9", "149.112.112.112"], "defecto": true })
     );
-    assert_eq!(ok(&p, "contar_mejoras", json!({}), &cookie).await, json!(6));
+    assert_eq!(
+        ok(&p, "count_improvements", json!({}), &cookie).await,
+        json!(6)
+    );
 }
 
 #[tokio::test]
@@ -224,11 +227,11 @@ async fn aplicar_seguridad_y_deshacer() {
     assert_eq!(lote(&m, "seguridad")["estado"], "Aplicado", "{m}");
     assert_eq!(lote(&m, "privacidad")["estado"], pendientes(1, 5), "{m}");
     assert_eq!(m["pendientes"], 1);
-    let html = body_text(get_con_cookie(&p.app, "/historial", &cookie).await).await;
+    let html = body_text(get_con_cookie(&p.app, "/history", &cookie).await).await;
     assert!(html.contains("Mejoras, seguridad recomendada"), "{html}");
 
     // Un solo deshacer lo devuelve todo.
-    let inverso = ok(&p, "deshacer_ajuste", json!({ "cambio": id }), &cookie).await;
+    let inverso = ok(&p, "undo_setting", json!({ "cambio": id }), &cookie).await;
     assert_eq!(
         inverso["titulo"], "mejoras-lote-seguridad-titulo",
         "{inverso}"
@@ -288,7 +291,7 @@ async fn aplicar_privacidad_y_deshacer() {
         "Aplicado"
     );
 
-    let inverso = ok(&p, "deshacer_ajuste", json!({ "cambio": id }), &cookie).await;
+    let inverso = ok(&p, "undo_setting", json!({ "cambio": id }), &cookie).await;
     assert_eq!(
         inverso["titulo"], "mejoras-lote-privacidad-titulo",
         "{inverso}"
@@ -337,7 +340,7 @@ async fn lote_todo_desmarcado_no_escribe() {
     let escrituras = p.sim.control.writes().len();
     let (status, body) = llamar(
         &p,
-        "confirmar_ajuste",
+        "confirm_setting",
         json!({ "token": g["token"], "desmarcados": con_cambios }),
         Some(&cookie),
     )
@@ -345,7 +348,7 @@ async fn lote_todo_desmarcado_no_escribe() {
     assert_eq!(status, 409, "{body}");
     assert!(body.contains("Ya está así"), "{body}");
     assert_eq!(p.sim.control.writes().len(), escrituras);
-    let h = ok(&p, "historial", json!({ "pagina": 1 }), &cookie).await;
+    let h = ok(&p, "history", json!({ "pagina": 1 }), &cookie).await;
     assert_eq!(h["total"], 0, "{h}");
     // El token sigue valiendo: con algo marcado, se aplica.
     confirmar_sin(&p, &cookie, &g, &["hora_neutra"]).await;

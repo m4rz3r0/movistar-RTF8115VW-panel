@@ -131,11 +131,8 @@ async fn migracion_pasa_cambios_antiguos_a_un_paso() {
         )
         .await
         .unwrap();
-    let todas = sqlx::migrate!("./migrations");
-    let mut previas = sqlx::migrate!("./migrations");
-    previas.migrations = std::borrow::Cow::Owned(
-        todas
-            .migrations
+    let previas = sqlx::migrate::Migrator::with_migrations(
+        panel::db::migrador()
             .iter()
             .filter(|m| m.version < 10)
             .cloned()
@@ -161,7 +158,7 @@ async fn migracion_pasa_cambios_antiguos_a_un_paso() {
         .execute(&pool)
         .await
         .unwrap();
-    todas.run(&pool).await.unwrap();
+    panel::db::migrador().run(&pool).await.unwrap();
     let deshecho: Option<i64> = sqlx::query_scalar("SELECT deshecho_por FROM changes WHERE id = 1")
         .fetch_one(&pool)
         .await

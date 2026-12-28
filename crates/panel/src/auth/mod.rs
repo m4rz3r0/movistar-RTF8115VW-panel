@@ -1,10 +1,12 @@
 //! Autenticación del panel: usuarios con contraseña Argon2id, sesiones en
-//! SQLite con cookie `__Host-rp_session`, freno de fuerza bruta por IP y por
-//! usuario, y las server functions `login`, `logout` y `quien_soy`.
+//! SQLite con cookie `__Host-rp_session`, freno de fuerza bruta por equipo
+//! (ver `server::freno`) y las server functions `login`, `logout` y
+//! `whoami` ([`quien_soy`]).
 //!
-//! Toda server function salvo `login` y `logout` empieza con [`require_user`]; las
-//! páginas SSR quedan protegidas por [`require_page_session`] (extractor
-//! [`AuthUser`]), que redirige a `/login?next=<ruta>`.
+//! Toda server function salvo `login` y `logout` empieza con
+//! [`require_user`]; las páginas SSR quedan protegidas por
+//! [`require_page_session`] (extractor [`AuthUser`]), que redirige a
+//! `/login?next=<ruta>`.
 
 use leptos::prelude::*;
 
@@ -24,7 +26,8 @@ pub const ERROR_SESION: &str = "sesion-caducada";
 
 /// Mensaje de error (con estado 401) de las server functions que exigen
 /// haber vuelto a escribir la contraseña del panel hace poco (ver
-/// `reautenticar_sesion`). Código fijo: la interfaz pide la contraseña y repite.
+/// `reautenticar_sesion`). Código fijo: la interfaz pide la contraseña y
+/// repite la petición.
 pub const ERROR_REAUTENTICACION: &str = "reautenticacion-necesaria";
 
 /// Destino tras el login: `next` solo si es una ruta local (empieza por una
@@ -69,7 +72,7 @@ pub async fn logout() -> Result<(), ServerFnError> {
 }
 
 /// Nombre del usuario de la sesión.
-#[server(endpoint = "quien_soy")]
+#[server(endpoint = "whoami")]
 pub async fn quien_soy() -> Result<String, ServerFnError> {
     Ok(require_user().await?.username)
 }

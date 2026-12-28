@@ -1,4 +1,6 @@
-//! El editor completo del cortafuegos en el gestor: alta, edición y baja de reglas y de filtros, con la carga de la web, sus guardas y la comprobación por relectura.
+//! El editor completo del cortafuegos en el gestor: alta, edición y baja de
+//! reglas y de filtros, con la carga de la web, sus guardas y la
+//! comprobación por relectura.
 //!
 //! Cada petición lleva su función del catálogo y su forma ([`Pide`]):
 //!
@@ -85,9 +87,9 @@ fn reescribible(f: &Filtro, r: &Regla) -> bool {
 /// poner, no.
 fn filtro_reescribible(actual: &Valores, fid: &str) -> Result<(), CambioError> {
     cf::normalizar_filtro(actual).map(drop).map_err(|e| {
-        CambioError::Invalida(format!(
-            "el filtro {fid} no se puede volver a escribir igual ({e}): no se toca"
-        ))
+        CambioError::Invalida(
+            Motivo::new(FILTRO_NO_REESCRIBIBLE).tecnico(format!("{fid}: {}", e.0)),
+        )
     })
 }
 
@@ -146,7 +148,7 @@ fn campos_leidos(params: &[&str], antes: &Valores, despues: Option<&Valores>) ->
 
 /// `Invalida` con el campo que no vale.
 fn invalida(e: cf::CampoMal) -> CambioError {
-    CambioError::Invalida(e.to_string())
+    CambioError::Invalida(Motivo::new(motivo::VALOR_CAMPO).con("campo", e.0))
 }
 
 /// ¿Sigue igual en el router lo que la página enseñaba (`identidad`)? Si
@@ -156,15 +158,13 @@ fn invalida(e: cf::CampoMal) -> CambioError {
 fn misma_identidad(
     identidad: &BTreeMap<String, String>,
     actual: &Valores,
-    que: &str,
+    que: &'static str,
 ) -> Result<(), CambioError> {
     let campos: Vec<&str> = identidad.keys().map(String::as_str).collect();
     if cf::coincide(actual, identidad, &campos) {
         Ok(())
     } else {
-        Err(CambioError::InstanciaCambiada(format!(
-            "{que} ya no es igual en el router: no se escribe"
-        )))
+        Err(CambioError::InstanciaCambiada(Motivo::new(que)))
     }
 }
 
@@ -193,7 +193,7 @@ impl ChangeManager {
         req: &ChangeRequest,
     ) -> Result<Plan, CambioError> {
         let p = pide(req).filter(|_| exento(req)).ok_or_else(|| {
-            CambioError::Invalida(format!("{}: no es una petición del editor", f.name))
+            CambioError::Invalida(Motivo::new(NO_ES_DEL_EDITOR).tecnico(f.name.clone()))
         })?;
         let filtros = self.filtros().await?;
         let id = req.instancia.clone().unwrap_or_default();
@@ -211,16 +211,10 @@ impl ChangeManager {
             lectura: Lectura::Cortafuegos,
             ids_antes,
         };
-        let regla_que_no_esta = || {
-            CambioError::InstanciaCambiada(format!(
-                "la regla {id} ya no está en el router: no se escribe"
-            ))
-        };
-        let filtro_que_no_esta = |fid: &str| {
-            CambioError::InstanciaCambiada(format!(
-                "el filtro {fid} ya no está en el router: no se escribe"
-            ))
-        };
+        let regla_que_no_esta =
+            || CambioError::InstanciaCambiada(Motivo::new(REGLA_NO_ESTA).tecnico(id.clone()));
+        let filtro_que_no_esta =
+            |fid: &str| CambioError::InstanciaCambiada(Motivo::new(FILTRO_NO_ESTA).tecnico(fid));
         match p {
             Pide::ReglaNueva => {
                 let fid = valor(&req.valores, "belong");
@@ -245,16 +239,14 @@ impl ChangeManager {
             Pide::ReglaCambiada => {
                 let (filtro, r) = buscar_regla(&filtros, &id).ok_or_else(regla_que_no_esta)?;
                 let actual = cf::vista_regla(filtro, r);
-                misma_identidad(&req.identidad, &actual, "la regla")?;
+                misma_identidad(&req.identidad, &actual, REGLA_CAMBIADA)?;
                 if !reescribible(filtro, r) {
-                    return Err(CambioError::Invalida(format!(
-                        "la regla {id} no se puede volver a escribir igual: no se cambia"
-                    )));
+                    return Err(CambioError::Invalida(
+                        Motivo::new(REGLA_NO_REESCRIBIBLE).tecnico(id.clone()),
+                    ));
                 }
                 if valor(&req.valores, "belong") != filtro.fid {
-                    return Err(CambioError::Invalida(
-                        "una regla no cambia de filtro: bórrala y créala en el otro".into(),
-                    ));
+                    return Err(CambioError::Invalida(Motivo::new(REGLA_CAMBIA_FILTRO)));
                 }
                 let v = cf::normalizar_regla(&req.valores, &filtro.version).map_err(invalida)?;
                 Ok(plan(
@@ -269,24 +261,22 @@ impl ChangeManager {
                 let (filtro, r) = buscar_regla(&filtros, &id).ok_or_else(regla_que_no_esta)?;
                 if !es_numero(&filtro.fid) {
                     return Err(CambioError::Invalida(
-                        "el filtro de la regla no tiene un identificador numérico: no se borra"
-                            .into(),
+                        Motivo::new(super::FILTRO_SIN_NUMERO).tecnico(filtro.fid.clone()),
                     ));
                 }
                 // La identidad lleva el filtro donde estaba (la página o el
                 // deshacer del alta): con otro, sería otra regla.
                 if req.identidad.get(BELONG) != Some(&filtro.fid) {
-                    return Err(CambioError::InstanciaCambiada(format!(
-                        "la regla {id} ya no está en el filtro donde estaba: no se borra, \
-                         para no tocar otra"
-                    )));
+                    return Err(CambioError::InstanciaCambiada(
+                        Motivo::new(super::REGLA_OTRO_FILTRO).tecnico(id.clone()),
+                    ));
                 }
                 let actual = cf::vista_regla(filtro, r);
-                misma_identidad(&req.identidad, &actual, "la regla")?;
+                misma_identidad(&req.identidad, &actual, REGLA_CAMBIADA)?;
                 if !reescribible(filtro, r) {
-                    return Err(CambioError::Invalida(format!(
-                        "la regla {id} no se puede volver a escribir igual: no se borra"
-                    )));
+                    return Err(CambioError::Invalida(
+                        Motivo::new(REGLA_NO_REESCRIBIBLE).tecnico(id.clone()),
+                    ));
                 }
                 let valores: Valores = [(BELONG.to_owned(), filtro.fid.clone())].into();
                 Ok(plan(
@@ -313,13 +303,11 @@ impl ChangeManager {
                     .find(|x| x.fid == id)
                     .ok_or_else(|| filtro_que_no_esta(&id))?;
                 let actual = cf::vista_filtro(filtro);
-                misma_identidad(&req.identidad, &actual, "el filtro")?;
+                misma_identidad(&req.identidad, &actual, FILTRO_CAMBIADO)?;
                 filtro_reescribible(&actual, &id)?;
                 let v = cf::normalizar_filtro(&req.valores).map_err(invalida)?;
                 if !filtro.reglas.is_empty() && valor(&v, "version") != filtro.version {
-                    return Err(CambioError::Invalida(
-                        "un filtro con reglas no cambia de versión de IP".into(),
-                    ));
+                    return Err(CambioError::Invalida(Motivo::new(FILTRO_VERSION)));
                 }
                 Ok(plan(
                     Operacion::Editar,
@@ -335,11 +323,11 @@ impl ChangeManager {
                     .find(|x| x.fid == id)
                     .ok_or_else(|| filtro_que_no_esta(&id))?;
                 let actual = cf::vista_filtro(filtro);
-                misma_identidad(&req.identidad, &actual, "el filtro")?;
+                misma_identidad(&req.identidad, &actual, FILTRO_CAMBIADO)?;
                 if !filtro.reglas.is_empty() {
-                    return Err(CambioError::InstanciaCambiada(format!(
-                        "el filtro {id} tiene reglas: solo se borra vacío"
-                    )));
+                    return Err(CambioError::InstanciaCambiada(
+                        Motivo::new(FILTRO_CON_REGLAS).tecnico(id.clone()),
+                    ));
                 }
                 filtro_reescribible(&actual, &id)?;
                 Ok(plan(
@@ -359,7 +347,7 @@ impl ChangeManager {
     pub(super) async fn comprobar_editor(&self, plan: &Plan, lado: Lado) -> Comprobacion {
         let filtros = match self.filtros().await {
             Ok(f) => f,
-            Err(e) => return Comprobacion::SinLectura(e.to_string()),
+            Err(e) => return Comprobacion::SinLectura(e.motivo()),
         };
         if es_de_filtro(&plan.funcion.name) {
             comprobar_filtro(&filtros, plan, lado)
@@ -369,8 +357,8 @@ impl ChangeManager {
     }
 }
 
-fn difiere(m: &str) -> Comprobacion {
-    Comprobacion::Difiere(vec![m.to_owned()])
+fn difiere(m: Motivo) -> Comprobacion {
+    Comprobacion::Difiere(vec![m])
 }
 
 /// ¿Es nuevo `id` (no estaba al planificar)?
@@ -381,16 +369,16 @@ fn nuevo(plan: &Plan, id: &str) -> bool {
 }
 
 /// La única nueva de `nuevas` (las que encajan con lo escrito), o por qué
-/// no.
-fn la_nueva(nuevas: Vec<String>, que: &str) -> Comprobacion {
+/// no: `no_aparece` si no hay ninguna y `varias` si hay más de una.
+fn la_nueva(nuevas: Vec<String>, no_aparece: &'static str, varias: &'static str) -> Comprobacion {
     match nuevas.as_slice() {
-        [] => difiere(&format!("no aparece {que}")),
+        [] => difiere(Motivo::new(no_aparece)),
         [x] => Comprobacion::Coincide(Some(x.clone())),
-        varias => difiere(&format!(
-            "aparecen {} ({}): no se sabe cuál es la de este cambio; no se borra nada",
-            varias.len(),
-            varias.join(", ")
-        )),
+        todas => difiere(
+            Motivo::new(varias)
+                .con("n", todas.len())
+                .tecnico(todas.join(", ")),
+        ),
     }
 }
 
@@ -410,7 +398,11 @@ fn comprobar_regla(filtros: &[Filtro], plan: &Plan, lado: Lado) -> Comprobacion 
                 .filter(|(f, r)| nuevo(plan, &r.rid) && encaja(f, r))
                 .map(|(_, r)| r.rid.clone())
                 .collect();
-            la_nueva(nuevas, "la regla nueva")
+            la_nueva(
+                nuevas,
+                super::REGLA_NUEVA_NO_APARECE,
+                super::REGLAS_NUEVAS_VARIAS,
+            )
         }
         (Operacion::Crear, Lado::Anterior, None) => {
             if filtros
@@ -418,7 +410,7 @@ fn comprobar_regla(filtros: &[Filtro], plan: &Plan, lado: Lado) -> Comprobacion 
                 .flat_map(|f| &f.reglas)
                 .any(|r| nuevo(plan, &r.rid))
             {
-                difiere("la regla nueva existe")
+                difiere(Motivo::new(super::REGLA_NUEVA_EXISTE))
             } else {
                 Comprobacion::Coincide(None)
             }
@@ -426,14 +418,14 @@ fn comprobar_regla(filtros: &[Filtro], plan: &Plan, lado: Lado) -> Comprobacion 
         (Operacion::Crear, Lado::Anterior, Some(_)) | (Operacion::Borrar, Lado::Nuevo, Some(_))
             if esta.is_some() =>
         {
-            difiere("la regla existe")
+            difiere(Motivo::new(super::REGLA_SIGUE))
         }
         (Operacion::Crear, Lado::Anterior, Some(_)) => Comprobacion::Coincide(None),
         (Operacion::Borrar, Lado::Nuevo, Some(rid)) => baja_exacta(filtros, plan, rid),
         (_, _, Some(_)) => match esta {
             Some((f, r)) if encaja(f, r) => Comprobacion::Coincide(None),
-            Some(_) => difiere("la regla no tiene los valores esperados"),
-            None => difiere("la regla no está"),
+            Some(_) => difiere(Motivo::new(REGLA_OTROS_VALORES)),
+            None => difiere(Motivo::new(super::REGLA_YA_NO_EXISTE)),
         },
         (_, _, None) => Comprobacion::Limitada,
     }
@@ -451,11 +443,11 @@ fn comprobar_filtro(filtros: &[Filtro], plan: &Plan, lado: Lado) -> Comprobacion
                 .filter(|f| nuevo(plan, &f.fid) && encaja(f))
                 .map(|f| f.fid.clone())
                 .collect();
-            la_nueva(nuevos, "el filtro nuevo")
+            la_nueva(nuevos, FILTRO_NUEVO_NO_APARECE, FILTROS_NUEVOS_VARIOS)
         }
         (Operacion::Crear, Lado::Anterior, None) => {
             if filtros.iter().any(|f| nuevo(plan, &f.fid)) {
-                difiere("el filtro nuevo existe")
+                difiere(Motivo::new(FILTRO_NUEVO_EXISTE))
             } else {
                 Comprobacion::Coincide(None)
             }
@@ -463,7 +455,7 @@ fn comprobar_filtro(filtros: &[Filtro], plan: &Plan, lado: Lado) -> Comprobacion
         (Operacion::Crear, Lado::Anterior, Some(_)) | (Operacion::Borrar, Lado::Nuevo, Some(_))
             if esta.is_some() =>
         {
-            difiere("el filtro existe")
+            difiere(Motivo::new(FILTRO_SIGUE))
         }
         (Operacion::Crear, Lado::Anterior, Some(_)) => Comprobacion::Coincide(None),
         (Operacion::Borrar, Lado::Nuevo, Some(fid)) => {
@@ -479,20 +471,37 @@ fn comprobar_filtro(filtros: &[Filtro], plan: &Plan, lado: Lado) -> Comprobacion
             if faltan.is_empty() {
                 Comprobacion::Coincide(None)
             } else {
-                difiere(&format!(
-                    "faltan otros filtros ({}): la baja borró más de la cuenta",
-                    faltan.join(", ")
-                ))
+                difiere(Motivo::new(FILTROS_BAJA_DE_MAS).tecnico(faltan.join(", ")))
             }
         }
         (_, _, Some(_)) => match esta {
             Some(f) if encaja(f) => Comprobacion::Coincide(None),
-            Some(_) => difiere("el filtro no tiene los valores esperados"),
-            None => difiere("el filtro no está"),
+            Some(_) => difiere(Motivo::new(FILTRO_OTROS_VALORES)),
+            None => difiere(Motivo::new(FILTRO_YA_NO_EXISTE)),
         },
         (_, _, None) => Comprobacion::Limitada,
     }
 }
+
+// Motivos del editor del cortafuegos (claves i18n).
+const FILTRO_NO_REESCRIBIBLE: &str = "motivo-filtro-no-reescribible";
+const NO_ES_DEL_EDITOR: &str = "motivo-no-es-del-editor";
+const REGLA_NO_ESTA: &str = "motivo-regla-no-esta";
+const FILTRO_NO_ESTA: &str = "motivo-filtro-no-esta";
+const REGLA_CAMBIADA: &str = "motivo-regla-cambiada";
+const FILTRO_CAMBIADO: &str = "motivo-filtro-cambiado";
+const REGLA_NO_REESCRIBIBLE: &str = "motivo-regla-no-reescribible";
+const REGLA_CAMBIA_FILTRO: &str = "motivo-regla-cambia-filtro";
+const FILTRO_VERSION: &str = "motivo-filtro-version";
+const FILTRO_CON_REGLAS: &str = "motivo-filtro-con-reglas";
+const REGLA_OTROS_VALORES: &str = "motivo-regla-otros-valores";
+const FILTRO_NUEVO_NO_APARECE: &str = "motivo-filtro-nuevo-no-aparece";
+const FILTROS_NUEVOS_VARIOS: &str = "motivo-filtros-nuevos-varios";
+const FILTRO_NUEVO_EXISTE: &str = "motivo-filtro-nuevo-existe";
+const FILTRO_SIGUE: &str = "motivo-filtro-sigue";
+const FILTROS_BAJA_DE_MAS: &str = "motivo-filtros-baja-de-mas";
+const FILTRO_OTROS_VALORES: &str = "motivo-filtro-otros-valores";
+const FILTRO_YA_NO_EXISTE: &str = "motivo-filtro-ya-no-existe";
 
 #[cfg(test)]
 mod tests;

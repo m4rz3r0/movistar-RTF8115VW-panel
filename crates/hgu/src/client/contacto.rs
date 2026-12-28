@@ -1,7 +1,7 @@
 //! La última comunicación con el router y la cadena de un error de red.
 //!
 //! El cliente anota cómo acabó cada petición ([`Client::contacto`]): el
-//! `/salud` del panel lo dice sin hacer ninguna petición propia, que
+//! `/health` del panel lo dice sin hacer ninguna petición propia, que
 //! competiría con la sesión del panel.
 
 use super::Client;

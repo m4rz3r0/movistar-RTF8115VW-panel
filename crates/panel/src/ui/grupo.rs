@@ -1,9 +1,9 @@
-//! Diálogo para guardar un grupo de cambios de Ajustes ([`DialogoGrupo`]): pasos «antes → después», «Aplicar» y «Deshacer».
+//! Diálogo para guardar un grupo de cambios de Ajustes ([`DialogoGrupo`]).
 //!
-//! Resumen legible «antes → después» por pasos (agrupados por pestaña en un
-//! lote de Mejoras), casillas para no aplicar un paso, riesgo, efecto y
-//! plazo de vigilancia, «Aplicar», seguimiento del cambio y «Deshacer». Lo
-//! usan las páginas de Ajustes y la de Mejoras.
+//! Resumen «antes → después» por pasos (agrupados por pestaña en un lote de
+//! Mejoras), casillas para no aplicar un paso, riesgo, efecto y plazo de
+//! vigilancia, «Aplicar», seguimiento del cambio y «Deshacer». Lo usan las
+//! páginas de Ajustes y la de Mejoras.
 //!
 //! Es un `<dialog>` nativo abierto con `showModal()`: el resto de la página
 //! queda inerte. Al abrirse, el foco va al título; al cerrarse, vuelve al
@@ -12,11 +12,9 @@
 use crate::ajustes_router::{CambioLegible, GrupoVista, confirmar_ajuste, deshacer_ajuste};
 use crate::t;
 use crate::ui::comun::{EstadoVisual, Insignia};
-use crate::ui::explorador::{
-    CambioVista, EstadoDeCambio, RiesgoCambio, duracion, estado_cambio, texto_error,
-};
+use crate::ui::explorador::{CambioVista, EstadoDeCambio, RiesgoCambio, duracion, estado_cambio};
 use crate::ui::i18n::{idioma_actual, traducir};
-use crate::ui::panel_ajustes::{DialogoReautenticar, Reautenticacion, repetible};
+use crate::ui::texto_error;
 use crate::ui::vigilancia::BotonesDelCambio;
 use crate::ui::{Estado, IconoEstado};
 use ajustes::TipoCampo;
@@ -114,7 +112,7 @@ fn siguiente_deshace(actual: Option<i64>, id: i64) -> Option<i64> {
 ///
 /// Para una revisión con opciones (el proveedor de DNS de un lote):
 /// `antes_de_pasos` se pinta encima de los pasos; cada grupo que llega por
-/// `nuevo_grupo` sustituye al revisado, conservando las casillas por la
+/// `nuevo_grupo` sustituye al revisado y conserva las casillas por la
 /// `clave` de cada paso; mientras `ocupado` (se prepara el nuevo), ni Esc ni
 /// «Cancelar» cierran y no se aplica.
 #[component]
@@ -165,7 +163,7 @@ pub fn DialogoGrupo(
         }
     };
 
-    // Abre el diálogo en cuanto existe, guardando quién tenía el foco.
+    // Abre el diálogo en cuanto existe y guarda quién tenía el foco.
     Effect::new(move |_| {
         use leptos::wasm_bindgen::JsCast;
         if let Some(d) = dlg.get()
@@ -241,10 +239,10 @@ pub fn DialogoGrupo(
         });
     });
 
-    // Deshacer un alta o una baja de usuarios del router pide la contraseña
-    // del panel y se repite al darla.
-    let (reauth, dialogo_reauth) = Reautenticacion::de_la_pagina();
-    let deshacer_con = move |id: i64, yo: Callback<()>| {
+    let deshacer = move |_| {
+        let Fase::Seguimiento(id) = fase.get_untracked() else {
+            return;
+        };
         error.set(None);
         fase.set(Fase::Preparando);
         spawn_local(async move {
@@ -258,17 +256,11 @@ pub fn DialogoGrupo(
                     enfocar_titulo();
                 }
                 Err(e) => {
-                    reauth.tratar(&e, error, yo);
+                    error.set(Some(texto_error(&e)));
                     fase.set(Fase::Seguimiento(id));
                 }
             }
         });
-    };
-    let deshacer = move |_| {
-        let Fase::Seguimiento(id) = fase.get_untracked() else {
-            return;
-        };
-        repetible(move |yo| deshacer_con(id, yo)).run(());
     };
 
     let cerrar = move || {
@@ -487,9 +479,6 @@ pub fn DialogoGrupo(
                 <div class="dialogo-pie">{pie}</div>
             </form>
         </dialog>
-        {move || {
-            (dialogo_reauth && reauth.abierto()).then(|| view! { <DialogoReautenticar /> })
-        }}
     }
 }
 

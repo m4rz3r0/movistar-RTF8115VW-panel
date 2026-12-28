@@ -10,7 +10,7 @@ use crate::ajustes_router::{
     Conexion, DispositivoVista, GrupoVista, PeticionAjuste, preparar_ajuste, validar_reserva,
 };
 use crate::t;
-use crate::ui::explorador::texto_error;
+use crate::ui::texto_error;
 use leptos::{prelude::*, task::spawn_local};
 use std::collections::BTreeMap;
 use std::net::Ipv4Addr;

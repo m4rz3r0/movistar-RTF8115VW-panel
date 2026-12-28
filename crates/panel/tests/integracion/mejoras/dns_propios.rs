@@ -115,7 +115,7 @@ async fn la_tarjeta_no_recomienda_cambiar_dns_propios() {
 async fn la_tarjeta_dice_dns_propios() {
     let (p, cookie) = PanelPrueba::nuevo().arrancar_con_gestor().await;
     dns_del_pool(&p, PROPIO, PROPIO_PUBLICO).await;
-    let html = crate::comun::pagina(&p, &cookie, "/mejoras").await;
+    let html = crate::comun::pagina(&p, &cookie, "/improvements").await;
     assert!(html.contains("DNS propios"), "{html}");
 }
 
@@ -133,7 +133,7 @@ async fn principal_de_un_proveedor_sin_secundario() {
         "{dns}"
     );
     assert_eq!(dns["nota_proveedor"], "quad9", "{dns}");
-    let html = crate::comun::pagina(&p, &cookie, "/mejoras").await;
+    let html = crate::comun::pagina(&p, &cookie, "/improvements").await;
     assert!(html.contains("Quad9 (solo principal)"), "{html}");
 }
 

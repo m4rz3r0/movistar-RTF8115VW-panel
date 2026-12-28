@@ -222,6 +222,11 @@ pub async fn estado(cfg: Config, dir: &Path) -> AppState {
     let site = dir.join("site");
     std::fs::create_dir_all(site.join("pkg")).unwrap();
     std::fs::write(site.join("pkg/panel.css"), "main { padding: 0 }\n").unwrap();
+    // Una fuente, como las copia cargo-leptos de `public/`.
+    let publico = Path::new(env!("CARGO_MANIFEST_DIR")).join("public");
+    std::fs::create_dir_all(site.join("fonts")).unwrap();
+    let fuente = "fonts/inter-var.woff2";
+    std::fs::copy(publico.join(fuente), site.join(fuente)).unwrap();
     let leptos = LeptosOptions::builder()
         .output_name("panel")
         .site_root(site.to_str().unwrap())

@@ -7,6 +7,7 @@
 //! siempre con texto, nunca solos.
 
 pub mod ajustes_router;
+pub mod casa;
 pub mod charts;
 pub mod cola;
 pub mod comun;
@@ -16,13 +17,15 @@ pub mod explorador;
 pub mod grupo;
 pub mod historial;
 pub mod i18n;
+pub mod indice;
 pub mod instalar;
 pub mod layout;
 pub mod login;
 pub mod mejoras;
+pub mod modelo;
 pub mod panel_ajustes;
-pub mod recomendaciones;
 pub mod router;
+pub mod rutas;
 pub mod secreto;
 pub mod table;
 pub mod tema;
@@ -54,6 +57,15 @@ pub(crate) fn mensaje_del_servidor(msg: &str) -> String {
     }
 }
 
+/// El texto de un error de una server function: el del servidor o, si no
+/// llegó a responder, que no se puede contactar con el panel.
+pub(crate) fn texto_error(e: &ServerFnError) -> String {
+    match e {
+        ServerFnError::ServerError(m) => mensaje_del_servidor(m),
+        _ => t!("comun-error-conexion"),
+    }
+}
+
 /// ¿El error es por no tener sesión (o haber caducado)? Por el código fijo,
 /// no por el texto, que depende del idioma.
 pub(crate) fn es_error_de_sesion(e: &ServerFnError) -> bool {
@@ -82,19 +94,6 @@ impl Estado {
             Estado::Aviso => "estado-aviso",
             Estado::Error => "estado-error",
             Estado::Neutro => "estado-neutro",
-        }
-    }
-}
-
-impl From<Estado> for comun::EstadoVisual {
-    /// Color de la insignia de un estado de tabla o indicador: lo neutro
-    /// (desconectado, apagado) va en gris, como lo apagado.
-    fn from(e: Estado) -> Self {
-        match e {
-            Estado::Ok => comun::EstadoVisual::Emite,
-            Estado::Aviso => comun::EstadoVisual::Atencion,
-            Estado::Error => comun::EstadoVisual::Peligro,
-            Estado::Neutro => comun::EstadoVisual::Apagada,
         }
     }
 }

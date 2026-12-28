@@ -61,9 +61,6 @@ pub(crate) fn write(
     }
     let result = match name {
         "cbModifyPwd" => modify_pwd(s, st, &clean),
-        n if crate::usuarios::es_suya(n) => {
-            return crate::usuarios::escribir(&mut s.usuarios(), n, &clean);
-        }
         "cbReboot" => {
             st.invalidate_sessions();
             st.registro_exportado = false;
@@ -107,7 +104,7 @@ pub(crate) fn write(
     }
 }
 
-/// Cambia la contraseña del usuario del sim (`rqUser`, `rqOPwd`, `rqNPwd`,
+/// Cambia la contraseña del usuario del simulador (`rqUser`, `rqOPwd`, `rqNPwd`,
 /// leídos con la copia propia del `mess_userpass` del router:
 /// [`ofuscado::deshacer`]). Las sesiones abiertas siguen valiendo,
 /// como en el router. Con `modify_pwd_con_retraso` o
@@ -155,6 +152,7 @@ fn escritura_generica(
     };
     let lectura = pareada.funcion.as_str();
     let casillas;
+    let crudos = p;
     let p = if param(p, "del") == Some("DEL") {
         p
     } else {
@@ -177,7 +175,7 @@ fn escritura_generica(
         }
     }
     let mut campos = campos_escritos(p, &[]);
-    derivar_campos(name, &mut campos);
+    derivar_campos(name, crudos, &mut campos);
     match st
         .ediciones
         .iter_mut()
@@ -223,15 +221,32 @@ fn cola_por_defecto(s: &Inner, st: &mut SimState, p: &[(String, String)]) -> Res
     Ok(())
 }
 
-/// Lo que el router cambia por su cuenta al escribir: encender o apagar
-/// una red WiFi (`adm_state`) hace que emita o deje de emitir
-/// (`opr_status`).
-fn derivar_campos(name: &str, campos: &mut BTreeMap<String, String>) {
-    if name == "cbSetWifiAccPt"
-        && let Some(v) = campos.get("adm_state").cloned()
-    {
+/// Lo que el router cambia por su cuenta al escribir un punto de acceso
+/// WiFi (`crudos`: los parámetros tal como llegan):
+///
+/// - encender o apagar la red (`adm_state`) hace que emita o deje de
+///   emitir (`opr_status`);
+/// - `ssid_hide` va por presencia, como la casilla sin `value` de la web:
+///   si llega, valga lo que valga, oculta la red; si no llega, la deja
+///   visible. Comprobado el 2026-11-08: con `ssid_hide=0` y WPS apagado la
+///   red quedó oculta, y volver a mandar `ssid_hide=0` no la mostró.
+///
+/// Se mira aquí y no en el catálogo para que el simulador haga lo que hace
+/// el router aunque el catálogo se equivoque. Sin comprobar y por eso fuera:
+/// que con WPS encendido el router deje la red visible aunque llegue
+/// `ssid_hide` (explicaría que antes `ssid_hide=0` no ocultara ninguna red).
+fn derivar_campos(name: &str, crudos: &[(String, String)], campos: &mut BTreeMap<String, String>) {
+    if name != "cbSetWifiAccPt" {
+        return;
+    }
+    if let Some(v) = campos.get("adm_state").cloned() {
         campos.insert("opr_status".to_owned(), v);
     }
+    let oculta = param(crudos, "ssid_hide").is_some();
+    campos.insert(
+        "ssid_hide".to_owned(),
+        if oculta { "1" } else { "0" }.to_owned(),
+    );
 }
 
 /// Reglas de una reserva DHCP que el router aplica y el catálogo no recoge:
@@ -322,7 +337,10 @@ pub(crate) fn escribir_lista(
     } else {
         let campos = campos_escritos(p, &[id_param, "del"]);
         match pos {
-            Some(i) => aplicar_campos(&mut viva.nodos[i], &[], &campos),
+            Some(i) => {
+                aplicar_campos(&mut viva.nodos[i], &[], &campos);
+                estado_de_regla(lectura, &mut viva.nodos[i], p);
+            }
             None => {
                 let id = viva
                     .nodos
@@ -332,6 +350,11 @@ pub(crate) fn escribir_lista(
                     .map_or(0, |m| m + 1);
                 let mut nuevo = viva.plantilla.clone();
                 aplicar_campos(&mut nuevo, &[], &campos);
+                // Como el router: una regla nueva sin interfaz queda en -1.
+                if lectura == LECTURA_REGLAS && param(p, "ip_intf_id").is_none() {
+                    set_child(&mut nuevo, "ip_intf_id", "-1");
+                }
+                estado_de_regla(lectura, &mut nuevo, p);
                 let con_id = |mut n: XmlNode, id: u64| {
                     set_child(&mut n, id_param, &id.to_string());
                     // El índice de una instancia nueva es su id; el de las
@@ -356,8 +379,26 @@ pub(crate) fn escribir_lista(
     Ok(())
 }
 
-/// Crea la lista viva de `lectura` (si no existe) a partir de la fixture `all=ALL` (o, sin
-/// ella, la de sin parámetros o la suma de las fixtures por instancia).
+/// Lectura de las reglas de puertos.
+const LECTURA_REGLAS: &str = "cbGetNatPortMapping";
+
+/// Como el router: una regla de puertos sin interfaz de internet
+/// (`ip_intf_id` -1) queda guardada, pero no se aplica (`opr_status` 3); con
+/// ella, se aplica (1). Un `opr_status` escrito a propósito (las pruebas)
+/// manda.
+fn estado_de_regla(lectura: &str, n: &mut XmlNode, p: &[(String, String)]) {
+    if lectura != LECTURA_REGLAS || param(p, "opr_status").is_some() {
+        return;
+    }
+    let sin_interfaz = n
+        .text_of("ip_intf_id")
+        .is_none_or(|v| v.trim().is_empty() || v.trim() == "-1");
+    set_child(n, "opr_status", if sin_interfaz { "3" } else { "1" });
+}
+
+/// Crea la lista viva de `lectura` (si no existe) a partir de la fixture
+/// `all=ALL` o, sin ella, de la fixture sin parámetros o de la suma de las
+/// fixtures por instancia.
 pub(crate) fn materializar_lista(
     s: &Inner,
     st: &mut SimState,

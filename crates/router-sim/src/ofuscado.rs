@@ -1,4 +1,6 @@
-//! La ofuscación de usuario y contraseña del router, copia propia del simulador escrita desde su JavaScript (no la del panel, para que las pruebas no se den la razón a sí mismas).
+//! La ofuscación de usuario y contraseña del router. Es una copia propia
+//! del simulador escrita desde su JavaScript, no la del panel, para que las
+//! pruebas no se den la razón a sí mismas.
 //!
 //! La web oficial pasa `loginUsername`, `loginPassword`, `rqUsername`,
 //! `rqPasswd`, y en `js/user_profile.js` (líneas 181–183) `rqUser`,

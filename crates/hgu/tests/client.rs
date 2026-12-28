@@ -41,6 +41,13 @@ struct Fake {
     delay_ms: std::sync::atomic::AtomicU64,
     /// Nombres de las llamadas `.xml` con sesión válida, en orden de llegada.
     llamadas: Mutex<Vec<String>>,
+    /// Sin sesión, responde `Result` 1 a secas, como el RTF8316VW, en vez de
+    /// la página de entrada.
+    logout_a_secas: std::sync::atomic::AtomicBool,
+    /// `Result` con el que `cbCheckLogin` rechaza al usuario y la contraseña
+    /// buenos (0: entra). Del RTF8316VW: 21, bloqueado por intentos; 22, ya
+    /// hay otra sesión.
+    rechazo_avanzado: std::sync::atomic::AtomicU64,
 }
 
 type S = Arc<Fake>;
@@ -100,6 +107,19 @@ async fn adv_login(State(s): State<S>, body: Bytes) -> String {
     if !s.basic_valid.load(Ordering::SeqCst) {
         return LOGGED_OUT.into();
     }
+    match s.rechazo_avanzado.load(Ordering::SeqCst) {
+        0 => {}
+        21 => {
+            return "<Response><cbCheckLogin><Result>21</Result><BruteTime>255</BruteTime>\
+                    </cbCheckLogin></Response>"
+                .into();
+        }
+        r => {
+            return format!(
+                "<Response><cbCheckLogin><Result>{r}</Result></cbCheckLogin></Response>"
+            );
+        }
+    }
     if f["rqUsername"] == mess_userpass(USER) && f["rqPasswd"] == mess_userpass(PASS) {
         let sid = format!("sid{n}");
         *s.valid_sid.lock().unwrap() = Some(sid.clone());
@@ -139,6 +159,10 @@ async fn api(
             cookie.contains(&format!("SessionID={sid}")) && cookie.contains("SessionStatus=Valid")
         });
     if !ok {
+        if s.logout_a_secas.load(Ordering::SeqCst) {
+            let n = name.trim_end_matches(".xml");
+            return format!("<Response><{n}><Result>1</Result></{n}></Response>");
+        }
         if s.malformed_logout.load(Ordering::SeqCst) {
             return "<script>if(a&&b)top.location.href='te_acceso_router.asp';</script>".into();
         }
@@ -149,6 +173,8 @@ async fn api(
     let f = form(&body);
     match name {
         "cbGet" => "<Response><cbGet><Result>0</Result><v>7</v></cbGet></Response>".into(),
+        // Lista vacía y escritura fallida del RTF8316VW: `Result` 1 a secas.
+        "cbGetVacia" | "cbSetVacia" => format!("<Response><{name}><Result>1</Result></{name}></Response>"),
         // Lecturas con nombre propio, para ver el orden de llegada.
         n if n.starts_with("cbGet") => format!("<Response><{n}><Result>0</Result></{n}></Response>"),
         "cbFail" => {
@@ -211,6 +237,7 @@ fn client(url: &str, pass: &str) -> Client {
         password: pass.into(),
         timeout: Duration::from_secs(5),
         min_gap: Duration::from_millis(1),
+        ..ClientConfig::new("", "", "")
     })
 }
 
@@ -266,6 +293,76 @@ async fn wrong_password_is_auth_error() {
     assert!(matches!(r, Err(Error::Auth(_))), "{r:?}");
     assert!(!format!("{r:?}").contains("mala"));
     assert_eq!(s.adv_logins.load(Ordering::SeqCst), 0);
+}
+
+/// Un inicio de sesión rechazado no se reintenta con cada llamada: hasta
+/// pasada la pausa, fallan con el mismo error sin tocar el router. Cada
+/// lectura a demanda no puede ser un intento más (el RTF8316VW bloquea el
+/// inicio de sesión tras varios fallidos seguidos).
+#[tokio::test]
+async fn un_rechazo_no_se_reintenta_hasta_pasada_la_pausa() {
+    let (url, s) = start().await;
+    let c = Client::new(ClientConfig {
+        pausa_rechazo: Duration::from_millis(300),
+        ..cfg(&url, "mala")
+    });
+    for _ in 0..5 {
+        let r = c.call("cbGet", &[]).await;
+        assert!(matches!(r, Err(Error::Auth(_))), "{r:?}");
+    }
+    assert_eq!(s.basic_logins.load(Ordering::SeqCst), 1, "un solo intento");
+    tokio::time::sleep(Duration::from_millis(350)).await;
+    let r = c.call("cbGet", &[]).await;
+    assert!(matches!(r, Err(Error::Auth(_))), "{r:?}");
+    assert_eq!(
+        s.basic_logins.load(Ordering::SeqCst),
+        2,
+        "pasada la pausa, otro"
+    );
+    // Con credenciales nuevas, el rechazo de las de antes ya no cuenta.
+    c.reconfigurar(cfg(&url, PASS)).await;
+    assert_eq!(c.call("cbGet", &[]).await.unwrap().text_of("v"), Some("7"));
+}
+
+/// RTF8316VW: `cbCheckLogin` responde `Result` 21 (con `BruteTime`) con el
+/// inicio de sesión bloqueado por intentos, y 22 si ya hay otra sesión. Son
+/// rechazos con su motivo, no una contraseña mala, y el bloqueo espera su
+/// propia pausa, más larga.
+#[tokio::test]
+async fn bloqueo_por_intentos_y_otra_sesion_dicen_su_motivo() {
+    let (url, s) = start().await;
+    let c = Client::new(ClientConfig {
+        pausa_rechazo: Duration::from_millis(100),
+        pausa_bloqueo: Duration::from_millis(600),
+        ..cfg(&url, PASS)
+    });
+    s.rechazo_avanzado.store(21, Ordering::SeqCst);
+    let r = c.call("cbGet", &[]).await;
+    assert!(
+        matches!(r, Err(Error::Auth(hgu::Rechazo::Bloqueado))),
+        "{r:?}"
+    );
+    // Pasada la pausa de un rechazo cualquiera, el bloqueo sigue frenando.
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    let r = c.call("cbGet", &[]).await;
+    assert!(
+        matches!(r, Err(Error::Auth(hgu::Rechazo::Bloqueado))),
+        "{r:?}"
+    );
+    assert_eq!(s.adv_logins.load(Ordering::SeqCst), 1, "un solo intento");
+    // Pasada la suya, se vuelve a intentar; ahora hay otra sesión abierta.
+    s.rechazo_avanzado.store(22, Ordering::SeqCst);
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    let r = c.call("cbGet", &[]).await;
+    assert!(
+        matches!(r, Err(Error::Auth(hgu::Rechazo::OtraSesion))),
+        "{r:?}"
+    );
+    assert_eq!(s.adv_logins.load(Ordering::SeqCst), 2);
+    // Y cuando el router vuelve a dejar entrar, entra.
+    s.rechazo_avanzado.store(0, Ordering::SeqCst);
+    tokio::time::sleep(Duration::from_millis(150)).await;
+    assert_eq!(c.call("cbGet", &[]).await.unwrap().text_of("v"), Some("7"));
 }
 
 #[tokio::test]
@@ -392,6 +489,7 @@ fn cfg(url: &str, pass: &str) -> ClientConfig {
         password: pass.into(),
         timeout: Duration::from_secs(5),
         min_gap: Duration::from_millis(1),
+        ..ClientConfig::new("", "", "")
     }
 }
 
@@ -584,4 +682,64 @@ async fn respuesta_enorme_se_corta_con_error() {
     );
     let html = c.basic_page("dhcp.asp").await.unwrap();
     assert!(html.contains("var sessionKey="), "{html}");
+}
+
+/// RTF8316VW: una lista vacía responde `Result` 1 a secas. Con la sesión
+/// viva (lo dice `cbGetSummary`), es una lectura sin instancias.
+#[tokio::test]
+async fn lista_vacia_a_secas_es_una_lectura_sin_instancias() {
+    let (url, s) = start().await;
+    let c = client(&url, PASS);
+    let n = c.call("cbGetVacia", &[]).await.unwrap();
+    assert!(n.children.iter().all(|h| h.tag == "Result"));
+    assert_eq!(*s.llamadas.lock().unwrap(), ["cbGetVacia", "cbGetSummary"]);
+    assert_eq!(s.adv_logins.load(Ordering::SeqCst), 1);
+}
+
+/// RTF8316VW: sin sesión no da la página de entrada sino `Result` 1 a
+/// secas. El cliente lo nota y vuelve a entrar.
+#[tokio::test]
+async fn sesion_caducada_a_secas_vuelve_a_entrar() {
+    let (url, s) = start().await;
+    s.logout_a_secas.store(true, Ordering::SeqCst);
+    let c = client(&url, PASS);
+    c.call("cbGet", &[]).await.unwrap();
+    *s.valid_sid.lock().unwrap() = None;
+    let n = c.call("cbGet", &[]).await.unwrap();
+    assert_eq!(n.text_of("v"), Some("7"));
+    assert_eq!(s.adv_logins.load(Ordering::SeqCst), 2);
+    // También cuando la que falla es la propia sonda.
+    *s.valid_sid.lock().unwrap() = None;
+    c.call("cbGetSummary", &[]).await.unwrap();
+    assert_eq!(s.adv_logins.load(Ordering::SeqCst), 3);
+}
+
+/// Sin sesión que recuperar, no hay bucle: se rinde como con la página de
+/// entrada.
+#[tokio::test]
+async fn sin_sesion_a_secas_no_entra_en_bucle() {
+    let (url, s) = start().await;
+    s.logout_a_secas.store(true, Ordering::SeqCst);
+    s.always_logout.store(true, Ordering::SeqCst);
+    let c = client(&url, PASS);
+    let r = c.call("cbGet", &[]).await;
+    assert!(matches!(r, Err(Error::SessionExpired(_))), "{r:?}");
+    assert!(s.adv_logins.load(Ordering::SeqCst) <= 2);
+}
+
+/// En una escritura, un `Result` 1 a secas con la sesión viva es un fallo:
+/// no se da por hecha.
+#[tokio::test]
+async fn escritura_a_secas_es_un_fallo() {
+    let (url, _s) = start().await;
+    let c = client(&url, PASS);
+    let r = c.write("dhcp.asp", "cbSetVacia", &[]).await;
+    assert_eq!(
+        r.unwrap_err(),
+        Error::CallFailed {
+            name: "cbSetVacia".into(),
+            result: "1".into(),
+            error: String::new()
+        }
+    );
 }

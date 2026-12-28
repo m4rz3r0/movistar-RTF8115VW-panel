@@ -1,5 +1,5 @@
-# Seguridad: gestión remota del operador (TR-069), contraseña del router,
-# usuarios de la web del router y cortafuegos.
+# Seguridad: gestión remota del operador (TR-069), contraseña del router
+# y cortafuegos.
 
 # Gestión remota: activarla o no (básico), el aviso periódico al operador
 # (avanzado) y la dirección y las credenciales del servidor del operador
@@ -99,36 +99,6 @@ nivel = "basico"
 componente = "contrasena_router"
 leer = { funcion = "cbGetUserList" }
 
-# Usuarios de la web del router: su componente crea y borra por el
-# gestor de cambios y cambia la contraseña o el grupo de otro usuario por su
-# flujo propio, con guardas: nunca el usuario con el que entra el panel ni
-# el del operador (system). El id de cada fila es su nombre. La respuesta
-# trae pares nombre/papel seguidos, sin elemento que agrupe cada usuario.
-[[ajuste]]
-id = "seguridad.usuarios_router"
-tema = "seguridad"
-nivel = "avanzado"
-lista = true
-componente = "usuarios_router"
-leer = { funcion = "cbGetUserList" }
-
-[[ajuste.campo]]
-id = "nombre"
-lee = "UserName"
-tipo = "texto"
-solo_lectura = "ajuste-seguridad-usuarios_router-motivo"
-
-[[ajuste.campo]]
-id = "papel"
-lee = "UserRole"
-tipo = "opcion"
-solo_lectura = "ajuste-seguridad-usuarios_router-motivo"
-opciones = [
-  { valor = "system", clave = "operador" },
-  { valor = "admin", clave = "administrador" },
-  { valor = "user", clave = "usuario" },
-]
-
 # Cortafuegos: las reglas de la web oculta del router, solo de
 # lectura. Se leen de la página de la lista (`var filter`), una instancia
 # por regla (su id es el RID). La única escritura es la regla propia del
@@ -199,6 +169,19 @@ opciones = [
   { valor = "1", clave = "cualquiera" },
   { valor = "25", clave = "eco" },
   { valor = "55", clave = "eco_v6" },
+  # Los que llevan las reglas de fábrica (las de IPv6 del RTF8316VW). La
+  # numeración es la de la web en los dos modelos: 2–37 IPv4 y 38–76 IPv6
+  # (`hgu::cortafuegos::TIPOS_ICMP`).
+  { valor = "2", clave = "respuesta_eco" },
+  { valor = "3", clave = "inalcanzable" },
+  { valor = "28", clave = "tiempo_excedido" },
+  { valor = "38", clave = "inalcanzable_v6" },
+  { valor = "47", clave = "paquete_grande_v6" },
+  { valor = "48", clave = "tiempo_excedido_v6" },
+  { valor = "51", clave = "parametros_v6" },
+  { valor = "56", clave = "respuesta_eco_v6" },
+  { valor = "62", clave = "vecino_solicitud_v6" },
+  { valor = "63", clave = "vecino_anuncio_v6" },
 ]
 
 [[ajuste.campo]]
@@ -225,8 +208,8 @@ lee = "DestEndPort"
 tipo = "texto"
 solo_lectura = "ajuste-seguridad-cortafuegos-motivo"
 
-# Elementos de la pestaña (spec §5.1): la gestión remota junta sus tres
-# ajustes (lo esencial, el aviso y el servidor).
+# La gestión remota junta sus tres ajustes (lo esencial, el aviso y el
+# servidor) en un elemento.
 [[elemento]]
 id = "gestion-remota"
 tema = "seguridad"
@@ -243,13 +226,6 @@ tema = "seguridad"
 ajustes = ["seguridad.contrasena_router"]
 icono = "llave"
 
-[[elemento]]
-id = "usuarios"
-tema = "seguridad"
-ajustes = ["seguridad.usuarios_router"]
-icono = "personas"
-datos = ["derivado:cuentas"]
-
 # El estado dice si el router responde al ping desde internet (o si ya
 # tiene la regla del panel); el dato, lo abierto solo desde redes concretas
 # (solo informa: no es una recomendación pendiente).
@@ -263,7 +239,6 @@ datos = ["derivado:abierto_redes"]
 # Su recomendación (solo informa) no sale de un campo: sus fuentes van aquí.
 fuentes = ["nsa-red-casa", "cisa-red-casa"]
 
-# Acciones (spec §5.5).
 [[accion]]
 id = "apagar_gestion_remota"
 tema = "seguridad"

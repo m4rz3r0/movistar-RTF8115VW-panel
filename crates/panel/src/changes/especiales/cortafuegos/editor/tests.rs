@@ -1,4 +1,5 @@
-//! Pruebas del editor completo en el gestor: qué peticiones se eximen del bloqueo y qué reglas se pueden volver a escribir.
+//! Pruebas del editor completo en el gestor: qué peticiones se eximen del
+//! bloqueo y qué reglas se pueden volver a escribir.
 
 use super::*;
 

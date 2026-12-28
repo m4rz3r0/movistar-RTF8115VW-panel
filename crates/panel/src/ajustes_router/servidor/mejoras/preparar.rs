@@ -1,4 +1,5 @@
-//! Preparación de un lote de mejoras como un solo grupo del gestor, con los pasos agrupados por pestaña.
+//! Preparación de un lote de mejoras como un solo grupo del gestor, con los
+//! pasos agrupados por pestaña.
 
 use super::super::acciones::{subgrupo, vista_por_pasos};
 use super::*;

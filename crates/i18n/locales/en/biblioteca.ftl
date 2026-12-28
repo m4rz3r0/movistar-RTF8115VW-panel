@@ -1,8 +1,7 @@
-# Library of router functions (route /explorador): the interface. What comes from the
+# Library of router functions (route /explorer): the interface. What comes from the
 # catalogue (areas, descriptions, labels) is not translated.
 biblioteca-titulo = Library
-biblioteca-inicio-texto = Reads run when you open them; passwords and keys are hidden, with an eye button to show them. Writes go through the change manager: you see the before and after, and the panel watches the router after the ones that could cut the connection and reverts if it stops responding.
-biblioteca-inicio-total = { $n } router functions, from the basic web interface, the advanced web interface and those no menu links to.
+biblioteca-inicio-texto = Everything the router can do, by its own names. Pick an area or search. You will see before and after ahead of any change.
 biblioteca-buscar = Find a function
 biblioteca-buscar-placeholder = Name or description
 biblioteca-areas = Areas
@@ -12,21 +11,8 @@ biblioteca-funciones = { $n ->
    *[other] { $n } functions
 }
 biblioteca-funciones-parcial = { $n } functions (showing { $mostradas })
-biblioteca-n-lecturas = { $n ->
-    [one] { $n } read
-   *[other] { $n } reads
-}
-biblioteca-n-escrituras = { $n ->
-    [one] { $n } write
-   *[other] { $n } writes
-}
-biblioteca-n-acciones = { $n ->
-    [one] { $n } action
-   *[other] { $n } actions
-}
 biblioteca-area-desconocida = Unknown area
 biblioteca-elige-area = Pick an area from the sidebar.
-biblioteca-error-conexion = Cannot reach the panel; check the connection and try again.
 
 ## Labels
 biblioteca-tipo-lectura = Read

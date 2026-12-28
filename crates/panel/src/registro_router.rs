@@ -28,7 +28,7 @@ pub struct RegistroRouter {
 /// Exporta y lee el registro del sistema del router (ver el módulo). Exige
 /// sesión; la respuesta va con `no-store`. 503 sin router configurado y 502
 /// si el router no lo da.
-#[server(endpoint = "leer_registro_router", input = Json)]
+#[server(endpoint = "get_router_log", input = Json)]
 pub async fn leer_registro_router() -> Result<RegistroRouter, ServerFnError> {
     servidor::leer().await
 }

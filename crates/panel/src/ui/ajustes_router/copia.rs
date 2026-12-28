@@ -2,18 +2,18 @@
 //! router guarde su configuración, genere la copia y la descargue
 //! ([`descargar_copia_router`]), y se la da al navegador con el nombre del
 //! router (`config_<fecha>.tar`). Avisa de que el fichero lleva todas las
-//! contraseñas del router. Sin comprobar en el router real, o con el panel
-//! en solo lectura, el botón se ve desactivado con el motivo
-//! ([`estado_copia_router`]).
+//! contraseñas del router y pide la del panel antes de descargarlo. Sin
+//! comprobar en el router real, o con el panel en solo lectura, el botón se
+//! ve desactivado con el motivo ([`estado_copia_router`]).
 //!
 //! El contenido no se queda en la página: en cuanto llega se le pasa al
-//! navegador y se suelta; solo queda a la vista el nombre y el tamaño.
+//! navegador y se suelta; solo quedan a la vista el nombre y el tamaño.
 
-use crate::copia_router::{DescargarCopiaRouter, estado_copia_router};
+use crate::copia_router::{descargar_copia_router, estado_copia_router};
 use crate::t;
-use crate::ui::explorador::texto_error;
+use crate::ui::panel_ajustes::{DialogoReautenticar, Reautenticacion, repetible};
 use crate::ui::{Estado, IconoEstado};
-use leptos::prelude::*;
+use leptos::{prelude::*, task::spawn_local};
 
 /// Bytes que ocupa lo codificado en `b64` (base64 estándar con relleno).
 pub(crate) fn tamano_b64(b64: &str) -> usize {
@@ -65,68 +65,66 @@ fn descargar(nombre: &str, b64: &str) {
 #[cfg(not(feature = "hydrate"))]
 fn descargar(_nombre: &str, _b64: &str) {}
 
-/// La sección de la copia.
 #[component]
 pub(crate) fn SeccionCopia() -> impl IntoView {
-    let accion = ServerAction::<DescargarCopiaRouter>::new();
     let estado = Resource::new(|| (), |_| estado_copia_router());
+    let pendiente = RwSignal::new(false);
+    let error: RwSignal<Option<String>> = RwSignal::new(None);
     // Nombre y tamaño de la última copia descargada.
     let hecha: RwSignal<Option<(String, usize)>> = RwSignal::new(None);
-    // En cuanto llega, al navegador; luego se suelta.
-    Effect::new(move |_| {
-        let llegada = accion.value().with(|v| match v {
-            Some(Ok(c)) => {
-                descargar(&c.nombre, &c.datos);
-                Some((c.nombre.clone(), tamano_b64(&c.datos)))
+    // Sin la contraseña del panel reciente, el diálogo la pide y se repite.
+    let (reauth, dialogo_reauth) = Reautenticacion::de_la_pagina();
+    let pedir = repetible(move |yo| {
+        error.set(None);
+        hecha.set(None);
+        pendiente.set(true);
+        spawn_local(async move {
+            match descargar_copia_router().await {
+                // Al navegador en cuanto llega; aquí solo quedan el nombre y
+                // el tamaño.
+                Ok(c) => {
+                    descargar(&c.nombre, &c.datos);
+                    hecha.set(Some((c.nombre, tamano_b64(&c.datos))));
+                }
+                Err(e) => reauth.tratar(&e, error, yo),
             }
-            _ => None,
+            pendiente.set(false);
         });
-        if let Some(h) = llegada {
-            hecha.set(Some(h));
-            accion.value().set(None);
-        }
     });
     let error = move || {
-        accion
-            .value()
-            .with(|v| match v {
-                Some(Err(e)) => Some(texto_error(e)),
-                _ => None,
-            })
-            .map(|msg| {
-                view! {
-                    <p class="aviso estado-error" role="alert">
-                        <IconoEstado estado=Estado::Error />
-                        <span>{msg}</span>
-                    </p>
-                }
-            })
+        error.get().map(|msg| {
+            view! {
+                <p class="aviso estado-error" role="alert">
+                    <IconoEstado estado=Estado::Error />
+                    <span>{msg}</span>
+                </p>
+            }
+        })
     };
     let barra = move || {
         estado.get().map(|e| {
             // Sin saber si se puede (la lectura falló), el botón sigue: el
             // servidor lo vuelve a comprobar.
             let motivo = e.ok().flatten();
-            let desactivado = motivo.is_some();
-            let nota = motivo.map(|m| {
-                view! { <p class="copia-router-nota">{crate::ui::i18n::traducir(&m, None)}</p> }
-            });
+            // Sin poder hacerla, solo el porqué.
+            if let Some(m) = motivo {
+                return view! { <p class="copia-router-nota">{crate::ui::i18n::traducir(&m, None)}</p> }
+                    .into_any();
+            }
             view! {
                 <div class="copia-router-barra">
                     <button
                         type="button"
                         class="b-sec"
-                        disabled=desactivado
-                        aria-busy=move || accion.pending().get().then_some("true")
+                        aria-busy=move || pendiente.get().then_some("true")
                         on:click=move |_| {
-                            if !accion.pending().get_untracked() {
-                                hecha.set(None);
-                                accion.dispatch(DescargarCopiaRouter {});
+                            if !pendiente.get_untracked() {
+                                pedir.run(());
                             }
                         }
                     >
                         {move || {
-                            if accion.pending().get() {
+                            if pendiente.get() {
                                 t!("copia-router-preparando")
                             } else {
                                 t!("copia-router-descargar")
@@ -143,8 +141,8 @@ pub(crate) fn SeccionCopia() -> impl IntoView {
                         }}
                     </span>
                 </div>
-                {nota}
             }
+            .into_any()
         })
     };
     view! {
@@ -157,6 +155,7 @@ pub(crate) fn SeccionCopia() -> impl IntoView {
             </p>
             <Suspense fallback=|| ()>{barra}</Suspense>
             {error}
+            {move || (dialogo_reauth && reauth.abierto()).then(|| view! { <DialogoReautenticar /> })}
         </section>
     }
 }

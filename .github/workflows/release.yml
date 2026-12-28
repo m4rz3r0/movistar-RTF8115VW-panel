@@ -1,17 +1,15 @@
 # Releases: al subir una etiqueta vX.Y.Z (solo cifras: las únicas versiones;
 # ver deploy/linux/actualizar-release.sh), compila el panel para Linux
 # x86_64 y aarch64 (empaquetados con tools/empaquetar-release.sh) y para
-# FreeBSD x86_64 (con cross, empaquetado con
-# deploy/cross/empaquetar-freebsd.sh), y los publica con SHA256SUMS en la
+# FreeBSD x86_64 (con cross), y los publica con SHA256SUMS en la
 # release de la etiqueta, que pasa a ser la última (latest). Es lo que
-# descargan los actualizadores, con <base> = <repo>/releases:
+# descarga el actualizador de Linux, con <base> = <repo>/releases:
 #   <base>/latest/download/SHA256SUMS
 #   <base>/download/<versión>/routerpanel-<versión>-<objetivo>.tar.gz
 #
 # Atestaciones de procedencia (SLSA, firmadas con Sigstore) de cada archivo:
-# el actualizador de FreeBSD (deploy/freebsd-jail/actualizar.sh) no instala
-# nada de aquí sin comprobar con «gh attestation verify» que viene de este
-# repositorio, de la etiqueta y de este flujo (release.yml).
+# «gh attestation verify» comprueba que viene de este repositorio, de la
+# etiqueta y de este flujo (release.yml).
 #
 # Firma opcional: si el repositorio tiene el secreto MINISIGN_CLAVE_SECRETA
 # (el contenido de una clave secreta de minisign sin contraseña, de
@@ -21,13 +19,11 @@
 # o posterior, así que valen para Debian 12, Ubuntu 22.04 y Raspberry Pi OS
 # de 64 bits (bookworm) en adelante.
 #
-# FreeBSD se compila con cross, como en el PC de compilación (deploy/cross/):
-# un contenedor con el enlazador y la libc de FreeBSD; la web la hace
-# cargo-leptos igual que en Linux. El archivo es el que acepta el buzón del
-# servidor, con COMMIT (el commit de la etiqueta) dentro.
+# FreeBSD se compila con cross (un contenedor con el enlazador y la libc de
+# FreeBSD) y la web, con cargo-leptos, como en paquete.toml. El archivo lleva los
+# mismos ficheros que ese paquete, desde usr/local/, y en
+# share/routerpanel/COMMIT, el commit de la etiqueta.
 #
-# Forgejo Actions también lee esta carpeta, pero la publicación usa gh y la
-# API de GitHub.
 
 name: Release
 
@@ -110,6 +106,10 @@ jobs:
           fi
       - name: Instalar cargo-leptos
         run: cargo install --locked cargo-leptos@0.3.11
+      # cargo-leptos no tiene --locked: este paso falla antes si el
+      # Cargo.lock no está al día.
+      - name: Cargo.lock al día
+        run: cargo metadata --locked --format-version 1 >/dev/null
       # --precompress: el panel sirve el wasm, el JS y el CSS ya comprimidos.
       - name: Compilar
         run: cargo leptos build --release --precompress
@@ -144,28 +144,28 @@ jobs:
       - uses: taiki-e/install-action@5488ac5a951645ce95062214902ac4b6bc1a1037 # v2.87.32
         with:
           tool: cross@0.2.5
-      # La misma versión que el PC de compilación (CARGO_LEPTOS_VERSION).
       - name: Instalar cargo-leptos
-        run: |
-          v=$(sed -n 's/^CARGO_LEPTOS_VERSION=//p' deploy/cross/compilar-freebsd.sh | head -n 1)
-          test -n "$v"
-          cargo install --locked cargo-leptos --version "$v"
-      - name: Compilar (cross)
-        env:
-          LEPTOS_BIN_TARGET_TRIPLE: x86_64-unknown-freebsd
-          LEPTOS_BIN_CARGO_COMMAND: cross
-        run: cargo leptos build --release --precompress
-      # Con el objetivo de FreeBSD, cargo-leptos deja hash.txt junto a la
-      # carpeta del binario; el panel lo busca dentro de site/.
+        run: cargo install --locked cargo-leptos@0.3.11
+      - name: La web
+        run: cargo leptos build --release --precompress --frontend-only --cargo-locked
+      - name: El programa (cross)
+        run: cross build --release --locked --target "$OBJETIVO" -p panel
       - name: Empaquetar
         run: |
-          if [ -f "target/$OBJETIVO/site/hash.txt" ]; then
-            cp "target/$OBJETIVO/site/hash.txt" target/site/hash.txt
-          fi
-          commit=$(git rev-parse 'HEAD^{commit}')
-          SOURCE_DATE_EPOCH=$(git log -1 --format=%ct "$commit") \
-            bash deploy/cross/empaquetar-freebsd.sh "$VERSION" "$commit" \
-            "target/$OBJETIVO/release/panel" target/site . dist
+          raiz=$RUNNER_TEMP/raiz
+          dst=$raiz/usr/local
+          comun=$dst/share/routerpanel
+          install -D "target/$OBJETIVO/release/panel" "$dst/bin/routerpanel"
+          install -D deploy/freebsd-jail/routerpanel.rc "$dst/etc/rc.d/routerpanel"
+          install -D -m 644 deploy/freebsd-jail/newsyslog.conf "$dst/etc/newsyslog.conf.d/routerpanel.conf"
+          install -D -m 644 -t "$comun" LICENSE AVISO-LEGAL.md
+          cp -R target/site "$comun/site"
+          git rev-parse 'HEAD^{commit}' >"$comun/COMMIT"
+          chmod -R u=rwX,go=rX "$raiz"
+          mkdir -p dist
+          tar --sort=name --format=gnu --owner=0 --group=0 --numeric-owner \
+            --mtime="@$(git log -1 --format=%ct)" -C "$raiz" -cf - usr |
+            gzip -n -9 >"dist/routerpanel-$VERSION-$OBJETIVO.tar.gz"
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: routerpanel-x86_64-unknown-freebsd
@@ -225,4 +225,6 @@ jobs:
         run: |
           set -- dist/routerpanel-*.tar.gz dist/SHA256SUMS
           if [ -f dist/SHA256SUMS.minisig ]; then set -- "$@" dist/SHA256SUMS.minisig; fi
-          gh release create "$VERSION" "$@" --verify-tag --latest --title "$VERSION" --generate-notes
+          awk -v v="${VERSION#v}" '/^## / { if (show) exit; show=($2==v); next } show' CHANGELOG.md >"$RUNNER_TEMP/notes.md"
+          test -s "$RUNNER_TEMP/notes.md"
+          gh release create "$VERSION" "$@" --verify-tag --latest --title "Panel para routers Askey $VERSION" --notes-file "$RUNNER_TEMP/notes.md"

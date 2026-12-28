@@ -9,7 +9,6 @@ use crate::elementos::partir_referencia;
 use crate::modelo::{Ajuste, Campo, Tema, TipoCampo};
 use crate::valores::traducir;
 
-/// Identificador válido como trozo de una clave de traducción.
 fn es_nombre(s: &str) -> bool {
     !s.is_empty()
         && s.bytes()

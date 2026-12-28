@@ -115,6 +115,12 @@ fn funcion(md: &mut String, f: &Funcion, m: &Mascara, fixtures: &Path) {
                 );
             }
         }
+        // En otros modelos, cada uno con su prueba.
+        for (modelo, c) in &f.comprobada_en {
+            if let catalogo::Comprobacion::Referencia(r) = c {
+                let _ = writeln!(md, "**Comprobada en el {modelo}:** {r}\n");
+            }
+        }
     }
     if let Some(lp) = &f.lectura_pareada {
         let params: Vec<String> = lp
@@ -153,8 +159,40 @@ fn funcion(md: &mut String, f: &Funcion, m: &Mascara, fixtures: &Path) {
             if let Some(n) = p.ranuras {
                 let _ = write!(t, ", {n} ranuras `{}_0…{}`", p.nombre, n - 1);
             }
+            if p.vacio {
+                t.push_str(", puede ir vacío");
+            }
             if p.tipo != TipoParam::Secret && m.es_secreto(&p.nombre) {
                 t.push_str(" ⚠");
+            }
+            // Cómo va en la web de otro modelo.
+            for (modelo, e) in &p.en {
+                match e {
+                    catalogo::EnModelo::Nombre(n) => {
+                        let _ = write!(t, "; en el {modelo}, `{n}`");
+                    }
+                    catalogo::EnModelo::Detalle(d) => {
+                        let nombre = d.nombre.as_deref().unwrap_or(&p.nombre);
+                        let _ = write!(t, "; en el {modelo}, `{nombre}`");
+                        if d.vacio == Some(false) {
+                            t.push_str(", no puede ir vacío");
+                        }
+                        let valores: Vec<String> = d
+                            .valores
+                            .iter()
+                            .map(|(aqui, alli)| format!("`{aqui}` es `{alli}`"))
+                            .collect();
+                        if !valores.is_empty() {
+                            let _ = write!(t, " ({})", valores.join(", "));
+                        }
+                    }
+                    catalogo::EnModelo::Va(_) => {
+                        let _ = write!(t, "; en el {modelo} no va");
+                    }
+                }
+            }
+            if !p.solo_en.is_empty() {
+                let _ = write!(t, "; solo en {}", p.solo_en.join(", "));
             }
             let op: Vec<String> = p
                 .opciones

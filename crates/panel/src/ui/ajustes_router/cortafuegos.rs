@@ -1,4 +1,6 @@
-//! Cortafuegos en el detalle de su elemento: el editor de filtros y reglas ([`editor::Editor`]) y «No responder al ping desde internet» ([`Cortafuegos`]).
+//! Cortafuegos en el detalle de su elemento: el editor de filtros y reglas
+//! ([`editor::Editor`]) y «No responder al ping desde internet»
+//! ([`Cortafuegos`]).
 //!
 //! El editor enseña los filtros con sus reglas en orden y prepara cada
 //! alta, cambio o baja en el diálogo de revisión; mientras lee (o si no
@@ -7,18 +9,17 @@
 //! diálogo; se deshace desde el aviso del cambio o el Historial. Si no está
 //! disponible (el cortafuegos sin leer, la regla ya puesta o el panel en
 //! solo lectura), el botón sale desactivado con el motivo. Si el servidor
-//! tiene «sin ping» desactivada en este router
-//! ([`crate::validacion_real`]), no sale: solo el editor y una nota de una
-//! línea con el motivo. Va dentro del formulario del detalle: botones
-//! `type="button"`.
+//! tiene «sin ping» desactivada en este router ([`crate::validacion_real`]),
+//! no sale: solo el editor y una nota de una línea con el motivo. Va dentro
+//! del formulario del detalle: botones `type="button"`.
 
 use super::ID_SOLO_LECTURA;
 use super::aviso::Seguimiento;
 use super::rejilla::Pagina;
 use crate::ajustes_router::{AccionPropia, AjusteVista, preparar_sin_ping};
 use crate::t;
-use crate::ui::explorador::texto_error;
 use crate::ui::i18n::traducir;
+use crate::ui::texto_error;
 use crate::validacion_real::{Desactivadas, Funcion3};
 use leptos::{prelude::*, task::spawn_local};
 

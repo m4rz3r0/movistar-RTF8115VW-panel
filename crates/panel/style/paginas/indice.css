@@ -1,0 +1,69 @@
+/* Ajustes: el índice de lo que no es de cada día. */
+.indice {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));
+  gap: var(--esp-6) 48px;
+  align-items: start;
+}
+
+.indice h2 {
+  margin-bottom: var(--esp-2);
+  color: var(--tenue);
+  font-family: var(--fuente-ui);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.indice ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.indice-entrada {
+  display: flex;
+  align-items: center;
+  gap: var(--esp-4);
+  min-height: 64px;
+  text-decoration: none;
+  transition: color 160ms ease;
+}
+
+.indice-entrada .trazo {
+  color: var(--suave);
+  transition: color 160ms ease;
+}
+
+.indice-entrada:hover,
+.indice-entrada:hover .trazo {
+  color: var(--acento-texto);
+}
+
+.indice-entrada:active {
+  scale: 0.98;
+}
+
+.indice-texto {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.indice-titulo {
+  font-size: 16.5px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.indice-detalle {
+  color: var(--suave);
+  font-size: 13.5px;
+}
+
+.indice-sesion {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--esp-3);
+  margin-top: var(--esp-4);
+}

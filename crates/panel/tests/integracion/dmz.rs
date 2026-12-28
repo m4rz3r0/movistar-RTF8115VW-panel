@@ -3,7 +3,7 @@
 //! `desc=DMZ` (la crea natdmz.asp): `puertos.dmz` se queda con ella y
 //! `puertos.reglas` la deja fuera.
 
-use crate::comun::{Panel, PanelPrueba, esperar_final, leer, ok, pagina, variante};
+use crate::comun::{Panel, PanelPrueba, esperar_final, leer, ok, variante};
 use serde_json::{Value, json};
 
 /// El elemento `dmz` de la página de Puertos.
@@ -68,56 +68,21 @@ async fn dmz_activa_avisa() {
     assert!(p.sim.control.writes().is_empty());
 }
 
+/// Una regla guardada pero apagada y una activa con destino 0.0.0.0
+/// producen el mismo estado. Se prueban las dos respuestas del router.
 #[tokio::test]
-async fn pagina_puertos_remite_al_control_parental() {
-    let (p, cookie) = PanelPrueba::nuevo().arrancar_con_gestor().await;
-    let html = pagina(&p, &cookie, "/ajustes/puertos").await;
-    // El menú ya enlaza a Mejoras: se mira dentro de la nota.
-    let nota = html
-        .split_once(r#"class="tema-nota""#)
-        .and_then(|(_, resto)| resto.split_once("</section>"))
-        .map(|(nota, _)| nota)
-        .unwrap_or_else(|| panic!("sin la nota: {html}"));
-    assert!(nota.contains(r#"href="/mejoras""#), "{nota}");
-    assert!(nota.contains("b-txt"), "{nota}");
-    assert!(nota.contains("control parental"), "{nota}");
-    // Con nombre accesible: la sección se nombra con su encabezado.
-    let (antes, despues) = html.split_once(r#"class="tema-nota""#).unwrap();
-    let etiqueta = format!(
-        "{}{}",
-        &antes[antes.rfind('<').unwrap()..],
-        &despues[..despues.find('>').unwrap()]
-    );
-    assert!(etiqueta.starts_with("<section "), "{etiqueta}");
-    assert!(
-        etiqueta.contains(r#"aria-labelledby="tema-nota-titulo""#),
-        "{etiqueta}"
-    );
-    let titulo = nota
-        .split_once(r#"id="tema-nota-titulo""#)
-        .and_then(|(antes, resto)| antes.ends_with("<h2 ").then_some(resto))
-        .unwrap_or_else(|| panic!("sin el h2: {nota}"));
-    assert!(titulo.contains("Control parental</h2>"), "{nota}");
-    // Remite a la opción de DNS familiar de Mejoras.
-    assert!(nota.contains("Elegir el DNS familiar"), "{nota}");
-    // En las demás páginas, no.
-    let html = pagina(&p, &cookie, "/ajustes/wifi").await;
-    assert!(!html.contains(r#"class="tema-nota""#));
-}
-
-/// Una DMZ apagada pero guardada (la instancia con `activa` en falso) no
-/// cuenta como activa: «Desactivada» y sin recomendación.
-#[tokio::test]
-async fn dmz_apagada_guardada_desactivada() {
-    let (p, cookie) = PanelPrueba::nuevo()
-        .capa(&variante("dmz-apagada"))
-        .arrancar_con_gestor()
-        .await;
-    let e = dmz(&p, &cookie).await;
-    assert_eq!(instancias(&e), 1, "{e}");
-    assert_eq!(e["estado"], "apagada", "{e}");
-    assert_eq!(e["texto_estado"], "Desactivada", "{e}");
-    assert!(e["recomendacion"].is_null(), "{e}");
+async fn dmz_sin_destino_activo_no_avisa() {
+    for caso in ["dmz-apagada", "dmz-ip-cero"] {
+        let (p, cookie) = PanelPrueba::nuevo()
+            .capa(&variante(caso))
+            .arrancar_con_gestor()
+            .await;
+        let e = dmz(&p, &cookie).await;
+        assert_eq!(instancias(&e), 1, "{caso}: {e}");
+        assert_eq!(e["estado"], "apagada", "{caso}: {e}");
+        assert_eq!(e["texto_estado"], "Desactivada", "{caso}: {e}");
+        assert!(e["recomendacion"].is_null(), "{caso}: {e}");
+    }
 }
 
 /// Activa, pero la instancia no trae el equipo: el texto habla de «un
@@ -135,22 +100,6 @@ async fn dmz_activa_sin_ip() {
         problema.starts_with("Todo lo que llega de internet va a un dispositivo de tu casa"),
         "{problema}"
     );
-}
-
-/// Marcada encendida pero con el equipo 0.0.0.0 (ninguno) no
-/// manda nada a ningún dispositivo: «Desactivada» y sin recomendación, para
-/// no dar una falsa alarma.
-#[tokio::test]
-async fn dmz_con_ip_cero_no_cuenta_como_activa() {
-    let (p, cookie) = PanelPrueba::nuevo()
-        .capa(&variante("dmz-ip-cero"))
-        .arrancar_con_gestor()
-        .await;
-    let e = dmz(&p, &cookie).await;
-    assert_eq!(instancias(&e), 1, "{e}");
-    assert_eq!(e["texto_estado"], "Desactivada", "{e}");
-    assert_eq!(e["estado"], "apagada", "{e}");
-    assert!(e["recomendacion"].is_null(), "{e}");
 }
 
 /// Con la lectura de la DMZ fallida, «Sin leer»: nunca «Desactivada» ni
@@ -189,7 +138,7 @@ async fn la_dmz_no_sale_entre_las_reglas() {
 async fn confirmar(p: &Panel, cookie: &str, prep: &Value) -> i64 {
     let id = ok(
         p,
-        "confirmar_cambio",
+        "confirm_change",
         json!({ "token": prep["token"], "palabra": null }),
         cookie,
     )
@@ -208,7 +157,7 @@ async fn crear_la_dmz_como_la_web_y_deshacerla() {
     let (p, cookie) = PanelPrueba::nuevo().arrancar_con_gestor().await;
     let prep = ok(
         &p,
-        "preparar_cambio",
+        "prepare_change",
         json!({ "peticion": { "funcion": "cbSetNatPortMapping.dmz", "instancia": null,
                               "valores": [["adm_state", "1"], ["int_ip_addr", "192.168.1.75"],
                                           ["ip_intf_id", "2"]],
@@ -241,7 +190,7 @@ async fn crear_la_dmz_como_la_web_y_deshacerla() {
     assert_eq!(instancias(&e), 1, "{e}");
     assert_eq!(e["texto_estado"], "Activa", "{e}");
 
-    let deshacer = ok(&p, "deshacer", json!({ "change_id": id }), &cookie).await;
+    let deshacer = ok(&p, "undo_change", json!({ "change_id": id }), &cookie).await;
     confirmar(&p, &cookie, &deshacer).await;
     p.state.lecturas.invalidar();
     let e = dmz(&p, &cookie).await;

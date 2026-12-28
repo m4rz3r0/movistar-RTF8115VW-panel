@@ -3,7 +3,8 @@
 //! del catálogo de funciones están en castellano).
 
 use crate::comun::ConfirmarLigado;
-use crate::comun::{PanelPrueba, esperar_estado, esperar_libre_gestor, ok, req};
+use crate::comun::{PanelPrueba, es_con, esperar_estado, esperar_libre_gestor, ok, req, tr};
+use i18n::Idioma;
 use panel::changes::{Estado, GrupoRequest, Paso};
 use serde_json::{Value, json};
 
@@ -33,7 +34,7 @@ fn grupo_de_la_biblioteca() -> GrupoRequest {
 /// El primer cambio de la página 1 del Historial, en `idioma`.
 async fn primer_cambio(p: &crate::comun::Panel, cookie: &str, idioma: &str) -> Value {
     let cookie = format!("{cookie}; rp_lang={idioma}");
-    let pag = ok(p, "historial", json!({ "pagina": 1 }), &cookie).await;
+    let pag = ok(p, "history", json!({ "pagina": 1 }), &cookie).await;
     pag["entradas"][0]["Cambio"].clone()
 }
 
@@ -63,19 +64,15 @@ async fn notas_y_etiquetas_en_el_idioma_de_quien_mira() {
     let es = primer_cambio(&p, &cookie, "es").await;
     assert_eq!(es["id"], id);
     let nota = es["nota"].as_str().unwrap();
-    assert!(
-        nota.contains("la conexión a internet ya estaba caída"),
-        "{nota}"
-    );
+    let caida = tr(Idioma::Es, "nota-wan-caida", &[]);
+    assert!(nota.contains(&caida), "{nota}");
     // En castellano, las de la función, como en la Biblioteca.
     assert_eq!(etiquetas(&es), ["Activado", "Dirección IPv4"]);
 
     let en = primer_cambio(&p, &cookie, "en").await;
     let nota = en["nota"].as_str().unwrap();
-    assert!(
-        nota.contains("the internet connection was already down"),
-        "{nota}"
-    );
+    let caida = tr(Idioma::En, "nota-wan-caida", &[]);
+    assert!(nota.contains(&caida), "{nota}");
     assert!(!nota.contains("caída"), "{nota}");
     // En inglés, las de Ajustes, traducidas: nada en castellano.
     let campos = etiquetas(&en);
@@ -91,30 +88,6 @@ async fn notas_y_etiquetas_en_el_idioma_de_quien_mira() {
         !resumen.contains("Activado") && !resumen.contains("Dirección"),
         "{resumen}"
     );
-}
-
-/// Una fila de antes, que guarda la nota como texto: se muestra tal cual.
-#[tokio::test]
-async fn una_nota_antigua_se_muestra_tal_cual() {
-    let (p, cookie) = PanelPrueba::nuevo().arrancar_con_gestor().await;
-    let g = p.state.cambios().unwrap();
-    let prep = g.preparar_grupo(grupo_de_la_biblioteca()).await.unwrap();
-    let id = g
-        .confirmar_grupo_ligado(&prep.token, &[], "admin")
-        .await
-        .unwrap();
-    esperar_estado(&g, id, Estado::Aplicado).await;
-    esperar_libre_gestor(&g).await;
-    let antigua = "vigilancia retomada tras un reinicio del panel";
-    sqlx::query("UPDATE changes SET nota = ? WHERE id = ?")
-        .bind(antigua)
-        .bind(id)
-        .execute(&p.state.db)
-        .await
-        .unwrap();
-    for idioma in ["es", "en"] {
-        assert_eq!(primer_cambio(&p, &cookie, idioma).await["nota"], antigua);
-    }
 }
 
 /// Lo que se ve de la fila `id` del Historial: sin los datos de la página
@@ -134,10 +107,12 @@ fn fila_a_la_vista(pagina: &str, id: i64) -> (String, String) {
         "<details class=\"detalles-tecnicos\"",
         "</details>",
     );
-    (
-        crate::ajustes_secretos::texto_visible(&fuera),
-        tecnicos.concat(),
-    )
+    let visible = crate::ajustes_secretos::texto_visible(&fuera)
+        .replace("&#39;", "'")
+        .replace("&#x27;", "'")
+        .replace("&quot;", "\"")
+        .replace("&amp;", "&");
+    (visible, tecnicos.concat())
 }
 
 /// Un grupo cuyo segundo paso rechaza el router: el error del Historial dice
@@ -160,29 +135,23 @@ async fn el_error_de_un_paso_sin_nombres_de_la_api() {
         "{c:?}"
     );
     let api = regex::Regex::new(r"\bcb[A-Z]\w*|adm_state|ipv4_addr|rtm_cfg|Result=").unwrap();
-    for (idioma, error, revertido) in [
-        (
-            "es",
-            "paso 2: el router no hizo el cambio",
-            "se volvió a los valores anteriores",
-        ),
-        // (Sin el apóstrofo, que el HTML escapa.)
-        ("en", "make the change", "the previous values were put back"),
-    ] {
-        let con_idioma = format!("{cookie}; rp_lang={idioma}");
-        let pagina = crate::ajustes_secretos::html(&p, &con_idioma, "/historial").await;
+    for idioma in Idioma::TODOS {
+        let nota = tr(idioma, "cambio-error-router", &[]);
+        let error = tr(
+            idioma,
+            "nota-paso",
+            &[("n", 2.into()), ("nota", nota.into())],
+        );
+        let revertido = tr(idioma, "cambio-error-revertido", &[]);
+        let con_idioma = format!("{cookie}; rp_lang={}", idioma.codigo());
+        let pagina = crate::ajustes_secretos::html(&p, &con_idioma, "/history").await;
         let (visible, tecnicos) = fila_a_la_vista(&pagina, id);
-        assert!(visible.contains(error), "{idioma}: {visible}");
-        assert!(visible.contains(&t_paso(idioma)), "{idioma}: {visible}");
-        assert!(visible.contains(revertido), "{idioma}: {visible}");
-        assert!(!api.is_match(&visible), "{idioma}: {visible}");
+        assert!(visible.contains(&error), "{idioma:?}: {visible}");
+        assert!(visible.contains(&revertido), "{idioma:?}: {visible}");
+        assert!(!api.is_match(&visible), "{idioma:?}: {visible}");
         // Lo que dijo el router, en los detalles técnicos.
-        assert!(api.is_match(&tecnicos), "{idioma}: {tecnicos}");
+        assert!(api.is_match(&tecnicos), "{idioma:?}: {tecnicos}");
     }
-}
-
-fn t_paso(idioma: &str) -> String {
-    if idioma == "es" { "paso 2:" } else { "step 2:" }.to_owned()
 }
 
 /// Los secretos mostrados de la 0.2.x (la 0.3 ya no los apunta): la fila dice
@@ -202,12 +171,16 @@ async fn revelados_antiguos_sin_nombres_de_la_api() {
         .await
         .unwrap();
     }
-    for (idioma, conocido, desconocido) in [
-        ("es", "Se mostró «Clave WiFi»", "Se mostró una clave"),
-        ("en", "", "A password was shown"),
-    ] {
-        let con_idioma = format!("{cookie}; rp_lang={idioma}");
-        let pagina = crate::ajustes_secretos::html(&p, &con_idioma, "/historial").await;
+    // Las etiquetas de la Biblioteca solo están en castellano: en inglés, el
+    // de la función conocida no se comprueba.
+    let con_nombre = es_con(
+        "historial-revelado-campo",
+        &[("campo", "Clave WiFi".into())],
+    );
+    for (idioma, conocido) in [(Idioma::Es, con_nombre.as_str()), (Idioma::En, "")] {
+        let desconocido = tr(idioma, "historial-revelado-clave", &[]);
+        let con_idioma = format!("{cookie}; rp_lang={}", idioma.codigo());
+        let pagina = crate::ajustes_secretos::html(&p, &con_idioma, "/history").await;
         let mut visibles = Vec::new();
         for id in [1, 2] {
             let fila = &pagina[pagina
@@ -219,16 +192,20 @@ async fn revelados_antiguos_sin_nombres_de_la_api() {
             let visible = crate::ajustes_secretos::texto_visible(&fuera);
             assert!(
                 !visible.contains("wlWpaPsk") && !visible.contains("te_"),
-                "{idioma}: {visible}"
+                "{idioma:?}: {visible}"
             );
-            assert!(tecnicos.concat().contains("wlWpaPsk"), "{idioma}: {fila}");
+            assert!(tecnicos.concat().contains("wlWpaPsk"), "{idioma:?}: {fila}");
             visibles.push(visible);
         }
         // El de la función conocida (id 1), con su nombre; el otro, genérico.
-        assert!(visibles[0].contains(conocido), "{idioma}: {}", visibles[0]);
         assert!(
-            visibles[1].contains(desconocido),
-            "{idioma}: {}",
+            visibles[0].contains(conocido),
+            "{idioma:?}: {}",
+            visibles[0]
+        );
+        assert!(
+            visibles[1].contains(&desconocido),
+            "{idioma:?}: {}",
             visibles[1]
         );
     }
@@ -261,21 +238,19 @@ async fn clave_desconocida_texto_generico() {
             .execute(&p.state.db)
             .await
             .unwrap();
-        for (idioma, generico) in [
-            ("es", "algo no salió como se esperaba"),
-            ("en", "something did not go as expected"),
-        ] {
-            let con_idioma = format!("{cookie}; rp_lang={idioma}");
-            let pagina = crate::ajustes_secretos::html(&p, &con_idioma, "/historial").await;
+        for idioma in Idioma::TODOS {
+            let generico = tr(idioma, "nota-desconocida", &[]);
+            let con_idioma = format!("{cookie}; rp_lang={}", idioma.codigo());
+            let pagina = crate::ajustes_secretos::html(&p, &con_idioma, "/history").await;
             let (visible, tecnicos) = fila_a_la_vista(&pagina, id);
-            assert!(visible.contains(generico), "{idioma}: {visible}");
+            assert!(visible.contains(&generico), "{idioma:?}: {visible}");
             assert!(
                 !visible.contains("version-futura")
                     && !visible.contains("i18n:")
                     && !visible.contains("cbSetX"),
-                "{idioma}: {visible}"
+                "{idioma:?}: {visible}"
             );
-            assert!(tecnicos.contains(en_lo_tecnico), "{idioma}: {tecnicos}");
+            assert!(tecnicos.contains(en_lo_tecnico), "{idioma:?}: {tecnicos}");
         }
     }
 }

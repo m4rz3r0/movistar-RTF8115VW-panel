@@ -89,7 +89,7 @@ async fn pagina_de_login_es_publica() {
 #[tokio::test]
 async fn server_fn_sin_sesion_401() {
     let p = PanelPrueba::nuevo().arrancar().await;
-    let resp = send(&p.app, post_form("/api/quien_soy", "", "127.0.0.1")).await;
+    let resp = send(&p.app, post_form("/api/whoami", "", "127.0.0.1")).await;
     assert_eq!(resp.status(), 401);
 }
 
@@ -97,7 +97,7 @@ async fn server_fn_sin_sesion_401() {
 async fn quien_soy_con_sesion() {
     let p = PanelPrueba::nuevo().arrancar().await;
     let cookie = sesion(&p).await;
-    let mut req = post_form("/api/quien_soy", "", "127.0.0.1");
+    let mut req = post_form("/api/whoami", "", "127.0.0.1");
     req.headers_mut().insert("cookie", cookie.parse().unwrap());
     let resp = send(&p.app, req).await;
     assert_eq!(resp.status(), 200);

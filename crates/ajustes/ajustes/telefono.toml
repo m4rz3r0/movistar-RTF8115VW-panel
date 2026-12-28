@@ -252,10 +252,9 @@ tipo = "booleano"
 textos_valor = true
 solo_lectura = "ajuste-telefono-fisico-motivo"
 
-# Elementos de la pestaña (spec §5.1). Sin interruptor ni acciones en la
-# línea: guardarla reenvía su contraseña, que el router no deja leer, y
-# solo el detalle la pide. El teléfono por internet y el paso directo del
-# fax, sí.
+# Sin interruptor ni acciones en la línea: guardarla reenvía su contraseña,
+# que el router no deja leer, y solo el detalle la pide. El teléfono por
+# internet y el paso directo del fax, sí.
 [[elemento]]
 id = "linea"
 tema = "telefono"
@@ -292,8 +291,8 @@ icono = "fax"
 datos = ["telefono.fisico.fax", "telefono.fisico.modem", "telefono.fisico.puerto"]
 estado = "derivado:estado_paso_directo"
 
-# Acciones (spec §5.5): el teléfono por internet, de un clic para lo
-# marcado (apagarlo avisa de su efecto en la revisión).
+# El teléfono por internet, de un clic para lo marcado (apagarlo avisa de su
+# efecto en la revisión).
 [[accion]]
 id = "encender_voz"
 tema = "telefono"

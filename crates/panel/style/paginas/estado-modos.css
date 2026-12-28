@@ -1,14 +1,6 @@
 /* Modos de visualización de Estado (gráfica, texto) y sus opciones. */
 /* ------------------------------------------------ Modos de visualización */
 
-.selector-vista {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: var(--esp-1);
-  max-width: 100%;
-}
-
 /* «Gráfica»: cada gráfico a todo el ancho. */
 .rejilla-estado.una-columna {
   grid-template-columns: minmax(0, 1fr);
@@ -45,7 +37,6 @@
   margin: 0;
   padding: var(--esp-4);
   background: var(--sup);
-  border: 1px solid var(--borde);
   border-radius: var(--radio);
 }
 

@@ -7,7 +7,7 @@ use super::*;
 /// Reglas de `leer_tema` como `(id, nombre, protocolo, externo_desde,
 /// destino)`.
 async fn reglas_del_tema(p: &Panel, cookie: &str) -> Vec<[String; 5]> {
-    let tema = ok(p, "leer_tema", json!({ "tema": "puertos" }), cookie).await;
+    let tema = ok(p, "get_topic", json!({ "tema": "puertos" }), cookie).await;
     let a = crate::comun::ajustes_de(&tema)
         .into_iter()
         .find(|a| a["id"] == "puertos.reglas")
@@ -54,7 +54,7 @@ async fn preparar_regla(
 ) -> (u16, String) {
     llamar(
         p,
-        "preparar_ajuste",
+        "prepare_setting",
         json!({ "p": {
             "ajuste": "puertos.reglas",
             "instancia": instancia,
@@ -79,6 +79,23 @@ fn nueva(protocolo: &str, puerto: &str) -> Value {
         "interno_hasta": puerto,
         "activa": "true",
     })
+}
+
+/// El 400 de una regla que abre un puerto ya abierto.
+fn solapa() -> String {
+    de_campo(
+        "ajuste-puertos-reglas-externo_desde",
+        &es("ajuste-puertos-reglas-error-solapa"),
+    )
+}
+
+/// El 400 de una regla hacia una IP que no es de la red de casa.
+fn fuera_de_la_red() -> String {
+    let motivo = es_con(
+        "ajuste-puertos-reglas-error-fuera",
+        &[("router", "192.168.1.1".into())],
+    );
+    de_campo("ajuste-puertos-reglas-destino", &motivo)
 }
 
 /// Lo que identifica la regla 0 de las fixtures (8080 TCP a .75).
@@ -141,55 +158,23 @@ async fn abrir_puerto_en_ambos_es_un_grupo_y_un_deshacer() {
     assert_eq!(reglas_del_tema(&p, &cookie).await, antes);
 }
 
-/// Una regla que abre un puerto que ya abre otra con el mismo protocolo no
-/// se prepara (400, junto al campo y en el idioma) y no escribe nada. Con
-/// el otro protocolo, sí.
+/// Una regla que no vale no se prepara: 400 con el motivo junto a la
+/// etiqueta del campo, y nada escrito. Los motivos de `validar_regla` se
+/// prueban en `validar_puertos.rs`; aquí, uno de ellos y la regla nueva sin
+/// destino, que solo comprueba el servidor.
 #[tokio::test]
 async fn regla_solapada_da_400() {
     let (p, cookie) = PanelPrueba::nuevo().arrancar_con_gestor().await;
-    for protocolo in ["tcp", "ambos"] {
-        let (status, body) = preparar_regla(
-            &p,
-            &cookie,
-            None,
-            false,
-            nueva(protocolo, "8080"),
-            json!({}),
-        )
-        .await;
-        assert_eq!(status, 400, "{protocolo}: {body}");
-        assert!(body.contains("ya está abierto"), "{body}");
-    }
-    let en = format!("{cookie}; rp_lang=en");
     let (status, body) =
-        preparar_regla(&p, &en, None, false, nueva("tcp", "8080"), json!({})).await;
+        preparar_regla(&p, &cookie, None, false, nueva("tcp", "8080"), json!({})).await;
     assert_eq!(status, 400, "{body}");
-    assert!(body.contains("already open"), "{body}");
-    // Fuera de la red y rango al revés.
-    let mut fuera = nueva("tcp", "9000");
-    fuera["destino"] = json!("192.0.2.10");
-    let (status, body) = preparar_regla(&p, &cookie, None, false, fuera, json!({})).await;
-    assert_eq!(status, 400, "{body}");
-    assert!(
-        body.contains("no es la de un dispositivo de tu red"),
-        "{body}"
-    );
-    let mut al_reves = nueva("tcp", "9000");
-    al_reves["externo_hasta"] = json!("8990");
-    al_reves["interno_hasta"] = json!("8990");
-    let (status, body) = preparar_regla(&p, &cookie, None, false, al_reves, json!({})).await;
-    assert_eq!(status, 400, "{body}");
-    assert!(body.contains("menor"), "{body}");
-    // A una nueva no le puede faltar el destino.
+    let motivo = solapa();
+    assert!(body.contains(&motivo), "{motivo}: {body}");
     let mut sin_destino = nueva("tcp", "9000");
     sin_destino.as_object_mut().unwrap().remove("destino");
     let (status, body) = preparar_regla(&p, &cookie, None, false, sin_destino, json!({})).await;
     assert_eq!(status, 400, "{body}");
     assert!(p.sim.control.writes().is_empty());
-    // Con UDP no choca.
-    let (status, body) =
-        preparar_regla(&p, &cookie, None, false, nueva("udp", "8080"), json!({})).await;
-    assert_eq!(status, 200, "{body}");
 }
 
 /// Editar o borrar una regla exige lo que la identifica (protocolo, puerto
@@ -227,7 +212,8 @@ async fn editar_o_borrar_regla_con_esperados() {
         )
         .await;
         assert_eq!(status, 409, "otra, borrar={borrar}: {body}");
-        assert!(body.contains("ha cambiado"), "{body}");
+        let motivo = es("ajuste-puertos-reglas-error-cambiada");
+        assert!(body.contains(&motivo), "{body}");
     }
     let (status, body) = preparar_regla(
         &p,
@@ -260,8 +246,6 @@ async fn editar_o_borrar_regla_con_esperados() {
     assert_eq!(status, 200, "{body}");
 }
 
-// ------------------------------------------- ronda de corrección 1
-
 /// «TCP y UDP» con la segunda escritura fallida: el gestor revierte la
 /// primera (borra la regla TCP recién creada) y el grupo queda fallido; la
 /// lista vuelve a ser la de antes.
@@ -276,7 +260,7 @@ async fn ambos_con_la_segunda_escritura_fallida_no_deja_nada() {
     p.sim.control.fail_write_n(2);
     let (status, body) = llamar(
         &p,
-        "confirmar_ajuste",
+        "confirm_setting",
         json!({ "token": g["token"], "desmarcados": [] }),
         Some(&cookie),
     )
@@ -316,7 +300,7 @@ async fn editar_regla_valida_con_lo_del_router() {
     )
     .await;
     assert_eq!(status, 400, "{body}");
-    assert!(body.contains("ya está abierto"), "{body}");
+    assert!(body.contains(&solapa()), "{body}");
     let (status, body) = preparar_regla(
         &p,
         &cookie,
@@ -327,10 +311,7 @@ async fn editar_regla_valida_con_lo_del_router() {
     )
     .await;
     assert_eq!(status, 400, "{body}");
-    assert!(
-        body.contains("no es la de un dispositivo de tu red"),
-        "{body}"
-    );
+    assert!(body.contains(&fuera_de_la_red()), "{body}");
     assert_eq!(p.sim.control.writes().len(), escritas);
     let (status, body) = preparar_regla(
         &p,
@@ -367,7 +348,7 @@ async fn protocolo_desconocido_solapa_con_los_dos() {
         )
         .await;
         assert_eq!(status, 400, "{protocolo}: {body}");
-        assert!(body.contains("ya está abierto"), "{body}");
+        assert!(body.contains(&solapa()), "{body}");
     }
     let (status, body) =
         preparar_regla(&p, &cookie, None, false, nueva("udp", "8081"), json!({})).await;
@@ -407,4 +388,261 @@ async fn ambos_con_un_titulo_por_paso() {
     let (_, body) = preparar_regla(&p, &cookie, None, false, nueva("tcp", "9000"), json!({})).await;
     let g: Value = serde_json::from_str(&body).unwrap();
     assert_eq!(g["pasos"][0]["titulo"], Value::Null, "{g}");
+}
+
+/// El RTF8316VW cambia por su cuenta la IP de destino de una regla (la
+/// lleva por la MAC del dispositivo): ahí la regla se reconoce por lo que
+/// abre, y un destino distinto del que vio la página no impide editarla ni
+/// borrarla. En el RTF8115VW, sí (409).
+#[tokio::test]
+async fn en_el_8316_el_destino_no_identifica_la_regla() {
+    let (p, cookie) = PanelPrueba::nuevo().arrancar_con_gestor().await;
+    let movida = json!({ "protocolo": "tcp", "externo_desde": "8080", "destino": "192.168.1.62" });
+    let (status, body) = preparar_regla(
+        &p,
+        &cookie,
+        Some("0"),
+        false,
+        json!({ "activa": "false" }),
+        movida.clone(),
+    )
+    .await;
+    assert_eq!(status, 409, "RTF8115VW: {body}");
+    p.state.catalogo.fijar_modelo("RTF8316VW");
+    for borrar in [false, true] {
+        let valores = if borrar {
+            json!({})
+        } else {
+            json!({ "activa": "false" })
+        };
+        let (status, body) =
+            preparar_regla(&p, &cookie, Some("0"), borrar, valores, movida.clone()).await;
+        assert_eq!(status, 200, "RTF8316VW, borrar={borrar}: {body}");
+    }
+    // Otro puerto sigue siendo otra regla.
+    let (status, body) = preparar_regla(
+        &p,
+        &cookie,
+        Some("0"),
+        true,
+        json!({}),
+        json!({ "protocolo": "tcp", "externo_desde": "8081", "destino": "192.168.1.75" }),
+    )
+    .await;
+    assert_eq!(status, 409, "{body}");
+    assert!(p.sim.control.writes().is_empty());
+}
+
+/// Parámetros de la última escritura de `funcion` en el simulador.
+fn ultima(p: &Panel, funcion: &str) -> Vec<(String, String)> {
+    p.sim
+        .control
+        .writes()
+        .into_iter()
+        .rev()
+        .find(|(f, _)| f == funcion)
+        .map(|(_, ps)| ps)
+        .unwrap_or_else(|| panic!("ninguna escritura de {funcion}"))
+}
+
+fn de<'a>(ps: &'a [(String, String)], k: &str) -> Option<&'a str> {
+    ps.iter().find(|(n, _)| n == k).map(|(_, v)| v.as_str())
+}
+
+/// Una regla nueva va como la manda la web del router: con la interfaz de
+/// internet (`ip_intf_id`; sin ella el router la guarda, pero no la aplica)
+/// y, con un solo puerto, los dos «hasta» a 0. Con un rango, el rango.
+#[tokio::test]
+async fn regla_nueva_con_interfaz_de_internet_y_un_solo_puerto_como_la_web() {
+    let (p, cookie) = PanelPrueba::nuevo().arrancar_con_gestor().await;
+    let (status, body) =
+        preparar_regla(&p, &cookie, None, false, nueva("tcp", "9000"), json!({})).await;
+    assert_eq!(status, 200, "{body}");
+    // En el resumen, el «hasta» es el mismo puerto, no un 0.
+    let g: Value = serde_json::from_str(&body).unwrap();
+    let hasta = g["pasos"][0]["campos"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["campo"] == "ajuste-puertos-reglas-externo_hasta")
+        .unwrap_or_else(|| panic!("sin el hasta: {g}"));
+    assert_eq!(hasta["despues"], "9000", "{hasta}");
+    aplicar_ajuste(&p, &cookie, &g).await;
+    let ps = ultima(&p, "cbSetNatPortMapping");
+    assert_eq!(de(&ps, "ip_intf_id"), Some("2"), "{ps:?}");
+    assert_eq!(de(&ps, "ext_l4_port_min_value"), Some("9000"), "{ps:?}");
+    assert_eq!(de(&ps, "ext_l4_port_max_value"), Some("0"), "{ps:?}");
+    assert_eq!(de(&ps, "int_l4_port_max_value"), Some("0"), "{ps:?}");
+    // En la lista se ve como un solo puerto.
+    let reglas = reglas_del_tema(&p, &cookie).await;
+    assert!(reglas.iter().any(|r| r[3] == "9000"), "{reglas:?}");
+
+    let mut rango = nueva("udp", "27015");
+    rango["externo_hasta"] = json!("27030");
+    rango["interno_hasta"] = json!("27030");
+    let (status, body) = preparar_regla(&p, &cookie, None, false, rango, json!({})).await;
+    assert_eq!(status, 200, "{body}");
+    aplicar_ajuste(&p, &cookie, &serde_json::from_str(&body).unwrap()).await;
+    let ps = ultima(&p, "cbSetNatPortMapping");
+    assert_eq!(de(&ps, "ext_l4_port_max_value"), Some("27030"), "{ps:?}");
+    assert_eq!(de(&ps, "int_l4_port_max_value"), Some("27030"), "{ps:?}");
+}
+
+/// Una regla sin interfaz de internet (`ip_intf_id` -1, como las que creaba
+/// antes el panel) sale en la lista como «No se aplica» si está activada; al
+/// editarla, el panel le pone la interfaz. Una que la tiene no se toca.
+#[tokio::test]
+async fn regla_sin_interfaz_se_avisa_y_se_arregla_al_editarla() {
+    let (p, cookie) = PanelPrueba::nuevo().arrancar_con_gestor().await;
+    p.state
+        .hgu
+        .write(
+            "natportmap.asp",
+            "cbSetNatPortMapping",
+            &[
+                ("nat_port_mapping_id", "0"),
+                ("ip_intf_id", "-1"),
+                ("opr_status", "3"),
+            ],
+        )
+        .await
+        .unwrap();
+    p.state.lecturas.invalidar();
+    let pagina = crate::comun::leer(&p, &cookie, "puertos").await;
+    let regla = pagina["elementos"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .flat_map(|e| e["ajustes"].as_array().unwrap())
+        .filter(|a| a["id"] == "puertos.reglas")
+        .flat_map(|a| a["instancias"].as_array().unwrap())
+        .find(|i| i["id"] == "0")
+        .unwrap_or_else(|| panic!("sin la regla 0: {pagina}"));
+    let en_marcha = regla["campos"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["id"] == "en_marcha")
+        .unwrap_or_else(|| panic!("sin en_marcha: {regla}"));
+    assert_eq!(
+        en_marcha["valor"],
+        json!({ "Opcion": "no_aplicada" }),
+        "{en_marcha}"
+    );
+
+    let (status, body) = preparar_regla(
+        &p,
+        &cookie,
+        Some("0"),
+        false,
+        json!({ "destino": "192.168.1.62" }),
+        esperados_0(),
+    )
+    .await;
+    assert_eq!(status, 200, "{body}");
+    aplicar_ajuste(&p, &cookie, &serde_json::from_str(&body).unwrap()).await;
+    let ps = ultima(&p, "cbSetNatPortMapping");
+    assert_eq!(de(&ps, "ip_intf_id"), Some("2"), "{ps:?}");
+
+    // Ya con su interfaz, editarla no la cambia (va la leída).
+    let (status, body) = preparar_regla(
+        &p,
+        &cookie,
+        Some("0"),
+        false,
+        json!({ "activa": "false" }),
+        json!({ "protocolo": "tcp", "externo_desde": "8080", "destino": "192.168.1.62" }),
+    )
+    .await;
+    assert_eq!(status, 200, "{body}");
+    let g: Value = serde_json::from_str(&body).unwrap();
+    assert!(!g.to_string().contains("ip_intf_id"), "{g}");
+}
+
+/// Una regla de un solo puerto guardada como la web (el «hasta» a 0) es ese
+/// puerto: otra que lo abre choca con ella.
+#[tokio::test]
+async fn hasta_cero_es_un_solo_puerto_al_comprobar_solapes() {
+    let (p, cookie) = PanelPrueba::nuevo().arrancar_con_gestor().await;
+    p.state
+        .hgu
+        .write(
+            "natportmap.asp",
+            "cbSetNatPortMapping",
+            &[
+                ("nat_port_mapping_id", "0"),
+                ("ext_l4_port_max_value", "0"),
+                ("int_l4_port_max_value", "0"),
+            ],
+        )
+        .await
+        .unwrap();
+    p.state.lecturas.invalidar();
+    let (status, body) =
+        preparar_regla(&p, &cookie, None, false, nueva("tcp", "8080"), json!({})).await;
+    assert_eq!(status, 400, "{body}");
+    // Y se lee como «8080», no «8080–0».
+    let reglas = reglas_del_tema(&p, &cookie).await;
+    assert!(reglas.iter().any(|r| r[3] == "8080"), "{reglas:?}");
+}
+
+/// En el RTF8316VW (su web no manda el nombre de una regla) el nombre no es
+/// obligatorio, no viaja y la página lo da como dato que no se guarda.
+#[tokio::test]
+async fn en_el_8316_la_regla_no_pide_nombre() {
+    let (p, cookie) = PanelPrueba::nuevo().arrancar_con_gestor().await;
+    p.state.catalogo.fijar_modelo("RTF8316VW");
+    let mut sin_nombre = nueva("tcp", "9001");
+    sin_nombre.as_object_mut().unwrap().remove("nombre");
+    let (status, body) = preparar_regla(&p, &cookie, None, false, sin_nombre, json!({})).await;
+    assert_eq!(status, 200, "{body}");
+    aplicar_ajuste(&p, &cookie, &serde_json::from_str(&body).unwrap()).await;
+    let ps = ultima(&p, "cbSetNatPortMapping");
+    assert_eq!(de(&ps, "desc"), None, "{ps:?}");
+    let pagina = crate::comun::leer(&p, &cookie, "puertos").await;
+    assert!(
+        pagina
+            .to_string()
+            .contains("campo-no-lo-guarda-este-router"),
+        "{pagina}"
+    );
+}
+
+/// Activar una regla que el router guarda pero no aplica (`opr_status` 3)
+/// no queda «Aplicado»: el router no muestra el cambio, y se dice por qué.
+#[tokio::test]
+async fn regla_activada_que_el_router_no_aplica_no_queda_aplicada() {
+    let (p, cookie) = PanelPrueba::nuevo().arrancar_con_gestor().await;
+    p.state
+        .hgu
+        .write(
+            "natportmap.asp",
+            "cbSetNatPortMapping",
+            &[
+                ("nat_port_mapping_id", "0"),
+                ("adm_state", "0"),
+                ("ip_intf_id", "-1"),
+            ],
+        )
+        .await
+        .unwrap();
+    p.state.lecturas.invalidar();
+    let prep = ok(
+        &p,
+        "prepare_change",
+        json!({ "peticion": { "funcion": "cbSetNatPortMapping", "instancia": "0",
+            "valores": [["adm_state", "1"]], "borrar": false } }),
+        &cookie,
+    )
+    .await;
+    let (status, body) = llamar(
+        &p,
+        "confirm_change",
+        json!({ "token": prep["token"], "palabra": null }),
+        Some(&cookie),
+    )
+    .await;
+    assert_eq!(status, 502, "{body}");
+    let motivo = es("motivo-regla-no-aplicada");
+    assert!(body.contains(&motivo), "{body}");
 }

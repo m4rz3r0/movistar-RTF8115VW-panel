@@ -1,4 +1,5 @@
-//! Página Mejoras (`/mejoras`): los lotes de ajustes recomendados, cada uno en su tarjeta.
+//! Página Mejoras (`/improvements`): los lotes de ajustes recomendados, cada
+//! uno en su tarjeta.
 //!
 //! Una sola lectura ([`leer_mejoras`]) da los lotes con el estado de cada
 //! paso. Mientras lee, los esqueletos de las tarjetas; «Volver a leer» pide
@@ -15,8 +16,8 @@ mod tarjeta;
 use crate::ajustes_router::{OpcionesLote, ProveedorVista, leer_mejoras, preparar_lote};
 use crate::t;
 use crate::ui::ajustes_router::{AvisoCambio, Borradores, Seguimiento, Seleccion};
-use crate::ui::explorador::texto_error;
 use crate::ui::layout::CuentaMejoras;
+use crate::ui::texto_error;
 use crate::ui::{Estado, IconoEstado};
 use leptos::{prelude::*, task::spawn_local};
 use revision::SelectorDns;
@@ -41,7 +42,7 @@ fn esqueleto() -> impl IntoView {
     }
 }
 
-/// `/mejoras`.
+/// `/improvements`.
 #[component]
 pub fn PaginaMejoras() -> impl IntoView {
     // «Volver a leer»: la próxima lectura no sale de la caché del servidor.
@@ -111,18 +112,14 @@ pub fn PaginaMejoras() -> impl IntoView {
         });
     });
     view! {
-        <header class="pagina-cabecera">
-            <div>
-                <h1>{t!("mejoras-titulo")}</h1>
-                <p class="pagina-sub">{t!("mejoras-desc")}</p>
-            </div>
-        </header>
+        <crate::ui::indice::Cabecera titulo=t!("mejoras-titulo") />
         <AvisoCambio />
         <Transition fallback=esqueleto>
             {move || Suspend::new(async move {
                 match datos.await {
                     Ok(m) => {
                         let solo_lectura = m.solo_lectura;
+                        let web_router = m.web_router;
                         let tarjetas = m
                             .lotes
                             .into_iter()
@@ -142,6 +139,7 @@ pub fn PaginaMejoras() -> impl IntoView {
                                     <TarjetaLote
                                         lote
                                         solo_lectura
+                                        web_router=web_router.clone()
                                         al_revisar
                                         volver_a_leer
                                         preparando

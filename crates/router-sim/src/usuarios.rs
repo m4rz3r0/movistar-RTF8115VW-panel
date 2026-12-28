@@ -1,17 +1,8 @@
-//! Usuarios de la web del router simulado: la tabla, su lista, el alta, la baja, el cambio de otro usuario y los inicios de sesión.
-//!
-//! Como el router real (`js/user_profile.js`): `cbAddUser` lleva `rqUser`,
-//! `rqPwd` y `rqGroup` en claro; `cbDeleteUser`, `rqDelList` con los
-//! nombres seguidos de `:`; `cbModifyPwdOther`, `rqUser`, `rqNPwd` y
-//! `rqGroup` en claro. Un error responde `Result=1` con un `<Msg>`.
-//!
-//! El simulador no protege a nadie: deja borrar o cambiar a cualquiera,
-//! también a su propio usuario o al del operador. Las guardas son del panel.
+//! Usuarios de la web del router simulado: la tabla, su lista y los inicios
+//! de sesión.
 
 use crate::estado::FixtureKey;
-use crate::http::param;
-use crate::xml::{leaf, response, result_node};
-use hgu::fmt::nombres_de_baja;
+use crate::xml::leaf;
 use hgu::xml::XmlNode;
 use std::collections::HashMap;
 
@@ -89,72 +80,4 @@ pub(crate) fn entra(usuarios: &[Usuario], nombre: &str, contrasena: &str) -> boo
     usuarios
         .iter()
         .any(|u| u.nombre == nombre && u.contrasena == contrasena)
-}
-
-/// ¿Es `name` una escritura de usuarios ([`escribir`])?
-pub(crate) fn es_suya(name: &str) -> bool {
-    [
-        hgu::fmt::ALTA_USUARIO,
-        hgu::fmt::BAJA_USUARIO,
-        hgu::fmt::CAMBIO_OTRO,
-    ]
-    .contains(&name)
-}
-
-/// Aplica la escritura de usuarios `name` con los parámetros `p` (sin
-/// `sessionKey`). Devuelve la respuesta del router.
-pub(crate) fn escribir(usuarios: &mut Vec<Usuario>, name: &str, p: &[(String, String)]) -> String {
-    let r = match name {
-        hgu::fmt::ALTA_USUARIO => alta(usuarios, p),
-        hgu::fmt::BAJA_USUARIO => baja(usuarios, p),
-        _ => cambio_otro(usuarios, p),
-    };
-    match r {
-        Ok(()) => response(&result_node(name, Vec::new(), "0", "")),
-        Err(msg) => response(&result_node(name, vec![leaf("Msg", msg)], "1", "")),
-    }
-}
-
-fn falta<'a>(p: &'a [(String, String)], k: &'static str) -> Result<&'a str, &'static str> {
-    param(p, k).filter(|v| !v.is_empty()).ok_or("faltan datos")
-}
-
-fn alta(usuarios: &mut Vec<Usuario>, p: &[(String, String)]) -> Result<(), &'static str> {
-    let nombre = falta(p, "rqUser")?;
-    let contrasena = falta(p, "rqPwd")?;
-    let grupo = falta(p, "rqGroup")?;
-    if usuarios.iter().any(|u| u.nombre == nombre) {
-        return Err("el usuario ya existe");
-    }
-    usuarios.push(Usuario {
-        nombre: nombre.to_owned(),
-        contrasena: contrasena.to_owned(),
-        grupo: grupo.to_owned(),
-    });
-    Ok(())
-}
-
-fn baja(usuarios: &mut Vec<Usuario>, p: &[(String, String)]) -> Result<(), &'static str> {
-    let nombres = nombres_de_baja(falta(p, "rqDelList")?);
-    if nombres
-        .iter()
-        .any(|n| !usuarios.iter().any(|u| u.nombre == *n))
-    {
-        return Err("el usuario no existe");
-    }
-    usuarios.retain(|u| !nombres.contains(&u.nombre.as_str()));
-    Ok(())
-}
-
-fn cambio_otro(usuarios: &mut [Usuario], p: &[(String, String)]) -> Result<(), &'static str> {
-    let nombre = falta(p, "rqUser")?;
-    let nueva = falta(p, "rqNPwd")?;
-    let grupo = falta(p, "rqGroup")?;
-    let u = usuarios
-        .iter_mut()
-        .find(|u| u.nombre == nombre)
-        .ok_or("el usuario no existe")?;
-    u.contrasena = nueva.to_owned();
-    u.grupo = grupo.to_owned();
-    Ok(())
 }

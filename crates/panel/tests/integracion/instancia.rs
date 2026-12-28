@@ -2,7 +2,7 @@
 //! la base de datos, su importación desde el entorno y el arranque sin
 //! router configurado.
 
-use crate::comun::{Panel, PanelPrueba, body_text, esperar_hasta, get, get_con_cookie, sesion};
+use crate::comun::{Panel, PanelPrueba, body_text, esperar_hasta, get, sesion};
 use panel::{
     config::Config,
     crypto::HistoryKey,
@@ -106,7 +106,7 @@ async fn ajustes_de_la_instancia() {
     instancia::escribir(&pool, claves::IDIOMA, &json!("es"))
         .await
         .unwrap();
-    instancia::escribir(&pool, claves::DNS_PREFERIDOS, &json!(["9.9.9.9"]))
+    instancia::escribir(&pool, claves::ZONA_HORARIA, &json!("UTC"))
         .await
         .unwrap();
     instancia::escribir(&pool, claves::IDIOMA, &json!("en"))
@@ -117,8 +117,8 @@ async fn ajustes_de_la_instancia() {
         Some(json!("en"))
     );
     assert_eq!(
-        instancia::leer(&pool, claves::DNS_PREFERIDOS).await,
-        Some(json!(["9.9.9.9"]))
+        instancia::leer(&pool, claves::ZONA_HORARIA).await,
+        Some(json!("UTC"))
     );
 }
 
@@ -231,7 +231,7 @@ async fn sin_router() -> Panel {
 async fn sin_credenciales_queda_sin_configurar() {
     let p = sin_router().await;
     assert!(!p.state.hgu.configurado());
-    let body: Value = serde_json::from_str(&body_text(get(&p.app, "/salud").await).await).unwrap();
+    let body: Value = serde_json::from_str(&body_text(get(&p.app, "/health").await).await).unwrap();
     assert_eq!(body["ok"], true);
     assert_eq!(body["router"], "sin_configurar");
 }
@@ -262,19 +262,12 @@ async fn sondeo_sin_configurar_no_cuenta_como_fallo() {
 async fn estado_muestra_router_sin_configurar() {
     let p = sin_router().await;
     let cookie = sesion(&p).await;
-    let (status, body) = crate::comun::llamar(&p, "estado_actual", json!({}), Some(&cookie)).await;
+    let (status, body) = crate::comun::llamar(&p, "current_status", json!({}), Some(&cookie)).await;
     assert_eq!(status, 200, "{body}");
     let v: Value = serde_json::from_str(&body).unwrap();
     assert_eq!(v["sin_configurar"], true);
     assert_eq!(v["error"], Value::Null);
     assert_eq!(v["avisos"], json!([]));
-
-    let html = body_text(get_con_cookie(&p.app, "/", &cookie).await).await;
-    assert!(html.contains("Router sin configurar"), "{html}");
-    assert!(
-        html.contains("Configúralo en Configuración del router → Conexión con el router"),
-        "{html}"
-    );
 }
 
 /// El cliente que deja el arranque usa la pausa entre peticiones de la

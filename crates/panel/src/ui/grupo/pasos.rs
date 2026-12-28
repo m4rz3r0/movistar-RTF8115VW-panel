@@ -1,4 +1,5 @@
-//! Los pasos del diálogo de un grupo: sus casillas, agrupados por pestaña, con su tabla «Ahora → Después».
+//! Los pasos del diálogo de un grupo: sus casillas, agrupados por pestaña,
+//! con su tabla «Ahora → Después».
 
 use super::texto_valor;
 use crate::ajustes_router::{CambioLegible, GrupoVista, PasoVista};
@@ -52,13 +53,15 @@ fn tabla(campos: &[CambioLegible]) -> AnyView {
     if campos.is_empty() {
         return ().into_any();
     }
+    let nuevo = es_nuevo(campos);
     let filas = campos
         .iter()
+        .filter(|c| !(nuevo && repetido(campos, c)))
         .map(|c| {
             view! {
                 <tr>
                     <th scope="row">{traducir(&c.campo, None)}</th>
-                    <td>{valor(c, &c.antes)}</td>
+                    {(!nuevo).then(|| view! { <td>{valor(c, &c.antes)}</td> })}
                     <td>{valor(c, &c.despues)}</td>
                 </tr>
             }
@@ -67,10 +70,10 @@ fn tabla(campos: &[CambioLegible]) -> AnyView {
     view! {
         <div class="tabla-scroll">
             <table class="tabla">
-                <thead>
+                <thead class:solo-lector=nuevo>
                     <tr>
                         <th scope="col">{t!("ajustes-grupo-col-dato")}</th>
-                        <th scope="col">{t!("ajustes-grupo-col-antes")}</th>
+                        {(!nuevo).then(|| view! { <th scope="col">{t!("ajustes-grupo-col-antes")}</th> })}
                         <th scope="col">{t!("ajustes-grupo-col-despues")}</th>
                     </tr>
                 </thead>
@@ -79,6 +82,27 @@ fn tabla(campos: &[CambioLegible]) -> AnyView {
         </div>
     }
     .into_any()
+}
+
+/// ¿Se crea algo (varios datos, ninguno con valor antes)?
+fn es_nuevo(campos: &[CambioLegible]) -> bool {
+    campos.len() > 1 && campos.iter().all(|c| c.antes.is_empty() && !c.secreto)
+}
+
+/// ¿Es `c` el «hasta» de un rango de un solo puerto, o el puerto del
+/// dispositivo igual que el de internet?
+fn repetido(campos: &[CambioLegible], c: &CambioLegible) -> bool {
+    let igual_que = |clave: String| {
+        campos
+            .iter()
+            .any(|x| x.campo == clave && x.despues == c.despues)
+    };
+    if let Some(base) = c.campo.strip_suffix("_hasta") {
+        return igual_que(format!("{base}_desde"));
+    }
+    c.campo
+        .strip_suffix("interno_desde")
+        .is_some_and(|base| igual_que(format!("{base}externo_desde")))
 }
 
 /// Marca inicial de un paso: marcado si cambia algo y no es de los que
@@ -252,7 +276,34 @@ pub(super) fn lista(
 
 #[cfg(test)]
 mod tests {
-    use super::trozos;
+    use super::{es_nuevo, repetido, trozos};
+    use crate::ajustes_router::CambioLegible;
+    use ajustes::TipoCampo;
+
+    /// Al abrir un rango no se puede callar dónde acaba.
+    #[test]
+    fn solo_se_calla_lo_que_se_repite() {
+        let c = |campo: &str, despues: &str| CambioLegible {
+            campo: campo.into(),
+            antes: String::new(),
+            despues: despues.into(),
+            secreto: false,
+            tipo: TipoCampo::Numero,
+        };
+        let uno = [
+            c("r-externo_desde", "80"),
+            c("r-externo_hasta", "80"),
+            c("r-interno_desde", "80"),
+        ];
+        assert!(es_nuevo(&uno));
+        assert!(!repetido(&uno, &uno[0]) && repetido(&uno, &uno[1]) && repetido(&uno, &uno[2]));
+        let rango = [
+            c("r-externo_desde", "80"),
+            c("r-externo_hasta", "90"),
+            c("r-interno_desde", "8080"),
+        ];
+        assert!(rango.iter().all(|x| !repetido(&rango, x)));
+    }
 
     /// Una MAC, una IP y una dirección web se cortan tras sus separadores;
     /// lo demás, entero.

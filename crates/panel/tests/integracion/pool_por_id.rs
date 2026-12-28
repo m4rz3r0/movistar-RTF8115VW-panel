@@ -82,7 +82,7 @@ fn en_la_pagina(pagina: &Value, ajuste: &str, campo: &str) -> Value {
 pub(crate) async fn preparar(p: &Panel, cookie: &str, ajuste: &str, valores: Value) -> Value {
     ok(
         p,
-        "preparar_ajuste",
+        "prepare_setting",
         json!({ "p": { "ajuste": ajuste, "instancia": null, "borrar": false, "valores": valores } }),
         cookie,
     )
@@ -148,7 +148,7 @@ async fn dns_casa_guarda_y_deshace_solo_el_pool_de_casa() {
     );
     assert_eq!(pool(&p, OTRO).await, otro, "el otro pool no se toca");
 
-    let inverso = ok(&p, "deshacer_ajuste", json!({ "cambio": id }), &cookie).await;
+    let inverso = ok(&p, "undo_setting", json!({ "cambio": id }), &cookie).await;
     aplicar_ajuste(&p, &cookie, &inverso).await;
     assert_eq!(del_pool(&p, CASA, "ipv4_dns_addr_0").await, "192.168.1.1");
     assert_eq!(del_pool(&p, CASA, "ipv4_dns_addr_1").await, "192.168.1.1");
@@ -164,7 +164,7 @@ async fn privacidad_ida_y_vuelta_con_dos_pools() {
     let otro = pool(&p, OTRO).await;
     let (status, body) = llamar(
         &p,
-        "preparar_lote",
+        "prepare_batch",
         json!({ "id": "privacidad", "opciones": {} }),
         Some(&cookie),
     )
@@ -179,7 +179,7 @@ async fn privacidad_ida_y_vuelta_con_dos_pools() {
     );
     assert_eq!(pool(&p, OTRO).await, otro, "el otro pool no se toca");
 
-    let inverso = ok(&p, "deshacer_ajuste", json!({ "cambio": id }), &cookie).await;
+    let inverso = ok(&p, "undo_setting", json!({ "cambio": id }), &cookie).await;
     aplicar_ajuste(&p, &cookie, &inverso).await;
     assert_eq!(del_pool(&p, CASA, "ipv4_dns_addr_0").await, "192.168.1.1");
     assert_eq!(del_pool(&p, CASA, "ipv4_dns_addr_1").await, "192.168.1.1");
@@ -209,7 +209,7 @@ async fn sin_el_pool_de_casa_no_lee_el_otro() {
     }
     let (status, body) = llamar(
         &p,
-        "preparar_ajuste",
+        "prepare_setting",
         json!({ "p": { "ajuste": "red_local.dhcp", "instancia": null, "borrar": false,
                       "valores": { "fin": "192.168.1.98" } } }),
         Some(&cookie),

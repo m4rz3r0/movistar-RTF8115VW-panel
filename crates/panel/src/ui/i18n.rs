@@ -3,10 +3,10 @@
 //!
 //! El servidor decide el idioma de cada petición (cookie `rp_lang`, si no el
 //! idioma por defecto de la instancia, si no `Accept-Language`, si no
-//! español), lo pone en `<html lang>` y en el
-//! contexto. Al hidratar, el navegador lo lee de `<html lang>`: los dos
-//! pintan lo mismo. Cambiar de idioma fija la cookie y recarga la página, así
-//! que el idioma no cambia mientras la página vive.
+//! español) y lo pone en `<html lang>` y en el contexto. Al hidratar, el
+//! navegador lo lee de `<html lang>`: los dos pintan lo mismo. Cambiar de
+//! idioma fija la cookie y recarga la página, así que el idioma no cambia
+//! mientras la página vive.
 //!
 //! Fuera de un componente (server functions, manejadores de eventos) el
 //! idioma sale de la petición en el servidor y del documento en el navegador.
@@ -80,11 +80,27 @@ pub fn idioma_inicial() -> Idioma {
     Idioma::Es
 }
 
-/// Idioma de la petición en curso, si hay una.
+/// El idioma de la petición ya calculado ([`idioma_de_peticion`]): una
+/// server function traduce cientos de textos y cada uno lo pediría.
+#[cfg(feature = "ssr")]
+#[derive(Clone, Copy)]
+struct IdiomaDePeticion(Idioma);
+
+/// Idioma de la petición en curso, si hay una. Se calcula una vez por
+/// petición (sacarlo copia el estado del panel y las cabeceras) y se guarda
+/// en su contexto.
 #[cfg(feature = "ssr")]
 pub fn idioma_de_peticion() -> Option<Idioma> {
+    if let Some(IdiomaDePeticion(i)) = use_context::<IdiomaDePeticion>() {
+        return Some(i);
+    }
     let defecto = use_context::<crate::state::AppState>().and_then(|s| s.idioma_por_defecto());
-    use_context::<axum::http::request::Parts>().map(|p| idioma_de_cabeceras(&p.headers, defecto))
+    let idioma = use_context::<axum::http::request::Parts>()
+        .map(|p| idioma_de_cabeceras(&p.headers, defecto))?;
+    if leptos::reactive::owner::Owner::current().is_some() {
+        provide_context(IdiomaDePeticion(idioma));
+    }
+    Some(idioma)
 }
 
 /// Cookie `rp_lang` válida; si no, `defecto` (el idioma por defecto de la
@@ -128,7 +144,7 @@ macro_rules! t {
 
 /// Fija el idioma de la interfaz (cookie `rp_lang` de un año; no es secreta).
 /// El navegador recarga la página después.
-#[server(endpoint = "cambiar_idioma")]
+#[server(endpoint = "set_language")]
 pub async fn cambiar_idioma(idioma: Idioma) -> Result<(), ServerFnError> {
     use axum::http::{HeaderValue, header};
     let cookie = format!(

@@ -62,11 +62,11 @@
 }
 
 .campo select {
-  min-height: 40px;
+  min-height: 48px;
   padding: 0 var(--esp-3);
-  border: 1px solid var(--borde);
+  border: 1px solid transparent;
   border-radius: var(--radio);
-  background: var(--fondo);
+  background: var(--sup2);
   color: var(--texto);
   font: inherit;
 }

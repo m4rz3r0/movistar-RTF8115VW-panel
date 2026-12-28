@@ -12,16 +12,55 @@ use crate::ui::{
     table::{Celda, Columna, Tabla},
 };
 use leptos::{ev, html, prelude::*, svg};
+use serde::{Deserialize, Serialize};
 
 // ---------------------------------------------------------------------------
 // Disponibilidad
 // ---------------------------------------------------------------------------
+
+/// Por qué se registró un corte.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum CausaCorte {
+    /// La conexión a internet caída.
+    #[default]
+    SinInternet,
+    /// El router no contestaba al panel.
+    SinRespuesta,
+    /// El router se reinició: volvió a arrancar en este instante.
+    Reinicio(i64),
+}
+
+impl CausaCorte {
+    /// Para la tabla: «El router se reinició a las 00:23».
+    pub fn texto(self) -> String {
+        match self {
+            CausaCorte::SinInternet => t!("comun-causa-sin-internet"),
+            CausaCorte::SinRespuesta => t!("comun-causa-sin-respuesta"),
+            CausaCorte::Reinicio(t) => {
+                t!("comun-causa-reinicio", hora = formato_hora(t, false))
+            }
+        }
+    }
+
+    /// Para la lectura de la franja, tras la duración: «sin conexión», «el
+    /// router no respondía».
+    fn texto_min(self) -> String {
+        match self {
+            CausaCorte::SinInternet => t!("comun-sin-conexion-min"),
+            CausaCorte::SinRespuesta => t!("comun-causa-sin-respuesta-min"),
+            CausaCorte::Reinicio(t) => {
+                t!("comun-causa-reinicio-min", hora = formato_hora(t, false))
+            }
+        }
+    }
+}
 
 /// Corte de la conexión: `hasta = None` si sigue caída.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Corte {
     pub desde: i64,
     pub hasta: Option<i64>,
+    pub causa: CausaCorte,
 }
 
 /// Parte de un corte que cae dentro del intervalo mostrado.
@@ -31,6 +70,7 @@ pub struct Tramo {
     pub hasta: i64,
     /// El corte de origen sigue abierto (`Corte::hasta = None`).
     pub en_curso: bool,
+    pub causa: CausaCorte,
 }
 
 /// Tramos caídos recortados a `[desde, hasta]` (un corte abierto llega hasta
@@ -42,6 +82,7 @@ pub fn tramos_caidos(eventos: &[Corte], desde: i64, hasta: i64) -> Vec<Tramo> {
             desde: c.desde.max(desde),
             hasta: c.hasta.unwrap_or(hasta).min(hasta),
             en_curso: c.hasta.is_none(),
+            causa: c.causa,
         })
         .filter(|t| t.hasta > t.desde)
         .collect()
@@ -108,11 +149,12 @@ pub fn columnas_cortes() -> Vec<Columna> {
         Columna::new(t!("comun-col-inicio")),
         Columna::new(t!("comun-col-fin")),
         Columna::numerica(t!("comun-col-duracion")),
+        Columna::new(t!("comun-col-causa")),
     ]
 }
 
 /// Filas de la tabla de cortes que tocan `[desde, hasta]` (inicio, fin o «en
-/// curso», duración).
+/// curso», duración y causa).
 pub fn filas_cortes(eventos: &[Corte], desde: i64, hasta: i64) -> Vec<Vec<Celda>> {
     eventos
         .iter()
@@ -124,6 +166,7 @@ pub fn filas_cortes(eventos: &[Corte], desde: i64, hasta: i64) -> Vec<Vec<Celda>
                     Celda::Numero(formato_fecha_hora(t, false))
                 }),
                 Celda::Numero(formato_duracion(c.hasta.unwrap_or(hasta) - c.desde)),
+                Celda::Texto(c.causa.texto()),
             ]
         })
         .collect()
@@ -244,7 +287,7 @@ pub fn FranjaDisponibilidad(
                     vec![(
                         "franja-clave-corte",
                         formato_duracion(tramo.hasta - tramo.desde),
-                        t!("comun-sin-conexion-min"),
+                        tramo.causa.texto_min(),
                     )],
                     Some((xa, (s(tramo.hasta as f64) - xa).max(2.0))),
                 )
@@ -384,20 +427,24 @@ mod tests {
             Corte {
                 desde: 900,
                 hasta: Some(1100),
+                causa: CausaCorte::SinInternet,
             },
             Corte {
                 desde: 1500,
                 hasta: Some(1600),
+                causa: CausaCorte::SinInternet,
             },
             // Sigue abierto: hasta el final.
             Corte {
                 desde: 1900,
                 hasta: None,
+                causa: CausaCorte::SinInternet,
             },
             // Fuera del intervalo.
             Corte {
                 desde: 100,
                 hasta: Some(200),
+                causa: CausaCorte::SinInternet,
             },
         ];
         let r = resumen_cortes(&eventos, 1000, 2000);
@@ -409,6 +456,7 @@ mod tests {
             &[Corte {
                 desde: 0,
                 hasta: Some(1),
+                causa: CausaCorte::SinInternet,
             }],
             0,
             100_000,
@@ -424,15 +472,18 @@ mod tests {
             Corte {
                 desde: h - 600,
                 hasta: Some(h + 600),
+                causa: CausaCorte::SinInternet,
             },
             // Abierto, empezado antes.
             Corte {
                 desde: h - 3000,
                 hasta: None,
+                causa: CausaCorte::SinInternet,
             },
             Corte {
                 desde: h - 7200,
                 hasta: Some(h - 7000),
+                causa: CausaCorte::SinInternet,
             },
         ];
         let tramos = tramos_caidos(&eventos, h - 3600, h);
@@ -442,7 +493,8 @@ mod tests {
             Tramo {
                 desde: h - 600,
                 hasta: h,
-                en_curso: false
+                en_curso: false,
+                causa: CausaCorte::SinInternet,
             }
         );
         assert!(tramos[1].en_curso);
@@ -460,6 +512,7 @@ mod tests {
             &[Corte {
                 desde: 10,
                 hasta: Some(70),
+                causa: CausaCorte::SinInternet,
             }],
             0,
             1000,
@@ -474,10 +527,12 @@ mod tests {
                 Corte {
                     desde: 10,
                     hasta: Some(70),
+                    causa: CausaCorte::SinInternet,
                 },
                 Corte {
                     desde: 100,
                     hasta: Some(160),
+                    causa: CausaCorte::SinInternet,
                 },
             ],
             0,
@@ -486,5 +541,36 @@ mod tests {
         assert!(texto_disponibilidad(&dos).contains(", 2 cortes,"));
         let cero = resumen_cortes(&[], 0, 1000);
         assert!(texto_disponibilidad(&cero).contains(", 0 cortes,"));
+    }
+
+    /// La tabla dice la causa de cada corte, con la hora del reinicio.
+    #[test]
+    fn la_tabla_dice_la_causa() {
+        let h = 1_791_417_600 + 14 * 3600;
+        let eventos = [
+            CausaCorte::SinInternet,
+            CausaCorte::SinRespuesta,
+            CausaCorte::Reinicio(h - 1000),
+        ]
+        .map(|causa| Corte {
+            desde: h - 1200,
+            hasta: Some(h - 900),
+            causa,
+        });
+        let filas = filas_cortes(&eventos, h - 3600, h);
+        let causas: Vec<&Celda> = filas.iter().map(|f| &f[3]).collect();
+        let reinicio = format!(
+            "El router se reinició a las {}",
+            formato_hora(h - 1000, false)
+        );
+        assert_eq!(
+            causas,
+            [
+                &Celda::Texto("No había internet".into()),
+                &Celda::Texto("El router no respondía".into()),
+                &Celda::Texto(reinicio),
+            ]
+        );
+        assert_eq!(columnas_cortes().len(), 4);
     }
 }

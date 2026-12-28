@@ -1,4 +1,6 @@
-//! El cortafuegos en el gestor: la regla «sin ping» (la exención del bloqueo, las guardas, el plan, la baja y la comprobación) y la puerta del editor completo ([`editor`]).
+//! El cortafuegos en el gestor: la regla «sin ping» (la exención del
+//! bloqueo, las guardas, el plan, la baja y la comprobación) y la entrada
+//! del editor completo ([`editor`]).
 //!
 //! Las funciones del cortafuegos están bloqueadas en el catálogo (la
 //! Biblioteca no las escribe: `escribible` comprueba solo el nombre). El
@@ -13,9 +15,10 @@
 //!   el RID como instancia, sin valores. Solo si esa regla existe, tiene la
 //!   huella ([`cf::es_sin_ping`]) y está en un filtro de entrada IPv4, con
 //!   un FID numérico y el mismo en el que se creó (la identidad `belong`
-//!   que pone el deshacer); si no, `InstanciaCambiada` (409) sin escribir. Se escribe
-//!   `scbidirectionalflt.cmd?action=remove` con `item=<FID>|<RID>` y
-//!   `escape=true`: nunca un FID suelto, que borraría el filtro entero.
+//!   que pone el deshacer); si no, `InstanciaCambiada` (409) sin escribir.
+//!   Se escribe `scbidirectionalflt.cmd?action=remove` con
+//!   `item=<FID>|<RID>` y `escape=true`: nunca un FID suelto, que borraría
+//!   el filtro entero.
 //!
 //! El editor completo de reglas y filtros ([`editor`]) va por sus
 //! funciones del catálogo (`add.regla`, `modify`, `add.filtro`,
@@ -32,6 +35,22 @@ mod editor;
 /// Motivo de `InstanciaCambiada` cuando la regla «sin ping» ya está en el
 /// router. Es la clave i18n del texto (dice «ya puesta»).
 pub(crate) const SIN_PING_YA_PUESTA: &str = "ajuste-seguridad-cortafuegos-ya-puesta";
+
+// Motivos del cortafuegos (claves i18n).
+const REGLA_NO_ES_DEL_PANEL: &str = "motivo-regla-no-es-del-panel";
+pub(super) const FILTRO_SIN_NUMERO: &str = "motivo-filtro-sin-numero";
+pub(super) const REGLA_OTRO_FILTRO: &str = "motivo-regla-otro-filtro";
+const BAJA_SIN_FILTRO: &str = "motivo-baja-sin-filtro";
+const BAJA_DE_MAS: &str = "motivo-baja-de-mas";
+pub(super) const REGLA_SIGUE: &str = "motivo-regla-sigue";
+const SIN_INTERNET: &str = "motivo-sin-internet";
+const SIN_FILTRO_INTERNET: &str = "motivo-sin-filtro-internet";
+const SOLO_SIN_PING: &str = "motivo-solo-sin-ping";
+const REGLA_EN_FILTRO_INTERNET: &str = "motivo-regla-en-filtro-internet";
+pub(super) const REGLA_NUEVA_NO_APARECE: &str = "motivo-regla-nueva-no-aparece";
+pub(super) const REGLAS_NUEVAS_VARIAS: &str = "motivo-reglas-nuevas-varias";
+pub(super) const REGLA_NUEVA_EXISTE: &str = "motivo-regla-nueva-existe";
+pub(super) const REGLA_YA_NO_EXISTE: &str = "motivo-regla-ya-no-existe";
 
 /// La carga del alta en el filtro `fid`.
 fn carga(fid: &str) -> Vec<(&'static str, String)> {
@@ -130,21 +149,17 @@ fn filtro_para_la_baja<'a>(
 ) -> Result<&'a Filtro, CambioError> {
     let rid = req.instancia.as_deref().unwrap_or_default();
     let filtro = filtro_de_la_regla(filtros, rid).ok_or_else(|| {
-        CambioError::InstanciaCambiada(format!(
-            "la regla {rid} ya no es la del panel (no está o tiene otra huella): \
-             no se borra, para no tocar otra"
-        ))
+        CambioError::InstanciaCambiada(Motivo::new(REGLA_NO_ES_DEL_PANEL).tecnico(rid))
     })?;
     if !es_numero(&filtro.fid) {
         return Err(CambioError::Invalida(
-            "el filtro de la regla no tiene un identificador numérico: no se borra".into(),
+            Motivo::new(FILTRO_SIN_NUMERO).tecnico(filtro.fid.clone()),
         ));
     }
     if req.identidad.get(BELONG) != Some(&filtro.fid) {
-        return Err(CambioError::InstanciaCambiada(format!(
-            "la regla {rid} ya no está en el filtro donde se creó: no se borra, para no \
-             tocar otra"
-        )));
+        return Err(CambioError::InstanciaCambiada(
+            Motivo::new(REGLA_OTRO_FILTRO).tecnico(rid),
+        ));
     }
     Ok(filtro)
 }
@@ -183,16 +198,14 @@ pub(crate) fn filas_del_cortafuegos(filtros: &[Filtro]) -> Vec<(BTreeMap<String,
 /// de las que tenía al planificar (`plan.ids_antes`), solo falta ella. Un
 /// router que borra el filtro entero u otra regla no da la baja por buena.
 fn baja_exacta(filtros: &[Filtro], plan: &Plan, rid: &str) -> Comprobacion {
-    let difiere = |m: String| Comprobacion::Difiere(vec![m]);
+    let difiere = |m: Motivo| Comprobacion::Difiere(vec![m]);
     let fid = plan.valores.get("belong").map(String::as_str);
     let Some(filtro) = filtros.iter().find(|f| Some(f.fid.as_str()) == fid) else {
-        return difiere(format!(
-            "ya no está el filtro de la regla {rid}: la baja borró más de la cuenta"
-        ));
+        return difiere(Motivo::new(BAJA_SIN_FILTRO).tecnico(rid));
     };
     let quedan: BTreeSet<&str> = filtro.reglas.iter().map(|r| r.rid.as_str()).collect();
     if quedan.contains(rid) {
-        return difiere("la regla sigue existiendo".to_owned());
+        return difiere(Motivo::new(REGLA_SIGUE));
     }
     let faltan: Vec<&str> = plan
         .ids_antes
@@ -204,10 +217,7 @@ fn baja_exacta(filtros: &[Filtro], plan: &Plan, rid: &str) -> Comprobacion {
     if faltan.is_empty() {
         Comprobacion::Coincide(None)
     } else {
-        difiere(format!(
-            "faltan otras reglas del filtro ({}): la baja borró más de la cuenta",
-            faltan.join(", ")
-        ))
+        difiere(Motivo::new(BAJA_DE_MAS).tecnico(faltan.join(", ")))
     }
 }
 
@@ -217,8 +227,8 @@ impl ChangeManager {
     /// función esté bloqueada, solo con su carga exacta o con la baja de
     /// una regla por su RID (las guardas de `especiales::cortafuegos` miran
     /// después su huella). La exención salta solo el bloqueo del catálogo
-    /// de la función: el resto de guardas se comprueba siempre. Cualquier
-    /// otra petición, como siempre.
+    /// de la función: el resto de guardas se comprueba siempre. Con
+    /// cualquier otra petición, igual que `funcion_escribible`.
     pub(in crate::changes) fn funcion_escribible_para(
         &self,
         req: &ChangeRequest,
@@ -231,7 +241,7 @@ impl ChangeManager {
     async fn filtros(&self) -> Result<Vec<Filtro>, CambioError> {
         cf::leer(&self.state.hgu)
             .await
-            .map_err(|e| CambioError::Router(format!("no se puede leer el cortafuegos: {e}")))
+            .map_err(|e| CambioError::router(&e))
     }
 
     /// Los filtros y el de entrada IPv4 de la conexión a internet (la que
@@ -242,8 +252,7 @@ impl ChangeManager {
     async fn filtros_e_internet(&self) -> Result<(Vec<Filtro>, Filtro), CambioError> {
         let filtros = self.filtros().await?;
         let c = &self.state.hgu;
-        let no_responde =
-            |e: hgu::Error| CambioError::Router(format!("el router no responde: {e}"));
+        let no_responde = |e: hgu::Error| CambioError::router(&e);
         let conns = read::wan(c).await.map_err(no_responde)?;
         let conn = match self.state.red.wan_en(&conns) {
             Some(n) => conns.iter().find(|x| x.name == n),
@@ -252,14 +261,10 @@ impl ChangeManager {
                 hgu::deteccion::elegir_wan(&conns, ruta.as_deref())
             }
         }
-        .ok_or_else(|| CambioError::Invalida("no se sabe cuál es la conexión a internet".into()))?;
+        .ok_or_else(|| CambioError::Invalida(Motivo::new(SIN_INTERNET)))?;
         let filtro = cf::filtro_de_entrada_v4(&filtros, &conn.ip_intf_id)
             .cloned()
-            .ok_or_else(|| {
-                CambioError::Invalida(
-                    "el cortafuegos no tiene el filtro de entrada de la conexión a internet".into(),
-                )
-            })?;
+            .ok_or_else(|| CambioError::Invalida(Motivo::new(SIN_FILTRO_INTERNET)))?;
         Ok((filtros, filtro))
     }
 
@@ -280,10 +285,9 @@ impl ChangeManager {
             return self.planificar_editor(f, req).await;
         }
         if !exento_de_bloqueo(req) {
-            return Err(CambioError::Invalida(format!(
-                "{}: solo la regla «sin ping» del panel",
-                f.name
-            )));
+            return Err(CambioError::Invalida(
+                Motivo::new(SOLO_SIN_PING).tecnico(f.name.clone()),
+            ));
         }
         let campo = |nombre: &str, antes: &str, despues: &str, leido: bool| Campo {
             nombre: nombre.to_owned(),
@@ -316,12 +320,12 @@ impl ChangeManager {
         }
         let (filtros, filtro) = self.filtros_e_internet().await?;
         if req.valores.get("belong") != Some(&filtro.fid) {
-            return Err(CambioError::Invalida(
-                "la regla va en el filtro de entrada de la conexión a internet".into(),
-            ));
+            return Err(CambioError::Invalida(Motivo::new(REGLA_EN_FILTRO_INTERNET)));
         }
         if filtro.reglas.iter().any(cf::es_sin_ping) {
-            return Err(CambioError::InstanciaCambiada(SIN_PING_YA_PUESTA.into()));
+            return Err(CambioError::InstanciaCambiada(Motivo::new(
+                SIN_PING_YA_PUESTA,
+            )));
         }
         let carga = cf::carga_sin_ping(&filtro);
         Ok(Plan {
@@ -362,17 +366,19 @@ impl ChangeManager {
         }
         let filtros = match self.filtros().await {
             Ok(f) => f,
-            Err(e) => return Comprobacion::SinLectura(e.to_string()),
+            Err(e) => return Comprobacion::SinLectura(e.motivo()),
         };
         let filas = filas_del_cortafuegos(&filtros);
         let rid = |fila: &BTreeMap<String, String>| fila.get("RID").cloned().unwrap_or_default();
         let con_huella = |r: &str| filas.iter().any(|(fila, h)| *h && rid(fila) == r);
-        let difiere = |m: &str| Comprobacion::Difiere(vec![m.to_owned()]);
+        let difiere = |m: Motivo| Comprobacion::Difiere(vec![m]);
         match (plan.operacion, lado, plan.instancia.as_deref()) {
             (Operacion::Crear, Lado::Nuevo, Some(r)) if con_huella(r) => {
                 Comprobacion::Coincide(None)
             }
-            (Operacion::Crear, Lado::Nuevo, Some(_)) => difiere("no aparece la regla nueva"),
+            (Operacion::Crear, Lado::Nuevo, Some(_)) => {
+                difiere(Motivo::new(REGLA_NUEVA_NO_APARECE))
+            }
             (Operacion::Crear, Lado::Nuevo, None) => {
                 let nuevas: Vec<String> = filas
                     .iter()
@@ -387,18 +393,17 @@ impl ChangeManager {
                     .map(|(fila, _)| rid(fila))
                     .collect();
                 match nuevas.as_slice() {
-                    [] => difiere("no aparece la regla nueva"),
+                    [] => difiere(Motivo::new(REGLA_NUEVA_NO_APARECE)),
                     [r] => Comprobacion::Coincide(Some(r.clone())),
-                    varias => difiere(&format!(
-                        "aparecen {} reglas nuevas ({}): no se sabe cuál es la de este cambio; \
-                         no se borra nada",
-                        varias.len(),
-                        varias.join(", ")
-                    )),
+                    varias => difiere(
+                        Motivo::new(REGLAS_NUEVAS_VARIAS)
+                            .con("n", varias.len())
+                            .tecnico(varias.join(", ")),
+                    ),
                 }
             }
             (Operacion::Crear, Lado::Anterior, Some(r)) if con_huella(r) => {
-                difiere("la regla nueva existe")
+                difiere(Motivo::new(REGLA_NUEVA_EXISTE))
             }
             (Operacion::Crear, Lado::Anterior, Some(_)) => Comprobacion::Coincide(None),
             (Operacion::Crear, Lado::Anterior, None) => {
@@ -409,20 +414,20 @@ impl ChangeManager {
                         .is_none_or(|antes| !antes.contains(&rid(fila)))
                 });
                 if nueva {
-                    difiere("la regla nueva existe")
+                    difiere(Motivo::new(REGLA_NUEVA_EXISTE))
                 } else {
                     Comprobacion::Coincide(None)
                 }
             }
             (Operacion::Borrar, Lado::Nuevo, Some(r)) if con_huella(r) => {
-                difiere("la regla sigue existiendo")
+                difiere(Motivo::new(REGLA_SIGUE))
             }
             (Operacion::Borrar, Lado::Nuevo, Some(r)) => baja_exacta(&filtros, plan, r),
             (Operacion::Borrar, Lado::Nuevo, None) => Comprobacion::Coincide(None),
             (Operacion::Borrar, Lado::Anterior, Some(r)) if con_huella(r) => {
                 Comprobacion::Coincide(None)
             }
-            (Operacion::Borrar, Lado::Anterior, _) => difiere("la regla ya no existe"),
+            (Operacion::Borrar, Lado::Anterior, _) => difiere(Motivo::new(REGLA_YA_NO_EXISTE)),
             (Operacion::Editar | Operacion::Accion, _, _) => Comprobacion::Limitada,
         }
     }

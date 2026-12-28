@@ -1,193 +1,95 @@
-/* Tarjeta de un elemento de la rejilla: cabecera, datos, recomendación y pie. */
-/* -------------------------------------------------------------- Tarjeta */
-
+/* Un elemento de un tema: una línea con su icono, lo esencial y su estado. */
 .tarjeta-el {
   position: relative;
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: var(--esp-3);
   min-width: 0;
-  padding: var(--esp-4) 18px 14px;
-  border: 1px solid var(--borde);
-  border-radius: var(--radio-tarjeta);
-  background: var(--sup);
-  box-shadow: var(--sombra);
+  padding: 10px 0;
   cursor: pointer;
-  transition:
-    border-color 200ms ease,
-    box-shadow 200ms ease;
-}
-
-.tarjeta-el:hover {
-  border-color: var(--borde-fuerte);
 }
 
 .tarjeta-el:focus-visible {
   outline: 2px solid var(--foco);
-  outline-offset: 2px;
+  outline-offset: 4px;
 }
 
-/* Marcada o abierta: el borde de acento. */
-.tarjeta-el.marcada,
-.tarjeta-el.abierta {
-  border-color: var(--acento);
-  box-shadow: 0 0 0 1px var(--acento) inset;
-}
-
-/* La marca redonda, en la esquina (estilos en componentes/marca.css). */
 .tarjeta-el > .marcar {
   position: absolute;
-  top: -9px;
-  left: -9px;
+  top: 0;
+  left: -10px;
 }
 
 .tarjeta-cabecera {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: var(--esp-2) var(--esp-3);
+  gap: var(--esp-3);
   min-width: 0;
+  min-height: 52px;
 }
 
 .tarjeta-nombre {
-  flex: 1 1 150px;
+  flex: 1;
   min-width: 0;
 }
 
 .tarjeta-nombre h2 {
-  margin: 0;
   font-family: var(--fuente-ui);
-  font-size: 16px;
+  font-size: 16.5px;
   font-weight: 600;
-  line-height: 1.25;
+  line-height: 1.3;
+  transition: color 160ms ease;
 }
 
-.tarjeta-papel {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--esp-2);
-  margin: 2px 0 0;
+.tarjeta-el:hover h2,
+.tarjeta-el.marcada h2,
+.tarjeta-el.abierta h2 {
+  color: var(--acento-texto);
+}
+
+.tarjeta-linea {
+  margin-top: 2px;
   color: var(--suave);
-  font-size: 13px;
-}
-
-.tarjeta-ssid {
-  padding: 0 6px;
-  border-radius: 5px;
-  background: var(--sup3);
-  color: var(--texto);
-  font-family: var(--fuente-mono);
-  font-size: 12px;
+  font-size: 13.5px;
+  line-height: 1.4;
   overflow-wrap: anywhere;
 }
 
 .tarjeta-insignia {
   display: inline-flex;
-  min-width: 0;
+  flex: none;
 }
 
-/* Datos: hasta seis, en tres columnas (dos en el móvil). */
-/* Una tarjeta sin datos (la contraseña del router) dice qué es. */
-.tarjeta-desc {
-  margin: 0;
-  color: var(--suave);
-  font-size: 14px;
-}
-
-.tarjeta-datos {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--esp-3) 18px;
-  margin: 0;
-}
-
-.tarjeta-datos > div {
-  min-width: 0;
-}
-
-.tarjeta-datos dt {
+.tarjeta-flecha {
+  width: 18px;
+  height: 18px;
   color: var(--tenue);
-  font-size: 12.5px;
+  transition: rotate 240ms var(--curva);
 }
 
-.tarjeta-datos dd {
-  margin: 1px 0 0;
-  font-weight: 500;
-  overflow-wrap: anywhere;
+.tarjeta-el.abierta .tarjeta-flecha {
+  rotate: 90deg;
 }
 
-.tarjeta-datos dd.atencion {
-  color: var(--aviso);
-}
-
-.tarjeta-datos .secreto-campo {
-  max-width: 100%;
-}
-
-/* La recomendación: ámbar si es un riesgo de seguridad; neutra, si no. */
+/* La recomendación pendiente: qué pasa y el botón que lo arregla. */
 .tarjeta-rec {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--esp-2) var(--esp-3);
-  padding: 10px var(--esp-3);
-  border: 1px solid var(--borde);
-  border-radius: 10px;
-  background: var(--sup2);
-}
-
-.tarjeta-rec::before {
-  content: "";
-  flex: none;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--tenue);
-}
-
-.tarjeta-rec.riesgo {
-  border-color: var(--acento-borde);
-  background: var(--acento-velo);
-}
-
-.tarjeta-rec.riesgo::before {
-  background: var(--acento);
+  margin-left: 46px;
 }
 
 .tarjeta-rec p {
-  flex: 1 1 200px;
+  flex: 1 1 220px;
   min-width: 0;
-  margin: 0;
+  color: var(--suave);
   font-size: 13.5px;
   line-height: 1.45;
 }
 
-.tarjeta-rec-quien {
-  color: var(--suave);
-}
-
-/* «Forma parte de «…» · Ver en Mejoras»: una línea bajo el problema. */
-.tarjeta-rec-lotes {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  column-gap: 6px;
-  margin-top: 4px;
-  color: var(--suave);
-}
-
-.tarjeta-rec-lotes-texto::after {
-  content: "·" / "";
-  margin-left: 6px;
-}
-
-.tarjeta-rec-lotes .b-txt {
-  min-height: 24px;
-  margin-left: -4px;
-  padding: 0 4px;
-  text-decoration: underline;
-  text-underline-offset: 2px;
+.tarjeta-rec.riesgo p {
+  color: var(--aviso);
 }
 
 .tarjeta-sin-leer {
@@ -199,68 +101,16 @@
 
 .tarjeta-sin-leer .aviso {
   flex: 1 1 200px;
-  margin: 0;
 }
 
-/* Pie: información viva y «Abrir». */
-.tarjeta-pie {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--esp-2) var(--esp-3);
-  margin-top: auto;
-  padding-top: var(--esp-3);
-  border-top: 1px solid var(--borde);
-  color: var(--suave);
-  font-size: 13px;
-}
-
-.tarjeta-hueco {
-  flex: 1;
-}
-
-.tarjeta-disp {
-  display: flex;
-  align-items: center;
-  gap: var(--esp-2);
-  min-width: 0;
-}
-
-.tarjeta-avs {
-  display: flex;
-}
-
-.tarjeta-av {
-  display: grid;
-  place-items: center;
-  width: 26px;
-  height: 26px;
-  margin-left: -7px;
-  border: 2px solid var(--sup);
-  border-radius: 50%;
-  background: var(--sup3);
-  color: var(--suave);
-  font-size: 9.5px;
-  font-weight: 600;
-}
-
-.tarjeta-av:first-child {
-  margin-left: 0;
-}
-
-.tarjeta-nota {
-  flex: 1 1 200px;
-  min-width: 0;
-}
-
-@media (max-width: 600px) {
-  .tarjeta-datos {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+@media (max-width: 480px) {
+  /* El estado va en la línea de texto por su color: la insignia, sin fondo. */
+  .tarjeta-insignia .ins {
+    padding: 0;
+    background: none;
   }
-}
 
-@media (prefers-reduced-motion: reduce) {
-  .tarjeta-el {
-    transition: none;
+  .tarjeta-rec {
+    margin-left: 0;
   }
 }

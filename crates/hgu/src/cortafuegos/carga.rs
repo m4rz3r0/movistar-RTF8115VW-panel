@@ -1,4 +1,6 @@
-//! Las escrituras del cortafuegos como las manda el editor de la web (`scbidirectionalflt_ed.asp`): reglas y filtros, la forma de cada campo y sus cargas.
+//! Las escrituras del cortafuegos como las manda el editor de la web
+//! (`scbidirectionalflt_ed.asp`): reglas y filtros, la forma de cada campo y
+//! sus cargas.
 //!
 //! Lo capturado de la web oficial (todas por GET a `scbidirectionalflt.cmd`,
 //! el router responde 301 a la lista):

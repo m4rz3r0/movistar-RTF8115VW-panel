@@ -5,9 +5,8 @@ use super::*;
 impl ChangeManager {
     /// Retoma los cambios que quedaron en `aplicando`/`vigilando` (llamar al
     /// arrancar, con el sondeo ya en marcha). Si el router muestra los
-    /// valores nuevos, la vigilancia empieza de cero; si muestra los
-    /// anteriores, `fallido` ("interrumpido antes de aplicar"); si no se
-    /// puede saber, `fallido` con el motivo.
+    /// valores nuevos o no contesta, la vigilancia empieza de cero; si muestra
+    /// los anteriores, `fallido` ("interrumpido antes de aplicar").
     ///
     /// Solo actúa la primera vez; hasta entonces `confirmar` espera.
     pub async fn reanudar_pendientes(self: &Arc<Self>) {
@@ -159,7 +158,8 @@ impl ChangeManager {
             }
             return;
         }
-        let nota = match self.comprobar(&plan, Lado::Nuevo).await {
+        // Se espera al router: tras un corte de luz tarda más que el panel.
+        let nota = match self.releer_tras_escribir(&plan, &mut None).await {
             Comprobacion::Coincide(nueva) => {
                 if let Some(n) = nueva
                     && plan.instancia.is_none()
@@ -169,9 +169,9 @@ impl ChangeManager {
                 }
                 retomada()
             }
+            // Lo dirá la vigilancia, que insiste y, si hace falta, revierte.
             Comprobacion::SinLectura(e) => {
-                fallido(Nota::clave(nota::ERROR_SIN_COMPROBAR).tecnico(e)).await;
-                return;
+                retomada().y(Nota::clave(nota::ERROR_SIN_COMPROBAR).y(e.nota()))
             }
             Comprobacion::Limitada => retomada().y(Nota::clave(nota::VERIFICACION_LIMITADA)),
             Comprobacion::Difiere(v) => {
@@ -179,7 +179,12 @@ impl ChangeManager {
                 let e = if anterior == Comprobacion::Coincide(None) {
                     Nota::clave(nota::ERROR_ANTES_DE_APLICAR)
                 } else {
-                    Nota::clave(nota::ERROR_SIN_CAMBIO).tecnico(v.join("; "))
+                    let d = Nota::juntar(v.iter().map(Motivo::nota));
+                    let n = Nota::clave(nota::ERROR_SIN_CAMBIO);
+                    match d {
+                        Some(d) => n.y(d),
+                        None => n,
+                    }
                 };
                 fallido(e).await;
                 return;

@@ -1,6 +1,6 @@
 //! Cliente HTTP del router: sesiones básica y avanzada, reintento y serialización.
 
-use crate::error::Error;
+use crate::error::{Error, Rechazo};
 use crate::fmt::{mess_userpass, page_vars};
 use crate::xml::{XmlError, XmlNode, parse_response};
 use reqwest::Method;
@@ -19,19 +19,18 @@ use tokio::{
 
 mod contacto;
 mod copia;
-mod entrar;
 mod local;
 mod por_id;
 mod registro;
 pub use contacto::{Contacto, EstadoContacto};
 pub use copia::{CopiaDeConfiguracion, TOPE_COPIA};
-pub use entrar::Credenciales;
 pub use por_id::TOPE_POSICIONES;
 pub use registro::{RegistroDelSistema, TOPE_REGISTRO};
 
-/// Lo más que se lee de cualquier otra respuesta del router (páginas y
-/// llamadas `.xml`): las mayores capturadas no llegan a 64 KiB. Una
-/// respuesta mayor es un error y deja de leerse en cuanto pasa el tope.
+/// Lo más que se lee de una respuesta del router (páginas y llamadas
+/// `.xml`; la copia y el registro tienen su propio tope): las mayores
+/// capturadas no llegan a 64 KiB. Una respuesta mayor es un error y deja de
+/// leerse en cuanto pasa el tope.
 pub const TOPE_RESPUESTA: usize = 4 * 1024 * 1024;
 
 /// Lecturas seguidas como mucho en un [`Turno`] antes de ceder el cerrojo
@@ -42,12 +41,18 @@ pub const LECTURAS_POR_TURNO: usize = 6;
 /// Pausa mínima de serie entre peticiones consecutivas al router.
 pub const PAUSA_MINIMA: Duration = Duration::from_millis(150);
 
-/// Configuración del cliente.
+/// Lo que espera el cliente, de serie, tras un inicio de sesión rechazado
+/// antes de volver a intentarlo ([`ClientConfig::pausa_rechazo`]).
+pub const PAUSA_RECHAZO: Duration = Duration::from_secs(60);
+
+/// Lo que espera, de serie, si el router tiene bloqueado el inicio de
+/// sesión por intentos ([`ClientConfig::pausa_bloqueo`]).
+pub const PAUSA_BLOQUEO: Duration = Duration::from_secs(600);
+
 #[derive(Clone)]
 pub struct ClientConfig {
     /// URL base, p. ej. `http://192.168.1.1`.
     pub base_url: String,
-    /// Usuario del router.
     pub user: String,
     /// Contraseña del router (nunca se registra).
     pub password: String,
@@ -56,6 +61,15 @@ pub struct ClientConfig {
     /// Pausa mínima entre peticiones consecutivas (por defecto
     /// [`PAUSA_MINIMA`], 150 ms).
     pub min_gap: Duration,
+    /// Tras un inicio de sesión rechazado, lo que el cliente espera antes
+    /// de volver a intentarlo (por defecto [`PAUSA_RECHAZO`]): entretanto,
+    /// las llamadas fallan con el mismo error sin tocar el router. Cada
+    /// lectura a demanda no puede ser un intento más: el RTF8316VW bloquea
+    /// el inicio de sesión tras varios fallidos seguidos.
+    pub pausa_rechazo: Duration,
+    /// Lo mismo cuando el router dice que lo tiene bloqueado por intentos
+    /// (por defecto [`PAUSA_BLOQUEO`]).
+    pub pausa_bloqueo: Duration,
 }
 
 impl ClientConfig {
@@ -67,6 +81,8 @@ impl ClientConfig {
             password: password.to_owned(),
             timeout: Duration::from_secs(15),
             min_gap: PAUSA_MINIMA,
+            pausa_rechazo: PAUSA_RECHAZO,
+            pausa_bloqueo: PAUSA_BLOQUEO,
         }
     }
 }
@@ -94,6 +110,9 @@ struct State {
     /// Mientras hay una [`Exclusiva`]: un error de red no descarta la
     /// sesión (de ella depende la vuelta atrás de quien la tiene).
     conservar_sesion: bool,
+    /// El último inicio de sesión rechazado: hasta cuándo no se vuelve a
+    /// intentar y con qué motivo (ver [`ClientConfig::pausa_rechazo`]).
+    rechazo: Option<(Instant, Rechazo)>,
 }
 
 struct Shared {
@@ -132,6 +151,20 @@ fn form_body(params: &[(&str, &str)]) -> String {
         .map(|(k, v)| format!("{}={}", urlencode(k), urlencode(v)))
         .collect::<Vec<_>>()
         .join("&")
+}
+
+/// Para qué es una llamada `.xml`: decide qué es un `Result` 1 a secas con
+/// la sesión viva (ver [`Client::call_once`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Uso {
+    Lectura,
+    Escritura,
+}
+
+/// ¿Es un `Result` 1 sin nada más (ni `ErrorString`, ni `Msg`, ni datos)?
+/// Así responde el RTF8316VW sin sesión y a una lista vacía.
+fn a_secas(node: &XmlNode) -> bool {
+    node.text_of("Result") == Some("1") && node.children.iter().all(|c| c.tag == "Result")
 }
 
 fn looks_logged_out(body: &str) -> bool {
@@ -205,6 +238,8 @@ impl Client {
         self.contar_escritura();
         Self::invalidate(&mut st);
         st.last_request = None;
+        // Credenciales nuevas: el rechazo de las de antes ya no cuenta.
+        st.rechazo = None;
         st.cfg = Some(cfg);
         self.anotar_contacto(None);
         self.shared.configurado.store(true, Ordering::SeqCst);
@@ -247,7 +282,6 @@ impl Client {
         Exclusiva { client: self, st }
     }
 
-    /// Si hay un router configurado.
     pub fn configurado(&self) -> bool {
         self.shared.configurado.load(Ordering::SeqCst)
     }
@@ -296,7 +330,7 @@ impl Client {
             let key = self.session_key_locked(st, page).await?;
             let mut all: Vec<(&str, &str)> = params.to_vec();
             all.push(("sessionKey", &key));
-            if let Some(node) = self.call_once(st, name, &all).await? {
+            if let Some(node) = self.call_once(st, name, &all, Uso::Escritura).await? {
                 return Ok(node);
             }
             tracing::debug!("{name}: sesión caducada (intento {attempt})");
@@ -365,7 +399,8 @@ impl Client {
         self.page_locked(&mut st, path).await
     }
 
-    /// Cierra la sesión en el router (best effort) y olvida las cookies.
+    /// Cierra la sesión en el router (si falla, solo se anota) y olvida las
+    /// cookies.
     pub async fn logout(&self) {
         let mut st = self.shared.state.lock().await;
         if (st.basic_ok || st.adv_ok)
@@ -395,7 +430,7 @@ impl Client {
                 tracing::debug!("{name}: sesión básica caducada (intento {attempt})");
                 continue;
             }
-            if let Some(node) = self.call_once(st, name, params).await? {
+            if let Some(node) = self.call_once(st, name, params, Uso::Lectura).await? {
                 return Ok(node);
             }
             tracing::debug!("{name}: sesión caducada (intento {attempt})");
@@ -407,11 +442,19 @@ impl Client {
 
     /// Una llamada con la sesión avanzada ya abierta. `Ok(None)` si el router
     /// pide iniciar sesión otra vez (la sesión queda invalidada).
+    ///
+    /// El RTF8316VW no responde con la página de entrada cuando la sesión ha
+    /// caducado, sino con un `Result` 1 a secas, igual que a la lectura de
+    /// una lista vacía. Ante esa respuesta se pregunta por la sesión
+    /// ([`Client::sesion_viva`]): caducada, se invalida y se repite; viva, en
+    /// una lectura es una lista vacía (el nodo, sin instancias) y en una
+    /// escritura, un fallo como cualquier otro.
     async fn call_once(
         &self,
         st: &mut State,
         name: &str,
         params: &[(&str, &str)],
+        uso: Uso,
     ) -> Result<Option<XmlNode>, Error> {
         let path = format!("/cgi-bin/{name}.xml");
         let raw = self
@@ -423,6 +466,12 @@ impl Client {
         }
         match parse_response(name, &raw) {
             Ok(node) if node.result_ok() => Ok(Some(node)),
+            Ok(node) if a_secas(&node) && !self.sesion_viva(st, name).await? => {
+                tracing::debug!("{name}: Result 1 a secas y sin sesión");
+                Self::invalidate(st);
+                Ok(None)
+            }
+            Ok(node) if a_secas(&node) && uso == Uso::Lectura => Ok(Some(node)),
             // El texto del error: `ErrorString` o, si no viene, `Msg` (como
             // responde el router a un alta de usuario que no acepta).
             Ok(node) => Err(Error::CallFailed {
@@ -441,6 +490,28 @@ impl Client {
             }
             Err(e) => Err(Error::Unexpected(format!("{name}: {e}"))),
         }
+    }
+
+    /// ¿Sigue viva la sesión, tras un `Result` 1 a secas de `de`? Lo dice
+    /// `cbGetSummary`, que con sesión siempre trae datos. Si la respuesta a
+    /// secas era la suya, no hace falta preguntar: no hay sesión.
+    async fn sesion_viva(&self, st: &mut State, de: &str) -> Result<bool, Error> {
+        const SONDA: &str = "cbGetSummary";
+        if de == SONDA {
+            return Ok(false);
+        }
+        let raw = self
+            .send(
+                st,
+                Method::POST,
+                &format!("/cgi-bin/{SONDA}.xml"),
+                Some(String::new()),
+            )
+            .await?;
+        if looks_logged_out(&raw) {
+            return Ok(false);
+        }
+        Ok(parse_response(SONDA, &raw).is_ok_and(|n| n.result_ok()))
     }
 
     async fn page_locked(&self, st: &mut State, path: &str) -> Result<String, Error> {
@@ -484,10 +555,37 @@ impl Client {
             .ok_or_else(|| Error::Unexpected(format!("{page}: no contiene sessionKey")))
     }
 
+    /// Error (sin tocar el router) si el último inicio de sesión se
+    /// rechazó hace menos de su pausa ([`ClientConfig::pausa_rechazo`]).
+    fn frenado(st: &mut State) -> Result<(), Error> {
+        match st.rechazo {
+            Some((hasta, motivo)) if Instant::now() < hasta => Err(Error::Auth(motivo)),
+            _ => {
+                st.rechazo = None;
+                Ok(())
+            }
+        }
+    }
+
+    /// Anota un inicio de sesión rechazado por `motivo` y da su error: no
+    /// se vuelve a intentar hasta pasada su pausa.
+    fn rechazar(&self, st: &mut State, motivo: Rechazo) -> Error {
+        let cfg = st.cfg.as_ref();
+        let pausa = if motivo == Rechazo::Bloqueado {
+            cfg.map_or(PAUSA_BLOQUEO, |c| c.pausa_bloqueo)
+        } else {
+            cfg.map_or(PAUSA_RECHAZO, |c| c.pausa_rechazo)
+        };
+        st.rechazo = Some((Instant::now() + pausa, motivo));
+        self.anotar_contacto(Some(EstadoContacto::Rechaza));
+        Error::Auth(motivo)
+    }
+
     async fn ensure_basic(&self, st: &mut State) -> Result<(), Error> {
         if st.basic_ok {
             return Ok(());
         }
+        Self::frenado(st)?;
         let (user, password) = {
             let cfg = st.cfg.as_ref().ok_or(Error::NoConfigurado)?;
             (cfg.user.clone(), cfg.password.clone())
@@ -525,8 +623,7 @@ impl Client {
             st.basic_ok = true;
             Ok(())
         } else {
-            self.anotar_contacto(Some(EstadoContacto::Rechaza));
-            Err(Error::Auth("el router rechazó usuario o contraseña"))
+            Err(self.rechazar(st, Rechazo::Credenciales))
         }
     }
 
@@ -535,6 +632,7 @@ impl Client {
         if st.adv_ok {
             return Ok(true);
         }
+        Self::frenado(st)?;
         self.ensure_basic(st).await?;
         let (user, password) = {
             let cfg = st.cfg.as_ref().ok_or(Error::NoConfigurado)?;
@@ -547,7 +645,10 @@ impl Client {
     /// `contrasena` (en claro; viajan con [`mess_userpass`]), sobre la
     /// sesión básica que ya haya. `Ok(false)`: la básica había caducado (ya
     /// invalidada). Un usuario o una contraseña que no valen (el router
-    /// real responde `Result=4`) dan `Auth`.
+    /// real responde `Result=4`) dan `Auth`, y también el bloqueo por
+    /// intentos (`Result` 21, con los segundos o minutos que quedan en
+    /// `BruteTime`) y la sesión ya abierta (`Result` 22) del RTF8316VW,
+    /// cada uno con su motivo. Ninguno se reintenta hasta pasada su pausa.
     async fn login_avanzado(
         &self,
         st: &mut State,
@@ -574,8 +675,18 @@ impl Client {
         };
         if !node.result_ok() {
             Self::invalidate(st);
-            self.anotar_contacto(Some(EstadoContacto::Rechaza));
-            return Err(Error::Auth("el router rechazó usuario o contraseña"));
+            let motivo = match node.text_of("Result") {
+                Some("21") => {
+                    tracing::warn!(
+                        brute_time = node.text_of("BruteTime").unwrap_or_default(),
+                        "el router tiene bloqueado el inicio de sesión por intentos"
+                    );
+                    Rechazo::Bloqueado
+                }
+                Some("22") => Rechazo::OtraSesion,
+                _ => Rechazo::Credenciales,
+            };
+            return Err(self.rechazar(st, motivo));
         }
         let sid = node
             .text_of("SessionID")

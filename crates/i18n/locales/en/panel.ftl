@@ -1,12 +1,9 @@
 # Panel settings.
 # Stored in the History (router.ftl): never rename or delete it.
-panel-solo-lectura = The panel is read-only: the router's firmware has not been tested with the panel. Confirm it in Router settings → Router connection to make changes.
+panel-solo-lectura = The panel is read-only: the router (its model or its firmware) has not been tested with the panel. If it is another firmware of a tested model, confirm it in Settings → Router connection to make changes.
 
 ## Page
-panel-titulo = Panel settings
-panel-sub = Language, time zone, appearance and who can log in to this panel. They are stored in the panel's database.
-panel-sub-router = The connection to the router is under
-panel-sub-router-enlace = Router settings
+panel-titulo = Users and appearance
 panel-guardar = Save
 panel-guardado = Saved.
 
@@ -25,7 +22,7 @@ panel-zona-desfase = Offset from UTC
 
 ## Display
 panel-vista = Display
-panel-vista-ayuda = How data with charts is shown, such as on Status. It's yours: each panel user chooses their own. You can also change it in the Status header.
+panel-vista-ayuda = How the charts look. Each user picks their own.
 panel-vista-modo = Display mode
 panel-vista-texto = Text
 panel-vista-texto-ayuda = No charts: indicators as a list of names and values, and the history as tables with the latest value, minimum, average and maximum. Handy with a screen reader or on small screens.
@@ -48,8 +45,6 @@ panel-tema-claro-ayuda = Light background and dark text. Easier to read in brigh
 ## Users
 panel-usuarios = Who can log in to this panel
 panel-usuarios-texto = The users that log in to this panel, all with the same permissions. They can also be managed with the panel user command.
-panel-usuarios-no-router = These are not the router's accounts: those are in
-panel-usuarios-no-router-enlace = Settings → Security → Router web accounts
 panel-usuario-tu = (you)
 panel-usuario-borrar = Delete
 panel-usuario-borrar-de = Delete { $usuario }
@@ -83,12 +78,7 @@ panel-reautenticar-seguir = Continue
 ## Errors
 panel-error-contrasena = Wrong panel password.
 panel-error-cambio-en-curso = A change is in progress on the router: wait for it to finish before changing its credentials.
-panel-error-dns = Not an IPv4 or IPv6 address: { $valor }
-panel-error-demasiados-dns = At most { $n } DNS servers.
-panel-error-mac = Not a MAC address: { $valor }
-panel-error-mantenimiento = The maintenance window looks like 03:00-05:00.
 panel-error-zona = Invalid time zone: pick one from the list.
-panel-error-servidor = The own server is an IP or a name, without http:// or paths.
 panel-error-usuario-existe = That user already exists.
 panel-error-usuario-no-existe = That user does not exist.
 panel-error-ultimo-usuario = The last panel user cannot be deleted.

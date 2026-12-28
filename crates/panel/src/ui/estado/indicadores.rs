@@ -181,6 +181,47 @@ pub(super) fn indicadores(
         t!("estado-clientes-sub", wifi = v.clientes_wifi, cable = cable)
     });
 
+    // La fibra solo aparece si se ha leído (sin título no se pinta).
+    let fibra_titulo = Signal::derive(move || {
+        vista.with(|v| {
+            v.as_ref()
+                .and_then(|v| v.fibra.as_ref())
+                .map(|_| t!("estado-fibra"))
+        })
+    });
+    let fibra_valor = campo(|v| match v.fibra.as_ref().and_then(|f| f.estado) {
+        Some(e) => crate::ui::i18n::traducir(&format!("ajuste-internet-fibra-estado-o{e}"), None),
+        None => t!("estado-desconocido"),
+    });
+    let fibra_sub = Signal::derive(move || {
+        vista.with(|v| {
+            let f = v.as_ref()?.fibra.as_ref()?;
+            let dbm = |x: f32| format!("{} dBm", formato_decimal(f64::from(x), 1));
+            let partes: Vec<String> = [
+                f.rx_dbm.map(|x| t!("estado-fibra-recibe", valor = dbm(x))),
+                f.tx_dbm.map(|x| t!("estado-fibra-emite", valor = dbm(x))),
+                f.temperatura_c
+                    .map(|x| format!("{} °C", formato_decimal(f64::from(x), 0))),
+                f.modo_pon.clone(),
+            ]
+            .into_iter()
+            .flatten()
+            .collect();
+            (!partes.is_empty()).then(|| partes.join(" · "))
+        })
+    });
+    let fibra_estado = Signal::derive(move || {
+        vista.with(|v| {
+            let v = v.as_ref()?;
+            let f = v.fibra.as_ref()?;
+            Some(match (v.router_ok, f.estado) {
+                (false, _) | (true, None) => Estado::Neutro,
+                (true, Some(5)) => Estado::Ok,
+                (true, Some(_)) => Estado::Error,
+            })
+        })
+    });
+
     let con_algo = |s: Signal<String>| Signal::derive(move || Some(s.get()));
     vec![
         DatoIndicador {
@@ -218,6 +259,11 @@ pub(super) fn indicadores(
             con_algo(clientes_sub),
         )
         .con_mini(mini(|s| s.clients.map(f64::from)), Tono::default()),
+        DatoIndicador {
+            titulo: fibra_titulo,
+            estado: fibra_estado,
+            ..DatoIndicador::new(String::new(), fibra_valor, fibra_sub)
+        },
     ]
 }
 

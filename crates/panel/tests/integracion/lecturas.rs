@@ -103,7 +103,7 @@ async fn tras_escribir_vuelve_a_leer_el_valor_nuevo() {
     );
     let g = ok(
         &p,
-        "preparar_ajuste",
+        "prepare_setting",
         json!({ "p": { "ajuste": "puertos.upnp", "instancia": null, "borrar": false,
                        "valores": { "activo": "true" } } }),
         &cookie,
@@ -111,7 +111,7 @@ async fn tras_escribir_vuelve_a_leer_el_valor_nuevo() {
     .await;
     let id = ok(
         &p,
-        "confirmar_ajuste",
+        "confirm_setting",
         json!({ "token": g["token"], "desmarcados": [] }),
         &cookie,
     )
@@ -202,7 +202,7 @@ async fn preparar_ajuste_no_usa_la_cache() {
     // …pero el resumen del cambio parte de lo que hay en el router.
     let g = ok(
         &p,
-        "preparar_ajuste",
+        "prepare_setting",
         json!({ "p": { "ajuste": "wifi.red_24", "instancia": null, "borrar": false,
                        "valores": { "nombre": "casa-nueva" } } }),
         &cookie,
@@ -347,7 +347,7 @@ async fn una_linea_por_lectura_fallida() {
     p.sim.control.set_unresponsive(true);
     let (estado, _) = crate::comun::llamar(
         &p,
-        "leer_tema",
+        "get_topic",
         json!({ "tema": "red_local", "fresca": true }),
         Some(&cookie),
     )

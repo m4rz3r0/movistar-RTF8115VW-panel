@@ -39,13 +39,13 @@ pub(super) enum SinRespuesta {
     Aplicada(Comprobacion, Nota),
     /// Fallido, con el motivo: el router sigue como antes (no se aplicó) o,
     /// al crear, no se sabe qué instancia es la del cambio.
-    Fallido(String),
+    Fallido(Nota),
     /// El router no muestra ni lo de antes ni lo nuevo (pudo quedar a
     /// medias): fallido, y hay que revertir (motivo).
-    OtrosValores(String),
+    OtrosValores(Nota),
     /// Al crear, el router no muestra lo de antes pero tampoco se sabe qué
     /// instancia es la del cambio: pudo crearse algo (motivo).
-    CreacionIncierta(String),
+    CreacionIncierta(Nota),
 }
 
 impl Tiempos {
@@ -166,11 +166,13 @@ pub struct Preparado {
     pub pasos: Vec<PasoPreparado>,
 }
 
-/// Errores del gestor.
+/// Errores del gestor. Los motivos son claves de traducción
+/// ([`Motivo`]): la interfaz los pinta en el idioma de quien mira y el
+/// registro, en castellano.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum CambioError {
     /// La función está bloqueada (motivo).
-    Bloqueada(String),
+    Bloqueada(Motivo),
     /// La petición no cambia nada.
     SinCambios,
     /// Hay otro cambio en curso.
@@ -178,43 +180,73 @@ pub enum CambioError {
     /// La cola de cambios está llena ([`MAX_COLA`]).
     ColaLlena,
     /// El router (o el panel) no pudo hacer el cambio.
-    Router(String),
-    /// El router no muestra lo que se escribió.
-    Verificacion(Vec<String>),
+    Router(Motivo),
+    /// El router no muestra lo que se escribió (un motivo por diferencia).
+    Verificacion(Vec<Motivo>),
     /// Falta la palabra de confirmación o no coincide.
     PalabraIncorrecta,
     /// Token desconocido, caducado o ya usado.
     TokenInvalido,
     /// Petición no válida (función, parámetro o valor).
-    Invalida(String),
+    Invalida(Motivo),
     /// La instancia que iba a editarse o borrarse ya no es la misma que al
     /// preparar (`ChangeRequest::identidad`): el motivo.
-    InstanciaCambiada(String),
+    InstanciaCambiada(Motivo),
 }
 
+impl CambioError {
+    /// El error del cliente del router como [`CambioError::Router`].
+    pub fn router(e: &hgu::Error) -> CambioError {
+        CambioError::Router(Motivo::de_router(e))
+    }
+
+    /// El error como un solo motivo (los de los errores sin motivo propio
+    /// tienen su clave; los de la verificación van juntos tras la suya).
+    pub fn motivo(&self) -> Motivo {
+        match self {
+            CambioError::Bloqueada(m)
+            | CambioError::Router(m)
+            | CambioError::Invalida(m)
+            | CambioError::InstanciaCambiada(m) => m.clone(),
+            CambioError::SinCambios => Motivo::new(MOTIVO_SIN_CAMBIOS),
+            CambioError::EnCurso => Motivo::new(MOTIVO_EN_CURSO),
+            CambioError::ColaLlena => Motivo::new(MOTIVO_COLA_LLENA).con("max", MAX_COLA),
+            CambioError::PalabraIncorrecta => Motivo::new(MOTIVO_PALABRA),
+            CambioError::TokenInvalido => Motivo::new(MOTIVO_TOKEN),
+            CambioError::Verificacion(v) => {
+                let tecnico: Vec<String> = v.iter().map(ToString::to_string).collect();
+                Motivo::new(MOTIVO_VERIFICACION).tecnico(tecnico.join("; "))
+            }
+        }
+    }
+
+    /// Las diferencias de la verificación, traducidas y juntas («; »).
+    pub fn diferencias(v: &[Motivo]) -> String {
+        v.iter().map(Motivo::texto).collect::<Vec<_>>().join("; ")
+    }
+}
+
+/// Para el registro, en castellano.
 impl std::fmt::Display for CambioError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             CambioError::Bloqueada(m) => write!(f, "función bloqueada: {m}"),
-            CambioError::SinCambios => f.write_str("no hay nada que cambiar"),
-            CambioError::EnCurso => f.write_str("hay otro cambio en curso"),
-            CambioError::ColaLlena => write!(
-                f,
-                "ya hay {MAX_COLA} cambios en cola: espera a que se apliquen o quita alguno"
-            ),
-            CambioError::Router(e) => write!(f, "{e}"),
+            CambioError::Invalida(m) => write!(f, "petición no válida: {m}"),
             CambioError::Verificacion(v) => {
+                let v: Vec<String> = v.iter().map(ToString::to_string).collect();
                 write!(f, "el router no muestra el cambio: {}", v.join("; "))
             }
-            CambioError::PalabraIncorrecta => f.write_str("la palabra de confirmación no coincide"),
-            CambioError::TokenInvalido => {
-                f.write_str("el cambio preparado ha caducado o ya se usó; revísalo de nuevo")
-            }
-            CambioError::Invalida(e) => write!(f, "petición no válida: {e}"),
-            CambioError::InstanciaCambiada(e) => write!(f, "{e}"),
+            e => write!(f, "{}", e.motivo()),
         }
     }
 }
+
+const MOTIVO_SIN_CAMBIOS: &str = "motivo-sin-cambios";
+const MOTIVO_EN_CURSO: &str = "motivo-en-curso";
+const MOTIVO_COLA_LLENA: &str = "motivo-cola-llena";
+const MOTIVO_PALABRA: &str = "motivo-palabra";
+const MOTIVO_TOKEN: &str = "motivo-token";
+const MOTIVO_VERIFICACION: &str = "motivo-verificacion";
 
 impl std::error::Error for CambioError {}
 
@@ -354,12 +386,13 @@ impl Recursos {
 /// Fallo de un intento de reversión.
 pub(super) enum FalloReversion {
     /// Transitorio (el router no responde o no se pudo releer): se reintenta.
-    Reintentar(String),
+    Reintentar(Motivo),
     /// Determinista: no tiene sentido reintentar.
-    Definitivo(String),
+    Definitivo(Motivo),
 }
 
-/// Funciones que cambian la IP LAN del router (bloqueadas en v1).
+/// Funciones que cambian la IP LAN del router: bloqueadas, porque cortarían
+/// la conexión del panel.
 pub(super) const CAMBIAN_IP_LAN: &[&str] = &[
     "cbSetLanIPv4Addr",
     "cbSetLanIPv4Intf",
@@ -370,26 +403,21 @@ pub(super) const CAMBIAN_IP_LAN: &[&str] = &[
 /// (firmware no probado sin confirmar). Es la clave i18n del texto: la
 /// interfaz lo traduce.
 pub const BLOQUEO_SOLO_LECTURA: &str = "panel-solo-lectura";
-pub(super) const BLOQUEO_IP_LAN: &str = "bloqueada en v1: cambiar la IP del router corta la conexión del \
-                              propio panel; hazlo desde la web del router";
+/// Motivo de [`CambioError::Bloqueada`] de las funciones que cambian la IP
+/// del router (cortarían la conexión del panel). Clave i18n.
+pub(super) const BLOQUEO_IP_LAN: &str = "motivo-bloqueo-ip-lan";
 /// Motivo de [`CambioError::Bloqueada`] cuando la escritura reenviaría un
 /// secreto que el router da vacío o tapado (al completar la carga con lo
 /// leído): podría borrar esa clave. Es la clave i18n del texto. Se quitará
 /// cuando se compruebe qué hace el router real con ese reenvío.
 pub const BLOQUEO_SECRETO_TAPADO: &str = "cambio-error-secreto-tapado";
-/// Motivo de [`CambioError::Bloqueada`] al pedir borrar o cambiar el
-/// usuario del router con el que entra el panel o el del operador
-/// (`system`). Es la clave i18n del texto.
-pub const BLOQUEO_USUARIO_PROTEGIDO: &str = "usuarios-router-error-protegido";
-/// Motivo de [`CambioError::InstanciaCambiada`] al crear un usuario del
-/// router con un nombre que ya tiene otro. Es la clave i18n del texto.
-pub const USUARIO_YA_EXISTE: &str = "usuarios-router-error-existe";
 /// Motivo de [`CambioError::Invalida`] al deshacer un cambio en el que solo
 /// cambió lo que el router no deja leer: no hay valor anterior al que volver.
-pub const DESHACER_SOLO_TAPADOS: &str =
-    "solo cambió una clave que el router no deja leer: no hay valor anterior al que volver";
-pub(super) const BLOQUEO_SECRETOS_BASICA: &str = "bloqueada en v1: falta validar con el router real el \
-                                       formato de los secretos de la web básica";
+/// Es la clave i18n del texto.
+pub const DESHACER_SOLO_TAPADOS: &str = "motivo-deshacer-solo-tapados";
+/// Motivo de [`CambioError::Bloqueada`] de los secretos de la web básica,
+/// sin validar en el router real. Clave i18n.
+pub(super) const BLOQUEO_SECRETOS_BASICA: &str = "motivo-bloqueo-secretos-basica";
 
 #[cfg(test)]
 mod tests {

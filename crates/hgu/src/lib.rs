@@ -10,4 +10,4 @@ pub mod read;
 pub mod xml;
 
 pub use client::{Client, ClientConfig};
-pub use error::Error;
+pub use error::{Error, Rechazo};

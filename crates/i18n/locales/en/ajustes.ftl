@@ -3,22 +3,20 @@
 # `ajustes-<section>.ftl`.
 
 ## Page
-ajustes-titulo = Settings
-ajustes-desc = Change what you need on the router in plain language. Whatever could cut the connection is watched and, if the router stops responding, it is undone on its own.
 ajustes-detalles-tecnicos = Technical details
 ajustes-detalles-tecnicos-desc = For anyone who wants to know which router functions are used underneath.
 ajustes-detalles-lectura = Read
 ajustes-detalles-escrituras = Writes
 ajustes-detalles-parametros = Parameters
-ajustes-solo-lectura = Settings can only be viewed for now: the router firmware has not been tested with the panel. You can confirm it in Router configuration.
+ajustes-solo-lectura = Settings can only be viewed for now: the router (its model or its firmware) has not been tested with the panel. If it is another firmware of a tested model, you can confirm it in Router configuration.
 ajustes-valor-desconocido = Unrecognised value ({ $valor })
 ajustes-valor-desconocido-desc = The router has a value the panel does not know. It is kept as it is until you choose another one.
 ajustes-efecto = When applied
-ajustes-temas = Settings topics
 ajustes-actualizando = Updating…
 ajustes-volver = Go to the Internet settings
-ajustes-solo-lectura-aviso = Settings can only be viewed for now: the router firmware has not been tested with the panel yet.
-ajustes-solo-lectura-enlace = Confirm it in Router settings
+ajustes-solo-lectura-aviso = Settings can only be viewed for now: the router (its model or its firmware) has not been tested with the panel yet.
+ajustes-solo-lectura-enlace = See Router connection
+ajustes-modelo-parcial = With the { $modelo }, for now the panel only changes what has already been verified on that model ({ $comprobadas } of { $total } kinds of change). Everything else is shown, but cannot be changed from here yet.
 ajustes-que-hace = What does this do?
 ajustes-guardar = Save
 ajustes-cancelar = Cancel
@@ -98,6 +96,7 @@ cambio-aviso-tapado = “{ $campos }” stays as it was typed: the router won't 
 ajustes-error-cambio = That change was not made from Settings. You can undo it from the History.
 ajustes-error-no-deshacer = That change can no longer be undone: only a change that is already applied (once the watch is over) and has not been undone before can be undone.
 ajustes-error-requiere = You need to choose this for “{ $campo }”.
+ajustes-error-vacio-modelo = the { $modelo } does not let it be left empty. Enter another value or leave it as it is.
 
 ## Saving a setting: summary and confirmation
 ajustes-grupo-revisar = Review the change
@@ -134,7 +133,6 @@ ajustes-grupo-estado-cancelado = Not applied: the previous change was not applie
 ## How it was at installation (starting snapshot)
 ajustes-foto-titulo = How it was at installation
 ajustes-foto-desc = What has changed on the router since you installed the panel. If you don't like something, you can go back to the value it had then.
-ajustes-foto-enlace = See what has changed since you installed the panel
 ajustes-foto-tomada = Compared with how the router was on { $fecha }.
 ajustes-foto-sin-foto = There is nothing to compare with: this panel was installed before the setup assistant saved how the router was. Whatever you change from the panel is kept in the History.
 ajustes-foto-sin-diferencias = Everything is as it was when the panel was installed.
@@ -168,7 +166,6 @@ ajustes-wifi-radio-ocultas = { $n ->
     [one] The radio broadcasts one network that the panel does not show.
    *[other] The radio broadcasts { $n } networks that the panel does not show.
 }
-ajustes-wifi-radio-ocultas-enlace = View in the Library
 ajustes-wifi-radio-apagada = Off
 ajustes-wifi-radio-sin-redes-corto = On, no networks
 ajustes-wifi-radio-redes-sin-leer-corto = On, networks not read
@@ -217,9 +214,6 @@ ajustes-accion-tapado = This action does not work for “{ $ajuste }”: saving 
 ajustes-recomendacion-ahora = Now: { $campo }, { $valor }.
 ajustes-recomendacion-ahora-si = Currently on: { $campo }.
 ajustes-recomendacion-ahora-no = Currently off: { $campo }.
-ajustes-recomendacion-lote = Part of “{ $lote }”
-ajustes-recomendacion-lotes = Part of “{ $primero }” and “{ $segundo }”
-ajustes-recomendacion-ver-mejoras = See in Improvements
 ajustes-problema-wifi-wps-true = WPS is on: anyone who gets to the router can connect by pressing its button, without the password.
 ajustes-problema-wifi-activa-false = The network is off: no device can connect to it.
 ajustes-problema-wifi-activa-true = The network is on: if you have no visitors right now, it is one more network visible from outside.
@@ -233,20 +227,9 @@ ajustes-leido-hace = { $s ->
    *[other] Read { $s } s ago
 }
 ajustes-leido-hace-min = Read { $min } min ago
-ajustes-pie-dispositivos = { $n ->
-    [one] 1 device connected
-   *[other] { $n } devices connected
-}
-ajustes-pie-dispositivos-nombres = { $n ->
-    [one] 1 device connected: { $nombres }
-   *[other] { $n } devices connected: { $nombres }
-}
-ajustes-pie-sin-nombre = { $n } without a name
-ajustes-apagada-desde = Turned off from the panel on { $fecha }
 ajustes-elemento-no-existe = There is nothing called “{ $id }” in this tab. Pick one of its cards.
 
 ## Grid of elements: mark, bar, card, details and change notice
-ajustes-resumen = Summary of the section
 ajustes-marcar = Mark { $nombre }
 ajustes-barra = Actions for the marked items
 ajustes-marcadas = { $n ->
@@ -288,20 +271,6 @@ ajustes-aviso-conectados = { $n ->
 }
 
 ## WiFi summary strip
-ajustes-resumen-de = { $n } of { $total }
-ajustes-resumen-sin-dato = —
-ajustes-resumen-sin-leer = { $n ->
-    [one] 1 couldn't be read and doesn't count.
-   *[other] { $n } couldn't be read and don't count.
-}
-ajustes-resumen-wifi-redes = Networks on
-ajustes-resumen-wifi-redes-detalle = The ones broadcasting right now.
-ajustes-resumen-wifi-radios = Radios on
-ajustes-resumen-wifi-radios-detalle = The 2.4 and 5 GHz bands.
-ajustes-resumen-wifi-conectados = Connected devices
-ajustes-resumen-wifi-conectados-detalle = Across all the networks in the panel.
-ajustes-resumen-recomendaciones = Pending recommendations
-ajustes-resumen-recomendaciones-detalle = Each card shows the most important one.
 
 ## Internet, Security, Phone and System in a grid: card states
 ajustes-estado-como-se-recomienda = As recommended
@@ -339,7 +308,6 @@ ajustes-estado-dmz-activa = On
 ajustes-estado-dmz-desactivada = Off
 ajustes-dato-nombres_ddns = Names
 ajustes-dato-nombres_ddns-ninguno = None
-ajustes-dato-cuentas = Accounts
 ajustes-dato-abierto_redes = Open only from specific networks
 ajustes-dato-otras_invitadas = Other guest networks
 ajustes-dato-otras_invitadas-valor = { $n } of { $total } separated
@@ -373,38 +341,6 @@ ajustes-problema-telefono-tonos-mensajes = The keys you press during a call go a
 ajustes-problema-telefono-activo-true = Internet phone is on: the router connects to the operator's voice server, even if you have no landline phone plugged in.
 
 ## Summary strip of Internet, Security, Phone and System
-ajustes-resumen-internet-conexion = Internet connection
-ajustes-resumen-internet-conectada = Connected
-ajustes-resumen-internet-sin-conexion = Not connected
-ajustes-resumen-internet-conexion-sin-leer = The connection could not be read.
-ajustes-resumen-internet-tipo-pppoe = Over PPPoE, with the operator's user name and password.
-ajustes-resumen-internet-tipo-dhcp = With an address the operator gives on its own (DHCP).
-ajustes-resumen-internet-tipo-fija = With a fixed address.
-ajustes-resumen-internet-tipo-otro = Of a type the panel does not recognise.
-ajustes-resumen-internet-rele = DNS relay
-ajustes-resumen-internet-rele-detalle = Whether the router forwards name lookups.
-ajustes-resumen-internet-ddns = Fixed names
-ajustes-resumen-internet-ddns-detalle = Registered with dynamic DNS.
-ajustes-resumen-seguridad-remota = Remote management
-ajustes-resumen-seguridad-remota-detalle = Whether the operator can change the router remotely.
-ajustes-resumen-seguridad-aviso = Check-in with the operator
-ajustes-resumen-seguridad-aviso-detalle = How often the router contacts it on its own.
-ajustes-resumen-seguridad-cuentas = Router accounts
-ajustes-resumen-seguridad-cuentas-detalle = The ones that can log in to its web, the operator's too.
-ajustes-resumen-telefono-linea = Line
-ajustes-resumen-telefono-linea-detalle = The landline plugged into the router.
-ajustes-resumen-telefono-voz = Internet phone
-ajustes-resumen-telefono-voz-detalle = The router's connection to the operator for calls.
-ajustes-resumen-telefono-fax = Fax over the internet
-ajustes-resumen-telefono-fax-detalle = Faxes are sent in a way designed for the internet.
-ajustes-resumen-sistema-hora = Time over the internet
-ajustes-resumen-sistema-hora-detalle = The router corrects its clock on its own.
-ajustes-resumen-sistema-servidores = Time servers
-ajustes-resumen-sistema-servidores-detalle = The ones the router asks.
-ajustes-resumen-sistema-servidores-primero = The first one: { $servidor }.
-ajustes-resumen-sistema-servidores-ninguno = None is set.
-ajustes-resumen-sistema-copia = Traffic copy
-ajustes-resumen-sistema-copia-detalle = For diagnosis; when off, nobody gets it.
 
 ## Switches with their own name, single detail column and Internet and Phone actions
 ajustes-interruptor-dns-si = DNS relay on
@@ -428,16 +364,14 @@ ajustes-problema-sistema-servidor_2 = The backup server is { $valor }: it depend
 ajustes-problema-puertos-dmz = Everything that arrives from the internet goes to { $ip }: that device is exposed as if there were no router in front of it.
 ajustes-problema-puertos-dmz-sin-ip = Everything that arrives from the internet goes to a device in your home: it is exposed as if there were no router in front of it.
 ajustes-puertos-dmz-recomendado = Recommended if that device is not your own router that protects itself: turn the DMZ off from the router's web page and open only the ports it needs; the panel can't do it. Pros: the device stops receiving everything from the internet and only what you decide stays open. Cons: whatever relied on the DMZ, such as a console or a server, may stop working until you open its ports.
-ajustes-puertos-parental = This router has no parental controls: no connection schedules and no website filter. If you need to limit what can be reached from home, there are two ways:
+ajustes-puertos-parental = The router has none. The closest thing is a filter that blocks adult websites for the whole house.
 ajustes-puertos-parental-titulo = Parental controls
-ajustes-puertos-parental-dns = A DNS service with a family filter for the whole home network: in the improvements, when you review "Maximum privacy", you can pick the family DNS, which blocks adult websites and malware. Recommended if blocking adult or dangerous websites is enough. Pros: nothing to buy and it takes a moment to change. Cons: it sets no schedules, it filters the adults too, and a device with a different DNS configured gets around it.
-ajustes-puertos-parental-router = Your own router behind this one. Recommended if you want schedules and limits per device. Pros: it does all of that, usually with its own app. Cons: you have to buy it and set it up.
-ajustes-puertos-parental-enlace = Choose the family DNS in the improvements
+ajustes-puertos-parental-enlace = Set the family filter
 
 ## Configuration backup (at the foot of System)
 copia-router-titulo = Configuration backup
-copia-router-desc = A backup of every router setting, like the one its web interface gives. When you press the button, the router saves its current configuration, prepares the backup and your browser downloads it as a config_<date>.tar file. Use it to get your settings back if the router ever has to be restored.
-copia-router-secretos = The file holds every router password: the WiFi one, the one for its web interface and the ones for the internet connection. Keep it somewhere safe and do not share it. The panel does not keep any copy.
+copia-router-desc = All the router’s settings in one file, to get them back if you ever have to restore it.
+copia-router-secretos = It holds every password: keep it somewhere safe.
 copia-router-descargar = Download backup
 copia-router-preparando = Preparing the backup…
 copia-router-hecha = Downloaded: { $nombre } ({ $kb } KB).
@@ -459,3 +393,5 @@ registro-router-apagado = The router has its log turned off and writes nothing d
 registro-router-sin-coincidencias = No line contains what you typed.
 registro-router-error = The router did not return its log. Try again in a moment.
 registro-router-sin-router = The panel does not have the router configured yet.
+
+ajustes-parcial = On the { $modelo } there are things the panel only shows for now.

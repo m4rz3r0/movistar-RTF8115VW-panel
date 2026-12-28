@@ -1,10 +1,11 @@
-//! Revisión de un lote: el selector de proveedor de DNS dentro de su diálogo, que vuelve a preparar el lote.
+//! Revisión de un lote: el selector de proveedor de DNS dentro de su
+//! diálogo, que vuelve a preparar el lote.
 
 use crate::ajustes_router::{GrupoVista, OpcionesLote, ProveedorVista, preparar_lote};
 use crate::t;
 use crate::ui::ajustes_router::ExtraRevision;
-use crate::ui::explorador::texto_error;
 use crate::ui::i18n::traducir;
+use crate::ui::texto_error;
 use leptos::{prelude::*, task::spawn_local};
 
 /// Clave del paso de un lote que escribe los DNS de la red de casa: si la

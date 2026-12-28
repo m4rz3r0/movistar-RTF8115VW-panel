@@ -8,13 +8,14 @@ targets = [
     "x86_64-unknown-linux-gnu",
     "wasm32-unknown-unknown",
 ]
-all-features = false
+# Todas las features: sin ellas no entraba el servidor (`panel/ssr`: sqlx,
+# SQLite, axum…) y cargo deny no revisaba sus avisos ni sus licencias.
+all-features = true
 
 [advisories]
+# Una versión retirada de crates.io (yanked) es un error, no un aviso.
+yanked = "deny"
 ignore = [
-    # (rsa, RUSTSEC-2023-0071, no hace falta aquí: cargo deny mira el grafo
-    # real y rsa no está; cargo audit mira el Cargo.lock, ver
-    # .cargo/audit.toml.)
     # paste (sin mantenimiento, sin fallo conocido): macro de compilación que
     # usa leptos (either_of, tachys); no hay sustituto mientras leptos 0.8 la
     # pida. No llega al binario.
@@ -38,6 +39,58 @@ confidence-threshold = 0.9
 multiple-versions = "allow"
 wildcards = "deny"
 allow-wildcard-paths = true
+
+# Lo que se ejecuta al compilar: el `build.rs` de una dependencia corre con
+# los permisos de quien compila (también `cargo check` y el editor). Solo
+# las de esta lista pueden tenerlo; una dependencia nueva con `build.rs`
+# (o uno que aparezca en una versión nueva) hace fallar la comprobación
+# hasta que se revise y se añada aquí. Ningún ejecutable dentro de los
+# paquetes.
+[bans.build]
+executables = "deny"
+allow-build-scripts = [
+    "anyhow",
+    "camino",
+    "cpufeatures",
+    "crc32fast",
+    "crossbeam-utils",
+    "encoding_rs",
+    "generic-array",
+    "getrandom",
+    "httparse",
+    "icu_normalizer_data",
+    "icu_properties_data",
+    "leptos",
+    "leptos_macro",
+    "leptos_router",
+    "libc",
+    "libsqlite3-sys",
+    "mime_guess",
+    "multer",
+    "num-traits",
+    "parking_lot_core",
+    "paste",
+    "prettyplease",
+    "proc-macro2",
+    "proc-macro2-diagnostics",
+    "quote",
+    "reactive_graph",
+    "rstml",
+    "rustix",
+    "rustversion",
+    "serde",
+    "serde_core",
+    "serde_json",
+    "server_fn",
+    "server_fn_macro",
+    "slotmap",
+    "tachys",
+    "thiserror",
+    "wasm-bindgen",
+    "wasm-bindgen-shared",
+    "zerocopy",
+    "zmij",
+]
 
 [sources]
 unknown-registry = "deny"

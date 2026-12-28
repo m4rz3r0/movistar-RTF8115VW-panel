@@ -1,4 +1,6 @@
 # Settings in the Local network section: devices, fixed IPs, address handout, DNS for the home network and IPv6.
+efecto-dhcp = The panel cannot check whether your devices still have a connection: they notice later, when they renew their address. If you turn the handout off and nothing else at home does it, they will gradually lose their connection.
+efecto-dns_casa = The panel cannot check whether these servers work: devices start using them later, when they renew their address. If the servers do not answer, devices will not be able to open websites. To test it, disconnect a device from the network, connect it again and open a website.
 
 ## Connected devices
 ajuste-red_local-dispositivos-titulo = Connected devices

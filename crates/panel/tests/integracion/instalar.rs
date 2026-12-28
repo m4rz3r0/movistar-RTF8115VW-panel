@@ -74,7 +74,7 @@ async fn crear_admin(p: &Panel) -> String {
     let token = std::fs::read_to_string(fichero_token(p)).unwrap();
     let (status, body, cookie) = llamar_desde(
         p,
-        "crear_admin",
+        "setup_create_admin",
         json!({ "token": token.trim(), "usuario": PANEL_USER, "contrasena": PANEL_PASS }),
         None,
         "127.0.0.1",
@@ -95,13 +95,13 @@ fn json_de(body: &str) -> Value {
 #[tokio::test]
 async fn sin_usuarios_redirige_a_instalar() {
     let p = recien_instalado().await;
-    for ruta in ["/", "/login", "/historial", "/explorador"] {
+    for ruta in ["/", "/login", "/history", "/explorer"] {
         let resp = get(&p.app, ruta).await;
         assert_eq!(resp.status(), 303, "{ruta}");
-        assert_eq!(resp.headers()["location"], "/instalar", "{ruta}");
+        assert_eq!(resp.headers()["location"], "/setup", "{ruta}");
     }
-    assert_eq!(get(&p.app, "/instalar").await.status(), 200);
-    assert_eq!(get(&p.app, "/salud").await.status(), 200);
+    assert_eq!(get(&p.app, "/setup").await.status(), 200);
+    assert_eq!(get(&p.app, "/health").await.status(), 200);
     assert_eq!(get(&p.app, "/pkg/panel.css").await.status(), 200);
 }
 
@@ -111,30 +111,30 @@ async fn instalar_sin_token_403() {
     let admin =
         |token: Value| json!({ "token": token, "usuario": PANEL_USER, "contrasena": PANEL_PASS });
     for token in [json!("malo"), json!("")] {
-        let (status, body) = llamar(&p, "crear_admin", admin(token.clone()), None).await;
+        let (status, body) = llamar(&p, "setup_create_admin", admin(token.clone()), None).await;
         assert_eq!(status, 403, "{token}: {body}");
     }
     // Sin el campo: tampoco.
     let (status, _) = llamar(
         &p,
-        "crear_admin",
+        "setup_create_admin",
         json!({ "usuario": PANEL_USER, "contrasena": PANEL_PASS }),
         None,
     )
     .await;
     assert_eq!(status, 403);
     // El resto de pasos, igual.
-    let (status, _) = llamar(&p, "probar_router", router(&p), None).await;
+    let (status, _) = llamar(&p, "setup_test_router", router(&p), None).await;
     assert_eq!(status, 403);
-    let (status, _) = llamar(&p, "guardar_router", router(&p), None).await;
+    let (status, _) = llamar(&p, "setup_save_router", router(&p), None).await;
     assert_eq!(status, 403);
-    let (status, _) = llamar(&p, "lectura_inicial", json!({ "token": "malo" }), None).await;
+    let (status, _) = llamar(&p, "setup_initial_read", json!({ "token": "malo" }), None).await;
     assert_eq!(status, 403);
     // Con el token bueno, pero desde fuera de la red local.
     let token = std::fs::read_to_string(fichero_token(&p)).unwrap();
     let (status, _, _) = llamar_desde(
         &p,
-        "crear_admin",
+        "setup_create_admin",
         admin(json!(token.trim())),
         None,
         "203.0.113.9",
@@ -155,7 +155,7 @@ async fn red_de_instalacion_opcional() {
         let token = std::fs::read_to_string(fichero_token(&p)).unwrap();
         let admin =
             json!({ "token": token.trim(), "usuario": PANEL_USER, "contrasena": PANEL_PASS });
-        let (status, body, _) = llamar_desde(&p, "crear_admin", admin, None, VPN).await;
+        let (status, body, _) = llamar_desde(&p, "setup_create_admin", admin, None, VPN).await;
         (status, body, usuarios(&p).await)
     };
     let (status, body, n) =
@@ -182,10 +182,10 @@ async fn con_usuarios_no_hay_asistente() {
         .unwrap();
     assert_eq!(instalar::token_inicial(&p.state).await, None);
     assert!(!fichero_token(&p).exists(), "el fichero del token sobra");
-    assert_eq!(get(&p.app, "/instalar").await.status(), 404);
+    assert_eq!(get(&p.app, "/setup").await.status(), 404);
     let (status, _) = llamar(
         &p,
-        "crear_admin",
+        "setup_create_admin",
         json!({ "token": "viejo", "usuario": "otro", "contrasena": PANEL_PASS }),
         None,
     )
@@ -194,10 +194,10 @@ async fn con_usuarios_no_hay_asistente() {
     // Con sesión tampoco: la instalación no está en curso.
     let cookie = crate::comun::sesion_de(&p).await;
     assert_eq!(
-        get_con_cookie(&p.app, "/instalar", &cookie).await.status(),
+        get_con_cookie(&p.app, "/setup", &cookie).await.status(),
         404
     );
-    let (status, _) = llamar(&p, "guardar_router", router(&p), Some(&cookie)).await;
+    let (status, _) = llamar(&p, "setup_save_router", router(&p), Some(&cookie)).await;
     assert_eq!(status, 404);
     assert_eq!(usuarios(&p).await, 1);
     // Y las páginas piden sesión como siempre.
@@ -215,17 +215,17 @@ async fn flujo_completo_con_sim() {
     // El token ya no vale para otro administrador.
     let (status, _) = llamar(
         &p,
-        "crear_admin",
+        "setup_create_admin",
         json!({ "token": "", "usuario": "otro", "contrasena": PANEL_PASS }),
         Some(&cookie),
     )
     .await;
     assert_eq!(status, 404);
     // Sin sesión, el resto del asistente no responde.
-    let (status, _) = llamar(&p, "probar_router", router(&p), None).await;
+    let (status, _) = llamar(&p, "setup_test_router", router(&p), None).await;
     assert_eq!(status, 401);
 
-    let (status, body) = llamar(&p, "probar_router", router(&p), Some(&cookie)).await;
+    let (status, body) = llamar(&p, "setup_test_router", router(&p), Some(&cookie)).await;
     assert_eq!(status, 200, "{body}");
     let info = json_de(&body);
     assert_eq!(info["modelo"], "RTF8115VW");
@@ -235,11 +235,11 @@ async fn flujo_completo_con_sim() {
 
     let mut malo = router(&p);
     malo["contrasena"] = json!("otra");
-    let (status, _) = llamar(&p, "guardar_router", malo, Some(&cookie)).await;
+    let (status, _) = llamar(&p, "setup_save_router", malo, Some(&cookie)).await;
     assert_eq!(status, 502, "no guarda credenciales que no entran");
     assert!(!p.state.hgu.configurado());
 
-    let (status, body) = llamar(&p, "guardar_router", router(&p), Some(&cookie)).await;
+    let (status, body) = llamar(&p, "setup_save_router", router(&p), Some(&cookie)).await;
     assert_eq!(status, 200, "{body}");
     assert!(p.state.hgu.configurado());
     let guardadas = instancia::leer_credenciales(&p.state.db, &p.state.history_key)
@@ -252,7 +252,13 @@ async fn flujo_completo_con_sim() {
         Some(json!(true))
     );
 
-    let (status, body) = llamar(&p, "lectura_inicial", json!({ "token": "" }), Some(&cookie)).await;
+    let (status, body) = llamar(
+        &p,
+        "setup_initial_read",
+        json!({ "token": "" }),
+        Some(&cookie),
+    )
+    .await;
     assert_eq!(status, 200, "{body}");
     let resumen = json_de(&body);
     assert!(
@@ -261,8 +267,9 @@ async fn flujo_completo_con_sim() {
     );
     assert_eq!(resumen["fallidas"], json!([]), "{resumen}");
     assert!(
-        fotos::ultima(&p.state.db, &p.state.history_key, TipoFoto::Partida)
+        fotos::leer_ultima(&p.state.db, &p.state.history_key, TipoFoto::Partida)
             .await
+            .unwrap()
             .is_some()
     );
 
@@ -270,10 +277,10 @@ async fn flujo_completo_con_sim() {
     assert!(!fichero_token(&p).exists());
     assert_eq!(get_con_cookie(&p.app, "/", &cookie).await.status(), 200);
     assert_eq!(
-        get_con_cookie(&p.app, "/instalar", &cookie).await.status(),
+        get_con_cookie(&p.app, "/setup", &cookie).await.status(),
         404
     );
-    let (status, _) = llamar(&p, "guardar_router", router(&p), Some(&cookie)).await;
+    let (status, _) = llamar(&p, "setup_save_router", router(&p), Some(&cookie)).await;
     assert_eq!(status, 404);
 }
 
@@ -295,10 +302,10 @@ async fn firmware_no_probado_queda_en_solo_lectura() {
         .control
         .set_firmware("ES_g99.00_RTF_TEF001_V99.00_V001");
     let cookie = crear_admin(&p).await;
-    let (status, body) = llamar(&p, "probar_router", router(&p), Some(&cookie)).await;
+    let (status, body) = llamar(&p, "setup_test_router", router(&p), Some(&cookie)).await;
     assert_eq!(status, 200, "{body}");
     assert_eq!(json_de(&body)["probado"], false);
-    let (status, body) = llamar(&p, "guardar_router", router(&p), Some(&cookie)).await;
+    let (status, body) = llamar(&p, "setup_save_router", router(&p), Some(&cookie)).await;
     assert_eq!(status, 200, "{body}");
     assert_eq!(
         instancia::leer(&p.state.db, claves::SOLO_LECTURA).await,
@@ -307,20 +314,20 @@ async fn firmware_no_probado_queda_en_solo_lectura() {
 
     let gestor = ChangeManager::instalar(&p.state, Tiempos::default());
     match gestor.preparar(escritura()).await {
-        Err(CambioError::Bloqueada(m)) => assert_eq!(m, "panel-solo-lectura"),
+        Err(CambioError::Bloqueada(m)) => assert!(m.tiene_clave("panel-solo-lectura"), "{m:?}"),
         r => panic!("{r:?}"),
     }
     // Desde la interfaz, con el motivo traducido.
     let (status, body) = llamar(
         &p,
-        "preparar_cambio",
+        "prepare_change",
         json!({ "peticion": { "funcion": "cbSetUpnpCfg", "instancia": null,
             "valores": [["adm_state", "1"]], "borrar": false } }),
         Some(&cookie),
     )
     .await;
     assert_eq!(status, 403, "{body}");
-    assert!(body.contains("solo lectura"), "{body}");
+    assert!(body.contains("no se pueden hacer cambios"), "{body}");
 
     // Confirmado el firmware (lo hará «Configuración del router → Conexión
     // con el router»), se escribe.
@@ -339,12 +346,12 @@ async fn firmware_confirmado_no_bloquea() {
     instancia::escribir(
         &p.state.db,
         claves::FIRMWARE_CONFIRMADO,
-        &json!("ES_g99.00_RTF_TEF001_V99.00_V001"),
+        &json!(["RTF8115VW", "ES_g99.00_RTF_TEF001_V99.00_V001"]),
     )
     .await
     .unwrap();
     let cookie = crear_admin(&p).await;
-    let (status, body) = llamar(&p, "guardar_router", router(&p), Some(&cookie)).await;
+    let (status, body) = llamar(&p, "setup_save_router", router(&p), Some(&cookie)).await;
     assert_eq!(status, 200, "{body}");
     assert_ne!(
         instancia::leer(&p.state.db, claves::SOLO_LECTURA).await,
@@ -352,13 +359,51 @@ async fn firmware_confirmado_no_bloquea() {
     );
 }
 
+/// Otro modelo con la misma web (como el RTF8316VW antes de comprobar nada en él) se lee, pero no
+/// se escribe: las escrituras del catálogo solo se comprobaron en los modelos
+/// probados. Ni su firmware confirmado lo saca de solo lectura.
+#[tokio::test]
+async fn modelo_no_probado_queda_en_solo_lectura_aunque_el_firmware_este_confirmado() {
+    let p = recien_instalado().await;
+    let firmware = instancia::ROUTERS_PROBADOS[0].1;
+    p.sim.control.set_modelo("RTF9999VW");
+    p.sim.control.set_firmware(firmware);
+    instancia::escribir(&p.state.db, claves::FIRMWARE_CONFIRMADO, &json!(firmware))
+        .await
+        .unwrap();
+    let cookie = crear_admin(&p).await;
+    let (status, body) = llamar(&p, "setup_test_router", router(&p), Some(&cookie)).await;
+    assert_eq!(status, 200, "{body}");
+    let info = json_de(&body);
+    assert_eq!(info["modelo"], "RTF9999VW");
+    assert_eq!(info["probado"], false);
+    assert_eq!(info["modelo_probado"], false);
+    let (status, body) = llamar(&p, "setup_save_router", router(&p), Some(&cookie)).await;
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(
+        instancia::leer(&p.state.db, claves::SOLO_LECTURA).await,
+        Some(json!(true))
+    );
+    let gestor = ChangeManager::instalar(&p.state, Tiempos::default());
+    match gestor.preparar(escritura()).await {
+        Err(CambioError::Bloqueada(m)) => assert!(m.tiene_clave("panel-solo-lectura"), "{m:?}"),
+        r => panic!("{r:?}"),
+    }
+}
+
 #[tokio::test]
 async fn foto_de_partida_cifrada() {
     let p = recien_instalado().await;
     let cookie = crear_admin(&p).await;
-    let (status, _) = llamar(&p, "guardar_router", router(&p), Some(&cookie)).await;
+    let (status, _) = llamar(&p, "setup_save_router", router(&p), Some(&cookie)).await;
     assert_eq!(status, 200);
-    let (status, body) = llamar(&p, "lectura_inicial", json!({ "token": "" }), Some(&cookie)).await;
+    let (status, body) = llamar(
+        &p,
+        "setup_initial_read",
+        json!({ "token": "" }),
+        Some(&cookie),
+    )
+    .await;
     assert_eq!(status, 200, "{body}");
 
     let (tipo, blob): (String, Vec<u8>) = sqlx::query_as("SELECT tipo, contenido FROM fotos")
@@ -370,8 +415,9 @@ async fn foto_de_partida_cifrada() {
         !blob.windows(SSID.len()).any(|w| w == SSID.as_bytes()),
         "la foto está en claro"
     );
-    let (id, foto) = fotos::ultima(&p.state.db, &p.state.history_key, TipoFoto::Partida)
+    let (id, foto) = fotos::leer_ultima(&p.state.db, &p.state.history_key, TipoFoto::Partida)
         .await
+        .unwrap()
         .unwrap();
     assert!(id > 0);
     assert!(
@@ -381,20 +427,6 @@ async fn foto_de_partida_cifrada() {
         foto.keys().collect::<Vec<_>>()
     );
     assert!(foto.contains_key("cbGetSummary"));
-    // La foto manual es otra serie.
-    assert!(
-        fotos::ultima(&p.state.db, &p.state.history_key, TipoFoto::Manual)
-            .await
-            .is_none()
-    );
-    let manual = BTreeMap::from([("a".to_owned(), "<a>1</a>".to_owned())]);
-    let id2 = fotos::guardar(&p.state.db, &p.state.history_key, TipoFoto::Manual, &manual)
-        .await
-        .unwrap();
-    assert_eq!(
-        fotos::ultima(&p.state.db, &p.state.history_key, TipoFoto::Manual).await,
-        Some((id2, manual))
-    );
 }
 
 #[tokio::test]
@@ -402,7 +434,7 @@ async fn pagina_del_asistente_traducida_y_sin_cache() {
     let p = recien_instalado().await;
     let resp = send(
         &p.app,
-        Request::get("/instalar")
+        Request::get("/setup")
             .header("accept-language", "en")
             .body(Body::empty())
             .unwrap(),
@@ -413,7 +445,11 @@ async fn pagina_del_asistente_traducida_y_sin_cache() {
     assert!(html.contains("idioma-selector"), "selector de idioma");
     assert!(html.contains("Set up the panel"), "{html}");
     // Las respuestas del asistente no se guardan en caché.
-    let req = post_json("/api/probar_router", &router(&p).to_string(), "127.0.0.1");
+    let req = post_json(
+        "/api/setup_test_router",
+        &router(&p).to_string(),
+        "127.0.0.1",
+    );
     let resp = send(&p.app, req).await;
     assert_eq!(resp.headers()["cache-control"], "no-store");
 }
@@ -425,7 +461,7 @@ async fn asistente_no_cambia_credenciales_con_cambio_activo() {
     let gestor = ChangeManager::instalar(&p.state, Tiempos::default());
     // Mientras el gestor esté ocupado (como con un cambio aplicándose), no.
     let ocupado = gestor.excluir_cambios().unwrap();
-    let (status, body) = llamar(&p, "guardar_router", router(&p), Some(&cookie)).await;
+    let (status, body) = llamar(&p, "setup_save_router", router(&p), Some(&cookie)).await;
     assert_eq!(status, 409, "{body}");
     assert!(!p.state.hgu.configurado());
     assert!(
@@ -435,7 +471,7 @@ async fn asistente_no_cambia_credenciales_con_cambio_activo() {
             .is_none()
     );
     drop(ocupado);
-    let (status, body) = llamar(&p, "guardar_router", router(&p), Some(&cookie)).await;
+    let (status, body) = llamar(&p, "setup_save_router", router(&p), Some(&cookie)).await;
     assert_eq!(status, 200, "{body}");
 }
 
@@ -461,7 +497,13 @@ async fn lectura_inicial_fija_solo_lectura_con_el_firmware_que_lee() {
     .unwrap();
     instancia::arrancar_router(&p.state).await.unwrap();
     assert!(!instancia::solo_lectura(&p.state.db).await);
-    let (status, body) = llamar(&p, "lectura_inicial", json!({ "token": "" }), Some(&cookie)).await;
+    let (status, body) = llamar(
+        &p,
+        "setup_initial_read",
+        json!({ "token": "" }),
+        Some(&cookie),
+    )
+    .await;
     assert_eq!(status, 200, "{body}");
     assert!(instancia::solo_lectura(&p.state.db).await);
 }
@@ -470,13 +512,19 @@ async fn lectura_inicial_fija_solo_lectura_con_el_firmware_que_lee() {
 async fn lectura_inicial_con_firmware_probado_no_bloquea() {
     let p = recien_instalado().await;
     let cookie = crear_admin(&p).await;
-    let (status, _) = llamar(&p, "guardar_router", router(&p), Some(&cookie)).await;
+    let (status, _) = llamar(&p, "setup_save_router", router(&p), Some(&cookie)).await;
     assert_eq!(status, 200);
     // Quedó en solo lectura de antes (otro router): la lectura lo corrige.
     instancia::escribir(&p.state.db, claves::SOLO_LECTURA, &json!(true))
         .await
         .unwrap();
-    let (status, body) = llamar(&p, "lectura_inicial", json!({ "token": "" }), Some(&cookie)).await;
+    let (status, body) = llamar(
+        &p,
+        "setup_initial_read",
+        json!({ "token": "" }),
+        Some(&cookie),
+    )
+    .await;
     assert_eq!(status, 200, "{body}");
     assert!(!instancia::solo_lectura(&p.state.db).await);
 }
@@ -517,10 +565,11 @@ async fn tras_el_proxy_cuenta_la_ip_del_cliente() {
     let admin = json!({ "token": token.trim(), "usuario": PANEL_USER, "contrasena": PANEL_PASS })
         .to_string();
     // El proxy es local, pero el cliente que trae no: el asistente lo rechaza.
-    let (status, body) = por_el_proxy(&p, "/api/crear_admin", &admin, true, PUBLICA).await;
+    let (status, body) = por_el_proxy(&p, "/api/setup_create_admin", &admin, true, PUBLICA).await;
     assert_eq!(status, 403, "{body}");
     assert_eq!(usuarios(&p).await, 0);
-    let (status, body) = por_el_proxy(&p, "/api/crear_admin", &admin, true, "192.168.1.90").await;
+    let (status, body) =
+        por_el_proxy(&p, "/api/setup_create_admin", &admin, true, "192.168.1.90").await;
     assert_eq!(status, 200, "{body}");
 
     // El login y su freno cuentan la IP del cliente, no la del proxy.
@@ -538,12 +587,18 @@ async fn tras_el_proxy_cuenta_la_ip_del_cliente() {
 async fn lectura_inicial_sin_resumen_no_decide_el_modo() {
     let p = recien_instalado().await;
     let cookie = crear_admin(&p).await;
-    let (status, _) = llamar(&p, "guardar_router", router(&p), Some(&cookie)).await;
+    let (status, _) = llamar(&p, "setup_save_router", router(&p), Some(&cookie)).await;
     assert_eq!(status, 200);
     assert!(!instancia::solo_lectura(&p.state.db).await);
     // El resumen no se puede leer (ni al reintentar): no se adivina.
     p.sim.control.fail_reads("cbGetSummary", true);
-    let (status, body) = llamar(&p, "lectura_inicial", json!({ "token": "" }), Some(&cookie)).await;
+    let (status, body) = llamar(
+        &p,
+        "setup_initial_read",
+        json!({ "token": "" }),
+        Some(&cookie),
+    )
+    .await;
     assert_eq!(status, 200, "{body}");
     assert!(!instancia::solo_lectura(&p.state.db).await);
 }
@@ -573,7 +628,7 @@ async fn construir_otro_router_no_cuelga_la_pagina() {
     });
     for i in 0..200 {
         let pagina = async {
-            let resp = get(&p.app, "/instalar").await;
+            let resp = get(&p.app, "/setup").await;
             assert_eq!(resp.status(), 200);
             body_text(resp).await
         };
@@ -592,9 +647,15 @@ async fn construir_otro_router_no_cuelga_la_pagina() {
 async fn lectura_inicial_incluye_red() {
     let p = recien_instalado().await;
     let cookie = crear_admin(&p).await;
-    let (status, body) = llamar(&p, "guardar_router", router(&p), Some(&cookie)).await;
+    let (status, body) = llamar(&p, "setup_save_router", router(&p), Some(&cookie)).await;
     assert_eq!(status, 200, "{body}");
-    let (status, body) = llamar(&p, "lectura_inicial", json!({ "token": "" }), Some(&cookie)).await;
+    let (status, body) = llamar(
+        &p,
+        "setup_initial_read",
+        json!({ "token": "" }),
+        Some(&cookie),
+    )
+    .await;
     assert_eq!(status, 200, "{body}");
     let red = &json_de(&body)["red"];
     assert_eq!(red["wan"], "ip2", "{body}");
@@ -680,10 +741,16 @@ fn url_sugerida_ignora_redes_docker() {
 #[tokio::test]
 async fn url_sugerida_exige_token() {
     let p = recien_instalado().await;
-    let (status, _) = llamar(&p, "url_sugerida", json!({ "token": "malo" }), None).await;
+    let (status, _) = llamar(&p, "setup_suggested_url", json!({ "token": "malo" }), None).await;
     assert_eq!(status, 403);
     let cookie = crear_admin(&p).await;
-    let (status, body) = llamar(&p, "url_sugerida", json!({ "token": "" }), Some(&cookie)).await;
+    let (status, body) = llamar(
+        &p,
+        "setup_suggested_url",
+        json!({ "token": "" }),
+        Some(&cookie),
+    )
+    .await;
     assert_eq!(status, 200, "{body}");
     let v = json_de(&body);
     assert!(

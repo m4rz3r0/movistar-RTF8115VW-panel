@@ -23,11 +23,30 @@ use crate::ajustes_router::{
     preparar_ajuste, regla_de, validar_regla, valor_de,
 };
 use crate::t;
-use crate::ui::explorador::texto_error;
+use crate::ui::texto_error;
 use ajustes::{TipoCampo, ValorLegible};
 use leptos::{ev::SubmitEvent, prelude::*, task::spawn_local};
 use std::collections::BTreeMap;
 use std::net::Ipv4Addr;
+
+/// Lo que más se abre: nombre, protocolo y puerto de siempre.
+const CONOCIDOS: [(&str, &str, &str); 6] = [
+    ("Web", "tcp", "443"),
+    ("WireGuard", "udp", "51820"),
+    ("Minecraft", "tcp", "25565"),
+    ("Plex", "tcp", "32400"),
+    ("SSH", "tcp", "22"),
+    ("Steam", "udp", "27015-27030"),
+];
+
+/// Para qué es un puerto conocido (`puerto`, uno o un rango).
+pub(crate) fn conocido(protocolo: &str, puerto: &str) -> Option<&'static str> {
+    let puerto = puerto.replace('–', "-");
+    CONOCIDOS
+        .iter()
+        .find(|(_, p, n)| *p == protocolo && *n == puerto)
+        .map(|(nombre, ..)| *nombre)
+}
 
 /// Prefijo de los textos propios del componente.
 const CLAVE: &str = "ajuste-puertos-reglas";

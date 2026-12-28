@@ -4,7 +4,7 @@ use super::columnas::Fila;
 use crate::t;
 use leptos::prelude::*;
 
-/// Con más filas que estas, la lista lleva filtro de texto (spec §4.2).
+/// Con más filas que estas, la lista lleva filtro de texto.
 pub(crate) const MINIMO_FILTRO: usize = 8;
 
 /// ¿Lleva filtro una lista de `n` filas?

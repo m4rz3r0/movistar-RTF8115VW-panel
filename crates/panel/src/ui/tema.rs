@@ -8,7 +8,8 @@
 
 use crate::t;
 use crate::tema::{TemaUi, guardar_tema_ui};
-use crate::ui::panel_ajustes::{mensajes, texto_error};
+use crate::ui::panel_ajustes::mensajes;
+use crate::ui::texto_error;
 use leptos::{prelude::*, task::spawn_local};
 
 /// Tema de la página.

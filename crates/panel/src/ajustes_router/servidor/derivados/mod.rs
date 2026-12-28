@@ -149,59 +149,8 @@ fn segun_lo_recomendado(ctx: &Contexto, e: &Elemento) -> (EstadoVisual, String) 
     (estado, clave.to_owned())
 }
 
-/// Un dato de la franja de resumen: su clave, la cifra y la explicación ya
-/// traducidas, y si va en ámbar.
-pub(super) fn dato_resumen(
-    clave: &str,
-    cifra: String,
-    detalle: String,
-    atencion: bool,
-) -> DatoResumen {
-    DatoResumen {
-        clave: clave.to_owned(),
-        cifra,
-        detalle,
-        atencion,
-    }
-}
-
-/// La explicación fija de un dato del resumen (`<clave>-detalle`).
-pub(super) fn detalle_fijo(clave: &str) -> String {
-    crate::ui::i18n::traducir(&format!("{clave}-detalle"), None)
-}
-
-/// Cifra de un dato del resumen que la lectura no dice: «—».
-pub(super) fn sin_dato() -> String {
-    t!("ajustes-resumen-sin-dato")
-}
-
-/// «Sí» o «No» (o «—» si no se sabe), como cifra del resumen.
-pub(super) fn cifra_si_no(b: Option<bool>) -> String {
-    match b {
-        Some(true) => t!("comun-si"),
-        Some(false) => t!("comun-no"),
-        None => sin_dato(),
-    }
-}
-
-/// El último dato de la franja de todos los temas: cuántas recomendaciones
-/// hay pendientes (en ámbar si alguna).
-pub(super) fn recomendaciones(elementos: &[(&Elemento, &ElementoVista)]) -> DatoResumen {
-    let pendientes = elementos
-        .iter()
-        .filter(|(_, v)| v.recomendacion.is_some())
-        .count();
-    let clave = "ajustes-resumen-recomendaciones";
-    dato_resumen(
-        clave,
-        pendientes.to_string(),
-        detalle_fijo(clave),
-        pendientes > 0,
-    )
-}
-
-/// Marca en las vistas de los ajustes lo que la interfaz de tarjetas
-/// sueltas aún pinta por ajuste: si emite cada red y la nota de su radio.
+/// Marca en las vistas de los ajustes si emite cada red y la nota de su
+/// radio: de ahí salen el estado y la nota del pie de sus tarjetas.
 pub(super) fn marcar(
     del_tema: &[&Ajuste],
     vistas: &mut [AjusteVista],
@@ -249,22 +198,6 @@ pub(super) fn nota(ctx: &Contexto, e: &Elemento) -> Option<String> {
     wifi::nota(ctx, e)
 }
 
-/// Franja de resumen del tema (vacía en los que aún no la tienen).
-pub(super) fn resumen(
-    tema: Tema,
-    ctx: &Contexto,
-    elementos: &[(&Elemento, &ElementoVista)],
-) -> Vec<DatoResumen> {
-    match tema {
-        Tema::Wifi => wifi::resumen(ctx, elementos),
-        Tema::Internet => internet::resumen(ctx, elementos),
-        Tema::Seguridad => seguridad::resumen(ctx, elementos),
-        Tema::Telefono => telefono::resumen(ctx, elementos),
-        Tema::Sistema => sistema::resumen(ctx, elementos),
-        _ => Vec::new(),
-    }
-}
-
 /// Dato `derivado:<nombre>` de un elemento: `Ok(None)` si las lecturas no
 /// lo dicen.
 pub(super) fn dato(
@@ -276,7 +209,6 @@ pub(super) fn dato(
         "canal_y_ancho" => Ok(wifi::canal_y_ancho(ctx, e)),
         "conectados" => Ok(wifi::conectados(ctx, e).map(|n| ValorLegible::Texto(n.to_string()))),
         "nombres_ddns" => Ok(internet::nombres_ddns(ctx)),
-        "cuentas" => Ok(seguridad::cuentas(ctx)),
         "abierto_redes" => Ok(super::cortafuegos::abierto_redes(ctx)),
         "otras_invitadas" => Ok(wifi::otras_invitadas(ctx)),
         otro => Err(Desconocido(otro.to_owned())),

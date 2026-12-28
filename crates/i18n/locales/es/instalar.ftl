@@ -1,4 +1,4 @@
-# Asistente de primera instalación (/instalar).
+# Asistente de primera instalación (/setup).
 instalar-titulo = Configurar el panel
 instalar-pasos = Pasos de la instalación
 instalar-paso-admin = Administrador
@@ -9,7 +9,7 @@ instalar-paso-fin = Listo
 ## Administrador
 instalar-admin-texto = Crea el usuario con el que entrarás en el panel.
 instalar-token = Código de instalación
-instalar-token-ayuda = Está en el registro del servicio y en el fichero instalar.token, junto a la base de datos del panel. Solo sirve una vez.
+instalar-token-ayuda = Abre instalar.token junto a la base de datos del panel. El código solo sirve una vez.
 instalar-usuario = Usuario del panel
 instalar-contrasena = Contraseña (al menos { $n } caracteres)
 instalar-repetir = Repite la contraseña
@@ -17,7 +17,7 @@ instalar-no-coinciden = Las contraseñas no coinciden
 instalar-crear-admin = Crear el administrador
 
 ## Router
-instalar-router-texto = Dirección de la web del router y su usuario y contraseña de configuración. El panel prueba a entrar antes de guardarlos.
+instalar-router-texto = Escribe la dirección de la web del router y el usuario y la contraseña con los que se entra en ella. Antes de guardarlos se comprueba que funcionan.
 instalar-router-url = Dirección del router
 instalar-router-url-ejemplo = http://192.168.1.1
 instalar-router-usuario = Usuario del router
@@ -28,10 +28,11 @@ instalar-probar = Probar
 instalar-guardar = Guardar y seguir
 instalar-detectado = { $modelo } con el firmware { $firmware }
 instalar-firmware-probado = Firmware probado con el panel
-instalar-firmware-no-probado = Firmware sin probar: el panel quedará en solo lectura hasta que lo confirmes en Configuración del router → Conexión con el router
+instalar-modelo-no-probado = Este modelo no se ha probado con el panel: verás sus ajustes, pero no podrás cambiarlos hasta que se compruebe que funciona bien
+instalar-firmware-no-probado = Este firmware no se ha probado con el panel: no podrás hacer cambios hasta que lo confirmes en Ajustes → Conexión con el router
 
 ## Lectura inicial
-instalar-lectura-texto = El panel lee ahora toda la configuración del router y la guarda cifrada como foto de partida, para poder compararla y volver a ella más adelante. Puede tardar un minuto.
+instalar-lectura-texto = Ahora se lee toda la configuración del router y se guarda cifrada, para poder compararla y volver a ella más adelante. Puede tardar un minuto.
 instalar-leer = Leer la configuración
 instalar-leyendo = Leyendo…
 instalar-leidas = { $n ->
@@ -46,8 +47,8 @@ instalar-fallidas = { $n ->
 ## Fin
 instalar-fin-texto = El panel ya está configurado.
 instalar-red = Red del router detectada:
-instalar-red-sin-detectar = No se pudo detectar la red del router: puedes volver a intentarlo en Configuración del router → Conexión con el router.
-instalar-ir-estado = Ir al estado
+instalar-red-sin-detectar = No se pudo detectar la red del router: puedes volver a intentarlo en Ajustes → Conexión con el router.
+instalar-ir-estado = Ir a la portada
 
 ## Errores
 instalar-error-token = Código de instalación no válido

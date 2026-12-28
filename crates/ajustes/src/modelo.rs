@@ -189,7 +189,7 @@ mod catalogo_toml {
         /// Componente propio de la interfaz, en vez de la tarjeta genérica.
         #[serde(default)]
         pub componente: Option<Componente>,
-        /// Columnas de la lista en la página, en orden (spec §5.1): ids de
+        /// Columnas de la lista en la página, en orden: ids de
         /// sus campos o un rango (`externo`: `externo_desde` y
         /// `externo_hasta`); en los dispositivos, los datos de
         /// [`COLUMNAS_DISPOSITIVOS`](crate::COLUMNAS_DISPOSITIVOS).
@@ -200,9 +200,34 @@ mod catalogo_toml {
     }
 
     impl Ajuste {
-        /// Campo por id.
         pub fn campo(&self, id: &str) -> Option<&Campo> {
             self.campos.iter().find(|c| c.id == id)
+        }
+
+        /// Pone en `leidos` (elemento → valor, tal como los da el router) el
+        /// `lee` de cada campo que no venga con su nombre pero sí con uno de
+        /// sus [`Campo::lee_tambien`] (el primero que venga), para que el
+        /// resto del panel lo lea igual en cualquier modelo. Lo que ya trae
+        /// `lee` no se toca. Los nombres se comparan sin distinguir
+        /// mayúsculas, como al leer.
+        pub fn con_nombres_de_otros_modelos(&self, leidos: &mut BTreeMap<String, String>) {
+            let tiene = |l: &BTreeMap<String, String>, n: &str| {
+                l.keys().find(|k| k.eq_ignore_ascii_case(n)).cloned()
+            };
+            for c in &self.campos {
+                if tiene(leidos, &c.lee).is_some() {
+                    continue;
+                }
+                let Some(v) = c
+                    .lee_tambien
+                    .iter()
+                    .find_map(|n| tiene(leidos, n))
+                    .and_then(|k| leidos.get(&k).cloned())
+                else {
+                    continue;
+                };
+                leidos.insert(c.lee.clone(), v);
+            }
         }
     }
 
@@ -279,6 +304,12 @@ mod catalogo_toml {
         pub escribe: Option<Escritura>,
         /// Elemento de la lectura que da su valor.
         pub lee: String,
+        /// Otros nombres del mismo elemento en otros modelos de router
+        /// (`OnuStatus` del RTF8316VW por `Opstatus`): si la lectura no
+        /// trae `lee`, vale el primero de estos que traiga, como si fuera
+        /// `lee`. Solo para leer: la escritura sigue a `escribe`.
+        #[serde(default)]
+        pub lee_tambien: Vec<String>,
         pub tipo: TipoCampo,
         #[serde(default)]
         pub validar: Option<Validar>,
@@ -427,6 +458,12 @@ mod catalogo_toml {
         /// En qué se apoya su recomendación (`criterio`: sin fuente real).
         #[serde(default)]
         pub respaldo: Option<Respaldo>,
+        /// Valor que solo da otro modelo de router (WPA3 o WiFi 7 en el
+        /// RTF8316VW): se reconoce al leer, por su `valor` (sin mirar su
+        /// `ademas`, que no tiene por qué llevar), pero no se ofrece ni se
+        /// escribe. No puede ser la recomendada.
+        #[serde(default)]
+        pub solo_leer: bool,
     }
 
     /// Valores del router para sí y no.

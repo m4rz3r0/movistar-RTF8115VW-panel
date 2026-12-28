@@ -131,6 +131,10 @@ pub(crate) fn partir_motivo(motivo: &str, marca: &str) -> (String, Option<String
 /// a favor y en contra y de dónde sale. El usuario decide: nada se aplica solo.
 fn recomendacion(c: &CampoVista, id: &str) -> Option<AnyView> {
     let r = c.recomendado.clone()?;
+    // Ya está así: no hay nada que recomendar.
+    if es_recomendado(c) == Some(true) {
+        return None;
+    }
     let valor = texto_legible(c, &r);
     let (para_quien, pros) = c
         .motivo_recomendado
@@ -189,7 +193,7 @@ pub(crate) fn Campo(
     let error_id = format!("{dom}-error");
     let reco_id = format!("{dom}-reco");
     let opcion_id = format!("{dom}-opcion");
-    let tiene_reco = c.recomendado.is_some();
+    let tiene_reco = c.recomendado.is_some() && es_recomendado(&c) != Some(true);
     let descrito = {
         let mut ids = vec![desc_id.clone()];
         if c.tipo == TipoCampo::Opcion {
@@ -252,6 +256,8 @@ pub(crate) fn Campo(
                 .chain(
                     c.opciones
                         .iter()
+                        // Un valor de otro modelo solo se ve si es el que hay.
+                        .filter(|o| !o.solo_leer || o.clave == inicial)
                         .map(|o| (o.clave.clone(), texto_opcion(&c, &o.clave))),
                 )
                 .map(|(clave, texto)| opcion(clave, texto))
@@ -445,11 +451,13 @@ mod tests {
                     clave: "wpa2".into(),
                     recomendada: true,
                     aviso: None,
+                    solo_leer: false,
                 },
                 OpcionVista {
                     clave: "abierta".into(),
                     recomendada: false,
                     aviso: Some("aviso-wifi_abierta".into()),
+                    solo_leer: false,
                 },
             ],
             min: Some(8),

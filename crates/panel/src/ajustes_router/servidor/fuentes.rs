@@ -1,4 +1,5 @@
-//! De dónde sale cada recomendación: las fuentes del catálogo como [`FuenteVista`], para el campo, la tarjeta y el paso de Mejoras.
+//! De dónde sale cada recomendación: las fuentes del catálogo como
+//! [`FuenteVista`], para el campo, la tarjeta y el paso de Mejoras.
 
 use super::*;
 use crate::ajustes_router::{FuenteVista, RecomendacionVista};

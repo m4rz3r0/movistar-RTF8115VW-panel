@@ -4,7 +4,10 @@
 //! los 7 d y a 15 min hasta los 30 d, y se purgan. Las marcas de tiempo son
 //! segundos Unix del reloj del servidor.
 
-use sqlx::SqlitePool;
+use sqlx::{
+    AssertSqlSafe, Row, Sqlite, SqlitePool,
+    sqlite::{SqliteRow, SqliteTypeInfo, SqliteValueRef},
+};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 /// Muestras crudas: 24 h.
@@ -41,7 +44,7 @@ pub fn rate(prev: (i64, u64), cur: (i64, u64)) -> Option<f64> {
 }
 
 /// Una muestra del estado.
-#[derive(Clone, Debug, PartialEq, sqlx::FromRow)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Sample {
     pub ts: i64,
     /// Bajada de los dispositivos de la red en bit/s (Σ tx de los puertos LAN
@@ -83,24 +86,25 @@ pub async fn insert(pool: &SqlitePool, s: &Sample) -> Result<(), sqlx::Error> {
 /// así que repetirlo no cambia nada.
 async fn aggregate(
     tx: &mut sqlx::SqliteConnection,
-    from: &str,
-    to: &str,
+    from: &'static str,
+    to: &'static str,
     bucket: i64,
     before: i64,
 ) -> Result<(), sqlx::Error> {
     let cutoff = before.div_euclid(bucket) * bucket;
-    sqlx::query(&format!(
+    // Los nombres de tabla son constantes del panel (`compact`), nunca datos.
+    sqlx::query(AssertSqlSafe(format!(
         "INSERT OR REPLACE INTO {to} \
          (ts, rx_bps, tx_bps, load1, ram_used_pct, clients, wan_up) \
          SELECT (ts / ?1) * ?1, AVG(rx_bps), AVG(tx_bps), AVG(load1), AVG(ram_used_pct), \
                 CAST(ROUND(AVG(clients)) AS INTEGER), MIN(wan_up) \
          FROM {from} WHERE ts < ?2 GROUP BY ts / ?1"
-    ))
+    )))
     .bind(bucket)
     .bind(cutoff)
     .execute(&mut *tx)
     .await?;
-    sqlx::query(&format!("DELETE FROM {from} WHERE ts < ?"))
+    sqlx::query(AssertSqlSafe(format!("DELETE FROM {from} WHERE ts < ?")))
         .bind(cutoff)
         .execute(&mut *tx)
         .await?;
@@ -168,12 +172,13 @@ pub async fn query_at(
              UNION ALL SELECT * FROM samples_15m"
         }
     };
-    sqlx::query_as(&format!(
+    // `tables` es uno de los dos textos fijos de arriba.
+    sqlx::query_as(AssertSqlSafe(format!(
         "SELECT (ts / ?1) * ?1 AS ts, AVG(rx_bps) AS rx_bps, AVG(tx_bps) AS tx_bps, \
                 AVG(load1) AS load1, AVG(ram_used_pct) AS ram_used_pct, \
                 CAST(ROUND(AVG(clients)) AS INTEGER) AS clients, MIN(wan_up) AS wan_up \
          FROM ({tables}) WHERE ts >= ?2 AND ts <= ?3 GROUP BY ts / ?1 ORDER BY ts"
-    ))
+    )))
     .bind(bucket)
     .bind(now - span)
     .bind(now)
@@ -181,24 +186,147 @@ pub async fn query_at(
     .await
 }
 
-/// Corte de la WAN (`ip2`).
-#[derive(Clone, Debug, PartialEq, Eq, sqlx::FromRow)]
-pub struct WanEvento {
-    pub desde: i64,
-    /// `None` si sigue caída.
-    pub hasta: Option<i64>,
+/// Por qué se registró un corte. En la base, como texto (`wan`,
+/// `sin_respuesta`, `reinicio`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Motivo {
+    /// La conexión a internet caída (lectura de la WAN).
+    Wan,
+    /// El router no contestaba al panel: no se sabe cómo estaba internet.
+    SinRespuesta,
+    /// El router se reinició.
+    Reinicio,
 }
 
-/// Registra el estado de la WAN: abre un corte si está caída y no hay uno
-/// abierto; cierra el abierto si está arriba.
+/// Corte de la conexión.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct WanEvento {
+    pub desde: i64,
+    /// `None` si sigue abierto.
+    pub hasta: Option<i64>,
+    pub motivo: Motivo,
+    /// Con `Motivo::Reinicio`, cuándo volvió a arrancar el router.
+    pub reinicio: Option<i64>,
+}
+
+impl WanEvento {
+    /// Corte de la WAN.
+    pub fn wan(desde: i64, hasta: Option<i64>) -> WanEvento {
+        WanEvento {
+            desde,
+            hasta,
+            motivo: Motivo::Wan,
+            reinicio: None,
+        }
+    }
+}
+
+/// Registra el estado de la WAN: abre un corte si está caída y no hay
+/// ninguno abierto; cierra el de la WAN abierto si está arriba.
 pub async fn wan_state(pool: &SqlitePool, up: bool, now: i64) -> Result<(), sqlx::Error> {
     let sql = if up {
-        "UPDATE wan_events SET hasta = ?1 WHERE hasta IS NULL"
+        "UPDATE wan_events SET hasta = ?1 WHERE hasta IS NULL AND motivo = 'wan'"
     } else {
         "INSERT INTO wan_events (desde) SELECT ?1 \
          WHERE NOT EXISTS (SELECT 1 FROM wan_events WHERE hasta IS NULL)"
     };
     sqlx::query(sql).bind(now).execute(pool).await?;
+    Ok(())
+}
+
+/// El router no contesta desde `desde`: abre un corte «sin respuesta» si no
+/// hay ya uno abierto. Un corte de la WAN abierto se cierra en `desde`
+/// (desde ahí no se sabe cómo está internet), para que no se solapen.
+pub async fn sin_respuesta(pool: &SqlitePool, desde: i64) -> Result<(), sqlx::Error> {
+    let mut tx = pool.begin().await?;
+    let ya: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM wan_events \
+         WHERE hasta IS NULL AND motivo = 'sin_respuesta')",
+    )
+    .fetch_one(&mut *tx)
+    .await?;
+    if !ya {
+        cerrar_abiertos(&mut tx, desde).await?;
+        sqlx::query("INSERT INTO wan_events (desde, motivo) VALUES (?1, 'sin_respuesta')")
+            .bind(desde)
+            .execute(&mut *tx)
+            .await?;
+    }
+    tx.commit().await
+}
+
+/// Reinicio del router visto al volver a leerlo.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Reinicio {
+    /// Última lectura antes del reinicio.
+    pub visto: i64,
+    /// Cuándo volvió a arrancar (la hora de la lectura menos su tiempo
+    /// encendido).
+    pub encendido: i64,
+}
+
+/// El router vuelve a contestar en `ahora`: cierra el corte «sin respuesta»
+/// abierto. Con `reinicio`, ese corte pasa a ser un reinicio o, si no lo
+/// había (el sondeo estaba en pausa), se registra uno de la última lectura a
+/// `ahora`.
+pub async fn router_responde(
+    pool: &SqlitePool,
+    ahora: i64,
+    reinicio: Option<Reinicio>,
+) -> Result<(), sqlx::Error> {
+    let mut tx = pool.begin().await?;
+    let abierto: Option<i64> = sqlx::query_scalar(
+        "SELECT id FROM wan_events WHERE hasta IS NULL AND motivo = 'sin_respuesta' \
+         ORDER BY desde DESC, id DESC LIMIT 1",
+    )
+    .fetch_optional(&mut *tx)
+    .await?;
+    match (abierto, reinicio) {
+        (Some(id), None) => {
+            sqlx::query("UPDATE wan_events SET hasta = MAX(desde, ?1) WHERE id = ?2")
+                .bind(ahora)
+                .bind(id)
+                .execute(&mut *tx)
+                .await?;
+        }
+        (Some(id), Some(r)) => {
+            sqlx::query(
+                "UPDATE wan_events SET hasta = MAX(desde, ?1), motivo = 'reinicio', \
+                 reinicio = ?2 WHERE id = ?3",
+            )
+            .bind(ahora)
+            .bind(r.encendido)
+            .bind(id)
+            .execute(&mut *tx)
+            .await?;
+        }
+        (None, Some(r)) => {
+            let desde = r.visto.min(ahora);
+            cerrar_abiertos(&mut tx, desde).await?;
+            sqlx::query(
+                "INSERT INTO wan_events (desde, hasta, motivo, reinicio) \
+                 VALUES (?1, ?2, 'reinicio', ?3)",
+            )
+            .bind(desde)
+            .bind(ahora)
+            .bind(r.encendido)
+            .execute(&mut *tx)
+            .await?;
+        }
+        (None, None) => {}
+    }
+    tx.commit().await
+}
+
+/// Cierra en `hasta` (o en su inicio, si es posterior) los cortes abiertos.
+async fn cerrar_abiertos(
+    tx: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
+    hasta: i64,
+) -> Result<(), sqlx::Error> {
+    sqlx::query("UPDATE wan_events SET hasta = MAX(desde, ?1) WHERE hasta IS NULL")
+        .bind(hasta)
+        .execute(&mut **tx)
+        .await?;
     Ok(())
 }
 
@@ -211,9 +339,12 @@ pub async fn ultima_muestra(pool: &SqlitePool) -> Result<Option<Sample>, sqlx::E
 
 /// El corte más reciente (abierto o cerrado), si hay alguno registrado.
 pub async fn ultimo_corte(pool: &SqlitePool) -> Result<Option<WanEvento>, sqlx::Error> {
-    sqlx::query_as("SELECT desde, hasta FROM wan_events ORDER BY desde DESC, id DESC LIMIT 1")
-        .fetch_optional(pool)
-        .await
+    sqlx::query_as(
+        "SELECT desde, hasta, motivo, reinicio FROM wan_events \
+         ORDER BY desde DESC, id DESC LIMIT 1",
+    )
+    .fetch_optional(pool)
+    .await
 }
 
 /// Cortes que tocan el `rango` hasta ahora, en orden.
@@ -229,13 +360,84 @@ pub async fn cortes_at(
 ) -> Result<Vec<WanEvento>, sqlx::Error> {
     let (span, _) = rango.span_bucket();
     sqlx::query_as(
-        "SELECT desde, hasta FROM wan_events \
-         WHERE desde <= ?2 AND (hasta IS NULL OR hasta >= ?1) ORDER BY desde",
+        "SELECT desde, hasta, motivo, reinicio FROM wan_events \
+         WHERE desde <= ?2 AND (hasta IS NULL OR hasta >= ?1) ORDER BY desde, id",
     )
     .bind(now - span)
     .bind(now)
     .fetch_all(pool)
     .await
+}
+
+// `FromRow` y `Type` escritos a mano: las macros de sqlx compilarían sqlx y
+// SQLite otra vez para el equipo que compila. Mismas columnas y mismo texto
+// en la base que con las derivadas.
+
+impl<'r> sqlx::FromRow<'r, SqliteRow> for Sample {
+    fn from_row(f: &'r SqliteRow) -> Result<Self, sqlx::Error> {
+        Ok(Sample {
+            ts: f.try_get("ts")?,
+            rx_bps: f.try_get("rx_bps")?,
+            tx_bps: f.try_get("tx_bps")?,
+            load1: f.try_get("load1")?,
+            ram_used_pct: f.try_get("ram_used_pct")?,
+            clients: f.try_get("clients")?,
+            wan_up: f.try_get("wan_up")?,
+        })
+    }
+}
+
+impl<'r> sqlx::FromRow<'r, SqliteRow> for WanEvento {
+    fn from_row(f: &'r SqliteRow) -> Result<Self, sqlx::Error> {
+        Ok(WanEvento {
+            desde: f.try_get("desde")?,
+            hasta: f.try_get("hasta")?,
+            motivo: f.try_get("motivo")?,
+            reinicio: f.try_get("reinicio")?,
+        })
+    }
+}
+
+impl Motivo {
+    const TODOS: [Motivo; 3] = [Motivo::Wan, Motivo::SinRespuesta, Motivo::Reinicio];
+
+    /// Cómo se guarda.
+    fn texto(self) -> &'static str {
+        match self {
+            Motivo::Wan => "wan",
+            Motivo::SinRespuesta => "sin_respuesta",
+            Motivo::Reinicio => "reinicio",
+        }
+    }
+}
+
+impl sqlx::Type<Sqlite> for Motivo {
+    fn type_info() -> SqliteTypeInfo {
+        <&str as sqlx::Type<Sqlite>>::type_info()
+    }
+
+    fn compatible(ty: &SqliteTypeInfo) -> bool {
+        <&str as sqlx::Type<Sqlite>>::compatible(ty)
+    }
+}
+
+impl sqlx::Encode<'_, Sqlite> for Motivo {
+    fn encode_by_ref(
+        &self,
+        buf: &mut <Sqlite as sqlx::Database>::ArgumentBuffer,
+    ) -> Result<sqlx::encode::IsNull, sqlx::error::BoxDynError> {
+        <&str as sqlx::Encode<Sqlite>>::encode(self.texto(), buf)
+    }
+}
+
+impl<'r> sqlx::Decode<'r, Sqlite> for Motivo {
+    fn decode(v: SqliteValueRef<'r>) -> Result<Self, sqlx::error::BoxDynError> {
+        let t = <&str as sqlx::Decode<Sqlite>>::decode(v)?;
+        Motivo::TODOS
+            .into_iter()
+            .find(|m| m.texto() == t)
+            .ok_or_else(|| format!("motivo de corte desconocido: {t}").into())
+    }
 }
 
 #[cfg(test)]
@@ -278,10 +480,12 @@ mod tests {
     }
 
     async fn filas(pool: &SqlitePool, table: &str) -> Vec<Sample> {
-        sqlx::query_as(&format!("SELECT * FROM {table} ORDER BY ts"))
-            .fetch_all(pool)
-            .await
-            .unwrap()
+        sqlx::query_as(sqlx::AssertSqlSafe(format!(
+            "SELECT * FROM {table} ORDER BY ts"
+        )))
+        .fetch_all(pool)
+        .await
+        .unwrap()
     }
 
     #[tokio::test]
@@ -371,17 +575,12 @@ mod tests {
                     wan_up: true,
                 }
             );
-            let ev: Vec<WanEvento> = sqlx::query_as("SELECT desde, hasta FROM wan_events")
-                .fetch_all(&pool)
-                .await
-                .unwrap();
-            assert_eq!(
-                ev,
-                vec![WanEvento {
-                    desde: now - 3600,
-                    hasta: None
-                }]
-            );
+            let ev: Vec<WanEvento> =
+                sqlx::query_as("SELECT desde, hasta, motivo, reinicio FROM wan_events")
+                    .fetch_all(&pool)
+                    .await
+                    .unwrap();
+            assert_eq!(ev, vec![WanEvento::wan(now - 3600, None)]);
         }
     }
 
@@ -427,19 +626,13 @@ mod tests {
         wan_state(&pool, false, now - 40).await.unwrap();
         assert_eq!(
             cortes_at(&pool, Rango::Hora, now).await.unwrap(),
-            vec![WanEvento {
-                desde: now - 50,
-                hasta: None
-            }]
+            vec![WanEvento::wan(now - 50, None)]
         );
         wan_state(&pool, true, now - 10).await.unwrap();
         wan_state(&pool, true, now - 5).await.unwrap();
         assert_eq!(
             cortes_at(&pool, Rango::Hora, now).await.unwrap(),
-            vec![WanEvento {
-                desde: now - 50,
-                hasta: Some(now - 10)
-            }]
+            vec![WanEvento::wan(now - 50, Some(now - 10))]
         );
         assert!(
             cortes_at(&pool, Rango::Hora, now + 7200)
@@ -459,19 +652,99 @@ mod tests {
         wan_state(&pool, false, now - 50).await.unwrap();
         assert_eq!(
             ultimo_corte(&pool).await.unwrap(),
-            Some(WanEvento {
-                desde: now - 50,
-                hasta: None
-            })
+            Some(WanEvento::wan(now - 50, None))
         );
         wan_state(&pool, true, now - 10).await.unwrap();
         assert_eq!(
             ultimo_corte(&pool).await.unwrap(),
-            Some(WanEvento {
-                desde: now - 50,
-                hasta: Some(now - 10)
-            })
+            Some(WanEvento::wan(now - 50, Some(now - 10)))
         );
+    }
+
+    async fn todos(pool: &SqlitePool) -> Vec<WanEvento> {
+        sqlx::query_as("SELECT desde, hasta, motivo, reinicio FROM wan_events ORDER BY id")
+            .fetch_all(pool)
+            .await
+            .unwrap()
+    }
+
+    /// Sin respuesta: un solo corte abierto aunque se repita; cierra el de la
+    /// WAN abierto en su inicio y la WAN no abre otro encima.
+    #[tokio::test]
+    async fn sin_respuesta_corta_y_no_se_solapa() {
+        let (pool, _dir) = pool().await;
+        let now = 1_000 * 86_400;
+        wan_state(&pool, false, now - 300).await.unwrap();
+        sin_respuesta(&pool, now - 200).await.unwrap();
+        sin_respuesta(&pool, now - 200).await.unwrap();
+        wan_state(&pool, false, now - 150).await.unwrap();
+        wan_state(&pool, true, now - 140).await.unwrap();
+        let abierto = WanEvento {
+            desde: now - 200,
+            hasta: None,
+            motivo: Motivo::SinRespuesta,
+            reinicio: None,
+        };
+        assert_eq!(
+            todos(&pool).await,
+            vec![WanEvento::wan(now - 300, Some(now - 200)), abierto.clone()]
+        );
+        router_responde(&pool, now - 100, None).await.unwrap();
+        router_responde(&pool, now - 90, None).await.unwrap();
+        assert_eq!(
+            todos(&pool).await[1],
+            WanEvento {
+                hasta: Some(now - 100),
+                ..abierto
+            }
+        );
+        // Al volver, la WAN sigue su curso.
+        wan_state(&pool, false, now - 80).await.unwrap();
+        assert_eq!(todos(&pool).await[2], WanEvento::wan(now - 80, None));
+    }
+
+    /// Un reinicio marca el corte «sin respuesta» abierto o, sin él, se
+    /// registra de la última lectura a la vuelta.
+    #[tokio::test]
+    async fn reinicio_con_y_sin_corte_abierto() {
+        let (pool, _dir) = pool().await;
+        let now = 1_000 * 86_400;
+        let r = Reinicio {
+            visto: now - 500,
+            encendido: now - 400,
+        };
+        sin_respuesta(&pool, now - 490).await.unwrap();
+        router_responde(&pool, now - 300, Some(r)).await.unwrap();
+        assert_eq!(
+            todos(&pool).await,
+            vec![WanEvento {
+                desde: now - 490,
+                hasta: Some(now - 300),
+                motivo: Motivo::Reinicio,
+                reinicio: Some(now - 400),
+            }]
+        );
+
+        // Sin corte abierto (el sondeo en pausa); uno de la WAN abierto se
+        // cierra donde empieza el reinicio.
+        wan_state(&pool, false, now - 250).await.unwrap();
+        let r = Reinicio {
+            visto: now - 200,
+            encendido: now - 100,
+        };
+        router_responde(&pool, now - 50, Some(r)).await.unwrap();
+        let ev = todos(&pool).await;
+        assert_eq!(ev[1], WanEvento::wan(now - 250, Some(now - 200)));
+        assert_eq!(
+            ev[2],
+            WanEvento {
+                desde: now - 200,
+                hasta: Some(now - 50),
+                motivo: Motivo::Reinicio,
+                reinicio: Some(now - 100),
+            }
+        );
+        assert_eq!(ultimo_corte(&pool).await.unwrap(), Some(ev[2].clone()));
     }
 
     #[tokio::test]

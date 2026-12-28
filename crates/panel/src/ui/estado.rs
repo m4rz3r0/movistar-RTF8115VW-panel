@@ -1,11 +1,11 @@
-//! Página de estado (`/`): avisos, indicadores con minigráfica, gráficos con
-//! selector de intervalo (1 h / 24 h / 7 d), disponibilidad de internet y
-//! tablas de clientes, concesiones DHCP y redes WiFi.
+//! Gráficas (`/status`): indicadores con minigráfica, gráficos con selector
+//! de intervalo (1 h / 24 h / 7 d) y disponibilidad de internet. Quién está
+//! conectado lo dice la portada.
 //!
 //! Respeta el modo de visualización del usuario ([`ModoVista`]): «mixto»
 //! (lo de siempre), «gráfica» (los gráficos primero y a todo el ancho, los
 //! indicadores compactos) y «texto» (sin gráficos: [`texto`]). Se cambia en
-//! la cabecera ([`SelectorVista`]) sin recargar.
+//! «Ajustes del panel».
 //!
 //! Se refresca cada 10 s en el navegador (no mientras la pestaña está oculta)
 //! sin rehacer la página: los componentes leen señales derivadas de los
@@ -15,14 +15,13 @@
 mod datos;
 mod graficas;
 mod indicadores;
-mod tablas;
 mod texto;
 
 pub use datos::*;
 
+use crate::ui::texto_error;
 use graficas::Graficas;
 use indicadores::{Indicadores, indicadores};
-use tablas::Tablas;
 
 use crate::t;
 use crate::ui::{
@@ -31,9 +30,7 @@ use crate::ui::{
         Corte, FranjaDisponibilidad, Indicador, Serie, SerieTemporal, Tono, Unidad, formato_bps,
         formato_decimal, formato_duracion, formato_fecha_hora, formato_hora,
     },
-    comun::{EstadoVisual, Insignia},
-    table::{Celda, Columna, Tabla},
-    vista::{SelectorVista, use_vista},
+    vista::use_vista,
 };
 use crate::vista::ModoVista;
 use leptos::prelude::*;
@@ -55,17 +52,9 @@ impl Nivel {
     }
 }
 
-/// Texto del error de una server function para la interfaz.
-fn texto_error(e: &ServerFnError) -> String {
-    match e {
-        ServerFnError::ServerError(msg) => super::mensaje_del_servidor(msg),
-        _ => t!("comun-error-conexion"),
-    }
-}
-
 /// Incrementa `tick` cada [`REFRESCO`] mientras la pestaña está visible, y
 /// al volver a ella.
-fn refresco_periodico(set_tick: WriteSignal<u64>) {
+pub(crate) fn refresco_periodico(set_tick: WriteSignal<u64>) {
     Effect::new(move |_| {
         let visible = || !document().hidden();
         let avanzar = move || {
@@ -84,7 +73,6 @@ fn refresco_periodico(set_tick: WriteSignal<u64>) {
     });
 }
 
-/// Página de estado.
 #[component]
 pub fn PaginaEstado() -> impl IntoView {
     let (tick, set_tick) = signal(0u64);
@@ -209,17 +197,11 @@ fn Contenido(
             })
         }
     };
-    let tablas = move || {
-        vista
-            .with(|v| v.as_ref().is_some_and(|v| v.at.is_some()))
-            .then(|| view! { <Tablas vista /> })
-    };
     // Solo se rehace al cambiar de modo; los datos llegan por señales.
     let cuerpo = move || match modo.get() {
         ModoVista::Mixto => view! {
             {resumen(ModoVista::Mixto)}
             <Graficas vista muestras cortes rango set_rango />
-            {tablas}
         }
         .into_any(),
         ModoVista::Grafica => {
@@ -229,17 +211,15 @@ fn Contenido(
                 })
             };
             view! {
-                {resumen(ModoVista::Grafica)}
-                <Graficas vista muestras cortes rango set_rango una_columna=true />
-                {compactos}
-                {tablas}
+            {resumen(ModoVista::Grafica)}
+            <Graficas vista muestras cortes rango set_rango una_columna=true />
+            {compactos}
             }
             .into_any()
         }
         ModoVista::Texto => view! {
             {resumen(ModoVista::Texto)}
             <texto::HistoricoTexto vista muestras cortes rango set_rango />
-            {tablas}
         }
         .into_any(),
     };
@@ -293,7 +273,6 @@ fn cabecera(
                 <h1>{t!("estado-titulo")}</h1>
                 <p class="pagina-sub">{sub}</p>
             </div>
-            <SelectorVista />
         </header>
         {error}
     }
@@ -336,7 +315,16 @@ fn sin_datos(v: &EstadoVista) -> impl IntoView {
 /// Avisos derivados de los datos.
 #[component]
 fn Avisos(vista: Memo<Option<EstadoVista>>) -> impl IntoView {
-    let avisos = move || vista.with(|v| v.as_ref().map(|v| v.avisos.clone()).unwrap_or_default());
+    // Lo informativo (la gestión de Movistar) está en Mejoras.
+    let avisos = move || {
+        vista.with(|v| {
+            v.iter()
+                .flat_map(|v| &v.avisos)
+                .filter(|a| a.nivel != Nivel::Info)
+                .cloned()
+                .collect::<Vec<_>>()
+        })
+    };
     move || {
         let avisos = avisos();
         (!avisos.is_empty()).then(|| {
@@ -358,72 +346,5 @@ fn Avisos(vista: Memo<Option<EstadoVista>>) -> impl IntoView {
                 </ul>
             }
         })
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use tablas::filas_leases;
-
-    #[test]
-    fn caducidad_de_las_concesiones() {
-        let lease = |caduca_s| LeaseVista {
-            ip: "192.168.1.62".into(),
-            mac: "02:00:00:00:00:01".into(),
-            nombre: String::new(),
-            fijo: false,
-            activa: true,
-            caduca_s,
-        };
-        let v = EstadoVista {
-            leases: vec![
-                lease(Some(600)),
-                lease(Some(u64::from(u32::MAX))),
-                lease(Some(u64::from(u32::MAX) - 1)),
-                lease(None),
-            ],
-            ..vista_vacia()
-        };
-        let caducidad: Vec<Celda> = filas_leases(&v).into_iter().map(|f| f[4].clone()).collect();
-        assert_eq!(
-            caducidad,
-            [
-                Celda::Numero("10 min".into()),
-                Celda::Texto("Sin caducidad".into()),
-                Celda::Texto("Caducada".into()),
-                Celda::Vacia,
-            ]
-        );
-    }
-
-    fn vista_vacia() -> EstadoVista {
-        EstadoVista {
-            ahora: 0,
-            at: None,
-            router_ok: false,
-            sin_configurar: false,
-            error: None,
-            modelo: String::new(),
-            firmware: String::new(),
-            internet_up: false,
-            ip_publica: None,
-            conexion_desde: None,
-            caida_desde: None,
-            encendido_desde: None,
-            load: (0.0, 0.0, 0.0),
-            ram_pct: 0.0,
-            ram_total_kb: 0,
-            clientes: 0,
-            clientes_wifi: 0,
-            hosts: Vec::new(),
-            leases: Vec::new(),
-            wifi: Vec::new(),
-            lentos_at: None,
-            bajada_bps: None,
-            subida_bps: None,
-            medido_hasta: 0,
-            avisos: Vec::new(),
-        }
     }
 }

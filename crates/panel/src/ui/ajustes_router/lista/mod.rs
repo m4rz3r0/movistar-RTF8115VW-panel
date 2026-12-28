@@ -4,12 +4,12 @@
 //! su subtítulo, las columnas que declara el catálogo ([`columnas`]), el
 //! estado, el interruptor si lo hay y «Abrir» ([`fila`]). Se ordena por
 //! cualquier columna y, con más de ocho filas, se filtra por texto
-//! ([`filtro`]). Al abrir una fila (`/ajustes/<tema>/<id>`), la lista se
+//! ([`filtro`]). Al abrir una fila (`/settings/<tema>/<id>`), la lista se
 //! estrecha a unos 360 px, se queda con el nombre, el estado y el
 //! interruptor, y el detalle entra desde la derecha ([`detalle`]); Esc o ✕
 //! lo cierran y la lista recupera su ancho. En el móvil, las filas van
 //! apiladas y el detalle ocupa la pantalla. La dirección de la propia lista
-//! (`/ajustes/puertos/reglas`) abre el detalle de una nueva.
+//! (`/settings/ports/rules`) abre el detalle de una nueva.
 //!
 //! Lo marcado entra en la barra de la página como cualquier elemento
 //! ([`filas_de_la_pagina`]): activar, desactivar y borrar varias a la vez.
@@ -254,7 +254,6 @@ pub(crate) fn Lista(
     };
     let titulo_id = format!("lista-{}-titulo", e.id);
     let titulo = traducir(&format!("{}-titulo", a.clave), None);
-    let desc = traducir(&format!("{}-desc", a.clave), None);
     // Cabecera de la tabla: lo que no es el interruptor, el estado y él.
     let cab_datos = a
         .columnas
@@ -355,11 +354,9 @@ pub(crate) fn Lista(
             <header class="lista-cabecera">
                 <div>
                     <h2 id=titulo_id.clone()>{titulo}</h2>
-                    <p class="lista-desc">{desc}</p>
                 </div>
                 {nueva}
             </header>
-            {ayuda(&a)}
             {sin_leer}
             {con_filtro.then(|| view! { <Filtro id=format!("lista-{}-filtro", e.id) texto /> })}
             <div class="lista-cuerpo" class:lista-abierta=move || abierta.with(Option::is_some)>
@@ -370,6 +367,7 @@ pub(crate) fn Lista(
                 </div>
                 {detalle}
             </div>
+            {ayuda(&a)}
             {detalles_tecnicos(&a.clave, &a.tecnico)}
         </section>
     }

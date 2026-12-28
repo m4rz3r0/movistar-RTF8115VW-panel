@@ -1,10 +1,9 @@
 //! Pruebas de «Ajustes del panel» (`/panel`) y «Configuración del router»
-//! (`/router/conexion`): credenciales del router, parámetros de la instancia
-//! (también los que usarán las recomendaciones futuras), usuarios y
-//! ventana de reautenticación.
+//! (`/router/connection`): credenciales del router, parámetros de la instancia,
+//! usuarios y ventana de reautenticación.
 
 use crate::comun::{
-    PANEL_PASS, PANEL_USER, PASS, Panel, PanelPrueba, USER, body_text, esperar_hasta,
+    PANEL_PASS, PANEL_USER, PASS, Panel, PanelPrueba, USER, body_text, es, es_con, esperar_hasta,
     get_con_cookie, llamar, login_body, ok, post_form, post_json, reautenticar, send, sesion,
     set_cookie,
 };
@@ -34,14 +33,8 @@ fn campos() -> Value {
     json!({
         "idioma": { "Fijo": "Es" },
         "zona_horaria": "UTC+01:00",
-        "dns_preferidos": [],
-        "dispositivos_confianza": [],
-        "mantenimiento": null,
-        "servidor_propio": null,
     })
 }
-
-// ---- Ronda de correcciones 1
 
 /// Sondeo rápido sobre un cliente del router rápido (la página se rehace
 /// con él).

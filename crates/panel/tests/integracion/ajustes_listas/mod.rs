@@ -4,7 +4,8 @@
 //! servidor y en la página.
 
 use crate::comun::{
-    Panel, PanelPrueba, aplicar_ajuste, esperar_libre, llamar, ok, pagina, sesion, variante,
+    Panel, PanelPrueba, aplicar_ajuste, es, es_con, es_hasta, esperar_libre, llamar, ok, pagina,
+    sesion, variante,
 };
 use panel::ajustes_router::{
     DispositivoVista, ErrorRegla, Protocolo, ReglaPuertos, destino_inexistente, validar_regla,
@@ -47,7 +48,7 @@ fn ip(s: &str) -> Ipv4Addr {
 async fn dispositivos(p: &Panel, cookie: &str) -> Vec<Value> {
     ok(
         p,
-        "leer_tema",
+        "get_topic",
         json!({ "tema": "red_local", "fresca": true }),
         cookie,
     )
@@ -66,7 +67,7 @@ fn por_mac<'a>(lista: &'a [Value], mac: &str) -> &'a Value {
 
 /// Reservas de `leer_tema` como triples `(id, mac, ip)`.
 async fn reservas(p: &Panel, cookie: &str) -> Vec<(String, String, String)> {
-    let tema = ok(p, "leer_tema", json!({ "tema": "red_local" }), cookie).await;
+    let tema = ok(p, "get_topic", json!({ "tema": "red_local" }), cookie).await;
     let a = crate::comun::ajustes_de(&tema)
         .into_iter()
         .find(|a| a["id"] == "red_local.reservas")
@@ -115,7 +116,7 @@ async fn preparar(
     }
     llamar(
         p,
-        "preparar_ajuste",
+        "prepare_setting",
         json!({ "p": {
             "ajuste": "red_local.reservas",
             "instancia": instancia,
@@ -128,8 +129,14 @@ async fn preparar(
     .await
 }
 
+/// El 400 de un campo que no vale, como lo forma el servidor: la etiqueta
+/// del campo (`clave`) y el motivo.
+fn de_campo(clave: &str, motivo: &str) -> String {
+    format!("{}: {motivo}", es(clave))
+}
+
 /// Deshace el cambio `id` y lo aplica.
 async fn deshacer(p: &Panel, cookie: &str, id: i64) {
-    let g = ok(p, "deshacer_ajuste", json!({ "cambio": id }), cookie).await;
+    let g = ok(p, "undo_setting", json!({ "cambio": id }), cookie).await;
     aplicar_ajuste(p, cookie, &g).await;
 }

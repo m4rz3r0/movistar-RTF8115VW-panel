@@ -15,7 +15,7 @@ use super::columnas::{Fila, Tipo};
 use crate::ajustes_router::{PeticionAjuste, identidad_de, preparar_ajuste};
 use crate::t;
 use crate::ui::comun::{Insignia, Interruptor};
-use crate::ui::explorador::texto_error;
+use crate::ui::texto_error;
 use leptos::{ev, prelude::*, task::spawn_local};
 use std::collections::BTreeMap;
 

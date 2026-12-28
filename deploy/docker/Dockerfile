@@ -58,7 +58,8 @@ COPY . .
 # copia fuera de la caché para la etapa siguiente.
 RUN --mount=type=cache,id=routerpanel-cargo,target=/usr/local/cargo/registry \
 	--mount=type=cache,id=routerpanel-target,target=/src/target \
-	cargo leptos build --release --precompress \
+	cargo metadata --locked --format-version 1 >/dev/null \
+	&& cargo leptos build --release --precompress \
 	&& mkdir -p /out \
 	&& cp target/release/panel /out/panel \
 	&& cp -r target/site /out/site
@@ -68,7 +69,7 @@ WORKDIR /src
 COPY . .
 RUN --mount=type=cache,id=routerpanel-cargo,target=/usr/local/cargo/registry \
 	--mount=type=cache,id=routerpanel-target-sim,target=/src/target \
-	cargo build --release -p router-sim \
+	cargo build --locked --release -p router-sim \
 	&& mkdir -p /out \
 	&& cp target/release/router-sim /out/router-sim \
 	&& cp -r crates/hgu/fixtures /out/fixtures

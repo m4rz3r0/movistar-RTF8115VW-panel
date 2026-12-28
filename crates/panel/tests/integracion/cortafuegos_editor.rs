@@ -37,19 +37,19 @@ fn filtros(p: &Panel) -> Vec<Filtro> {
 
 /// Prepara `peticion` en el editor y la aplica; devuelve el id del cambio.
 async fn aplicar(p: &Panel, cookie: &str, peticion: Value) -> i64 {
-    let g = ok(p, "preparar_cortafuegos", json!({ "p": peticion }), cookie).await;
+    let g = ok(p, "prepare_firewall", json!({ "p": peticion }), cookie).await;
     aplicar_ajuste(p, cookie, &g).await
 }
 
 /// Deshace el cambio `id` y lo aplica.
 async fn deshacer(p: &Panel, cookie: &str, id: i64) -> i64 {
-    let d = ok(p, "deshacer_ajuste", json!({ "cambio": id }), cookie).await;
+    let d = ok(p, "undo_setting", json!({ "cambio": id }), cookie).await;
     aplicar_ajuste(p, cookie, &d).await
 }
 
 /// Lo que lee el editor.
 async fn editor(p: &Panel, cookie: &str) -> Value {
-    ok(p, "leer_cortafuegos", json!({}), cookie).await
+    ok(p, "get_firewall", json!({}), cookie).await
 }
 
 /// La regla `rid` del editor en forma de formulario.
@@ -195,7 +195,7 @@ async fn regla_cambiada_en_el_router_no_se_escribe() {
     p.sim.control.cortafuegos_sustituir("0", "0", otra);
     let (status, body) = llamar(
         &p,
-        "preparar_cortafuegos",
+        "prepare_firewall",
         json!({ "p": { "que": "regla_borrada", "filtro": "0", "regla": "0",
             "antes": r0["valores"] } }),
         Some(&cookie),
@@ -319,7 +319,7 @@ async fn filtro_cambiado_ida_y_vuelta() {
     v4["version"] = json!("0");
     let (status, body) = llamar(
         &p,
-        "preparar_cortafuegos",
+        "prepare_firewall",
         json!({ "p": { "que": "filtro_cambiado", "filtro": "1", "valores": v4,
             "antes": f1["valores"] } }),
         Some(&cookie),
@@ -336,7 +336,7 @@ async fn filtro_borrado_solo_vacio() {
     let (p, cookie) = PanelPrueba::nuevo().arrancar_con_gestor().await;
     let (status, body) = llamar(
         &p,
-        "preparar_cortafuegos",
+        "prepare_firewall",
         json!({ "p": { "que": "filtro_borrado", "filtro": "1", "antes": {} } }),
         Some(&cookie),
     )
@@ -387,7 +387,7 @@ async fn campo_que_no_vale() {
     v["icmpType"] = json!("25");
     let (status, body) = llamar(
         &p,
-        "preparar_cortafuegos",
+        "prepare_firewall",
         json!({ "p": { "que": "regla_nueva", "filtro": "0", "valores": v } }),
         Some(&cookie),
     )
@@ -434,7 +434,7 @@ async fn la_1_0_solo_lo_ensena() {
     for peticion in las_seis() {
         let (status, body) = llamar(
             &p,
-            "preparar_cortafuegos",
+            "prepare_firewall",
             json!({ "p": peticion }),
             Some(&cookie),
         )
@@ -457,7 +457,7 @@ async fn sin_ping_igual_con_el_editor() {
         json!({ "que": "regla_nueva", "filtro": "0", "valores": regla_8080() }),
     )
     .await;
-    let g = ok(&p, "preparar_sin_ping", json!({}), &cookie).await;
+    let g = ok(&p, "prepare_no_ping", json!({}), &cookie).await;
     assert_eq!(
         g["pasos"][0]["campos"],
         json!([{ "campo": "ajuste-seguridad-cortafuegos-sin-ping", "antes": "false",
@@ -480,7 +480,7 @@ async fn sin_ping_igual_con_el_editor() {
             ("version", "0"),
         ])
     );
-    let d = ok(&p, "deshacer_ajuste", json!({ "cambio": id }), &cookie).await;
+    let d = ok(&p, "undo_setting", json!({ "cambio": id }), &cookie).await;
     assert_eq!(
         d["pasos"][0]["campos"][0]["campo"], "ajuste-seguridad-cortafuegos-sin-ping",
         "{d}"

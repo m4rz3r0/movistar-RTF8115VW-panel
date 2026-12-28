@@ -16,13 +16,7 @@ async fn deshacer_la_voz_omite_la_clave_tapada() {
     .await;
     assert_eq!(status, 200, "{body}");
     let id = aplicar_ajuste(&p, &cookie, &serde_json::from_str(&body).unwrap()).await;
-    let (status, body) = llamar(
-        &p,
-        "deshacer_ajuste",
-        json!({ "cambio": id }),
-        Some(&cookie),
-    )
-    .await;
+    let (status, body) = llamar(&p, "undo_setting", json!({ "cambio": id }), Some(&cookie)).await;
     assert_eq!(status, 200, "{body}");
     aplicar_ajuste(&p, &cookie, &serde_json::from_str(&body).unwrap()).await;
     let enviado = ultima_escritura(&p, "cbSetVoiceLine");
@@ -57,7 +51,7 @@ async fn revertir_la_voz_omite_la_clave_tapada() {
     let g: Value = serde_json::from_str(&body).unwrap();
     let id = ok(
         &p,
-        "confirmar_ajuste",
+        "confirm_setting",
         json!({ "token": g["token"], "desmarcados": [] }),
         &cookie,
     )
@@ -65,7 +59,7 @@ async fn revertir_la_voz_omite_la_clave_tapada() {
     .as_i64()
     .unwrap();
     esperar_hasta(Duration::from_secs(5), "no llega a vigilarse", async || {
-        ok(&p, "estado_cambio", json!({ "id": id }), &cookie).await["estado"] == "Vigilando"
+        ok(&p, "change_status", json!({ "id": id }), &cookie).await["estado"] == "Vigilando"
     })
     .await;
     p.sim.control.set_wan_up(false);
@@ -95,12 +89,9 @@ async fn deshacer_solo_la_clave_tapada_no_se_ofrece() {
     .await;
     assert_eq!(status, 200, "{body}");
     let id = aplicar_ajuste(&p, &cookie, &serde_json::from_str(&body).unwrap()).await;
-    for (idioma, motivo) in [
-        ("es", "no se puede volver atrás"),
-        ("en", "can't be put back"),
-    ] {
+    for (idioma, motivo) in [("es", "no se puede deshacer"), ("en", "can't be put back")] {
         let con_idioma = format!("{cookie}; rp_lang={idioma}");
-        let h = ok(&p, "historial", json!({ "pagina": 1 }), &con_idioma).await;
+        let h = ok(&p, "history", json!({ "pagina": 1 }), &con_idioma).await;
         let c = h["entradas"]
             .as_array()
             .unwrap()
@@ -116,18 +107,12 @@ async fn deshacer_solo_la_clave_tapada_no_se_ofrece() {
             "{idioma}: {c}"
         );
     }
-    let (status, body) = llamar(
-        &p,
-        "deshacer_ajuste",
-        json!({ "cambio": id }),
-        Some(&cookie),
-    )
-    .await;
+    let (status, body) = llamar(&p, "undo_setting", json!({ "cambio": id }), Some(&cookie)).await;
     assert_eq!(status, 400, "{body}");
-    assert!(body.contains("no se puede volver atrás"), "{body}");
-    let (status, _) = llamar(&p, "deshacer", json!({ "change_id": id }), Some(&cookie)).await;
+    assert!(body.contains("no se puede deshacer"), "{body}");
+    let (status, _) = llamar(&p, "undo_change", json!({ "change_id": id }), Some(&cookie)).await;
     assert_eq!(status, 400);
-    let v = ok(&p, "secretos_del_cambio", json!({ "cambio": id }), &cookie).await;
+    let v = ok(&p, "change_secrets", json!({ "cambio": id }), &cookie).await;
     assert_eq!(
         v,
         json!([{ "orden": 0, "nombre": "auth_password", "antes": null, "despues": CLAVE_3,
@@ -149,17 +134,17 @@ async fn deshacer_mixto_avisa_de_la_clave_tapada() {
     .await;
     assert_eq!(status, 200, "{body}");
     let id = aplicar_ajuste(&p, &cookie, &serde_json::from_str(&body).unwrap()).await;
-    let h = ok(&p, "historial", json!({ "pagina": 1 }), &cookie).await;
+    let h = ok(&p, "history", json!({ "pagina": 1 }), &cookie).await;
     let c = h["entradas"][0]["Cambio"].clone();
     assert_eq!(c["puede_deshacer"], true, "{c}");
     assert_eq!(c["sin_deshacer"], Value::Null, "{c}");
-    let g = ok(&p, "deshacer_ajuste", json!({ "cambio": id }), &cookie).await;
+    let g = ok(&p, "undo_setting", json!({ "cambio": id }), &cookie).await;
     let aviso = g["aviso"].as_str().unwrap_or_default();
     assert!(
         aviso.contains("Contraseña de la línea") && aviso.contains("se queda"),
         "{g}"
     );
-    let prep = ok(&p, "deshacer", json!({ "change_id": id }), &cookie).await;
+    let prep = ok(&p, "undo_change", json!({ "change_id": id }), &cookie).await;
     let aviso = prep["aviso"].as_str().unwrap_or_default();
     assert!(
         aviso.contains("Contraseña de la línea") && aviso.contains("se queda"),
@@ -187,7 +172,7 @@ async fn deshacer_en_vigilancia_da_su_motivo_aunque_sea_una_clave_tapada() {
     let g: Value = serde_json::from_str(&body).unwrap();
     let id = ok(
         &p,
-        "confirmar_ajuste",
+        "confirm_setting",
         json!({ "token": g["token"], "desmarcados": [] }),
         &cookie,
     )
@@ -195,16 +180,10 @@ async fn deshacer_en_vigilancia_da_su_motivo_aunque_sea_una_clave_tapada() {
     .as_i64()
     .unwrap();
     esperar_hasta(Duration::from_secs(5), "no llega a vigilarse", async || {
-        ok(&p, "estado_cambio", json!({ "id": id }), &cookie).await["estado"] == "Vigilando"
+        ok(&p, "change_status", json!({ "id": id }), &cookie).await["estado"] == "Vigilando"
     })
     .await;
-    let (status, body) = llamar(
-        &p,
-        "deshacer_ajuste",
-        json!({ "cambio": id }),
-        Some(&cookie),
-    )
-    .await;
+    let (status, body) = llamar(&p, "undo_setting", json!({ "cambio": id }), Some(&cookie)).await;
     assert_eq!(status, 400, "{body}");
-    assert!(!body.contains("no se puede volver atrás"), "{body}");
+    assert!(!body.contains("no deja leer el valor anterior"), "{body}");
 }

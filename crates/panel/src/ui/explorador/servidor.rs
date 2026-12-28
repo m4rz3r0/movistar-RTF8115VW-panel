@@ -13,7 +13,6 @@ use catalogo::{Area, Funcion, Origen, Riesgo, Tipo, TipoParam};
 use hgu::xml::XmlNode;
 use std::{
     collections::{BTreeMap, HashSet},
-    fmt,
     sync::Arc,
 };
 
@@ -23,9 +22,7 @@ mod ranuras;
 /// que digan el catálogo o la petición.
 const PAGINAS_PROHIBIDAS: &[&str] = &["syslog.asp", "backup_restore.asp"];
 
-pub fn app_state() -> Result<AppState, ServerFnError> {
-    use_context::<AppState>().ok_or_else(|| ServerFnError::new("falta el estado del panel"))
-}
+pub(crate) use crate::servidor::{app_state, fallo, interno};
 
 /// Marca la respuesta `no-store`: puede llevar secretos (una lectura con sus
 /// valores, el detalle de un cambio).
@@ -36,15 +33,8 @@ pub(crate) fn sin_guardar() {
     }
 }
 
-pub(crate) fn con_estado(status: StatusCode, msg: impl Into<String>) -> ServerFnError {
-    if let Some(resp) = use_context::<leptos_axum::ResponseOptions>() {
-        resp.set_status(status);
-    }
-    ServerFnError::new(msg.into())
-}
-
 pub(crate) fn invalida(msg: impl Into<String>) -> ServerFnError {
-    con_estado(StatusCode::BAD_REQUEST, msg)
+    fallo(StatusCode::BAD_REQUEST, msg)
 }
 
 /// La nota (o el error) de un cambio en el idioma de quien la mira (las de
@@ -57,20 +47,6 @@ pub(crate) fn nota_legible(guardada: &str) -> String {
 /// «Detalles técnicos».
 pub(crate) fn error_tecnico(guardado: &str) -> Option<String> {
     crate::changes::Nota::detalle(guardado, crate::ui::i18n::idioma_actual())
-}
-
-/// Registra el error con un id y devuelve un mensaje genérico con ese id.
-pub(crate) fn interno(e: impl fmt::Display) -> ServerFnError {
-    let mut id = [0u8; 4];
-    if getrandom::fill(&mut id).is_err() {
-        id = (crate::series::now_ms() as u32).to_be_bytes();
-    }
-    let id: String = id.iter().map(|b| format!("{b:02x}")).collect();
-    tracing::error!(id, "error interno en el explorador: {e}");
-    con_estado(
-        StatusCode::INTERNAL_SERVER_ERROR,
-        crate::t!("comun-error-interno-id", id = id),
-    )
 }
 
 pub(crate) fn gestor(state: &AppState) -> Result<Arc<ChangeManager>, ServerFnError> {
@@ -93,7 +69,7 @@ pub(crate) async fn ligar_a_la_sesion(token: &str) -> Result<(), ServerFnError> 
 pub(crate) fn error_con_texto(e: &CambioError) -> Option<ServerFnError> {
     let (codigo, clave) = crate::changes::motivo_con_texto(e)?;
     let status = StatusCode::from_u16(codigo).unwrap_or(StatusCode::BAD_REQUEST);
-    Some(con_estado(status, crate::ui::i18n::traducir(clave, None)))
+    Some(fallo(status, crate::ui::i18n::traducir(clave, None)))
 }
 
 /// Error del gestor en el idioma de la petición y con qué hacer. El detalle
@@ -104,16 +80,16 @@ pub(crate) fn error_cambio(e: CambioError) -> ServerFnError {
         return r;
     }
     let (status, msg) = match e {
-        E::Bloqueada(m) if m == crate::changes::BLOQUEO_SOLO_LECTURA => {
+        E::Bloqueada(m) if m.tiene_clave(crate::changes::BLOQUEO_SOLO_LECTURA) => {
             (StatusCode::FORBIDDEN, crate::t!("panel-solo-lectura"))
         }
-        E::Bloqueada(m) if m == crate::changes::BLOQUEO_SECRETO_TAPADO => (
+        E::Bloqueada(m) if m.tiene_clave(crate::changes::BLOQUEO_SECRETO_TAPADO) => (
             StatusCode::FORBIDDEN,
             crate::t!("cambio-error-secreto-tapado"),
         ),
         E::Bloqueada(m) => (
             StatusCode::FORBIDDEN,
-            crate::t!("biblioteca-error-bloqueada", motivo = m),
+            crate::t!("biblioteca-error-bloqueada", motivo = m.texto()),
         ),
         E::SinCambios => (
             StatusCode::BAD_REQUEST,
@@ -126,11 +102,14 @@ pub(crate) fn error_cambio(e: CambioError) -> ServerFnError {
         ),
         E::Router(m) => (
             StatusCode::BAD_GATEWAY,
-            crate::t!("biblioteca-error-router", detalle = m),
+            crate::t!("biblioteca-error-router", detalle = m.texto()),
         ),
         E::Verificacion(v) => (
             StatusCode::BAD_GATEWAY,
-            crate::t!("biblioteca-error-verificacion", detalle = v.join("; ")),
+            crate::t!(
+                "biblioteca-error-verificacion",
+                detalle = CambioError::diferencias(&v)
+            ),
         ),
         E::PalabraIncorrecta => (
             StatusCode::BAD_REQUEST,
@@ -139,19 +118,19 @@ pub(crate) fn error_cambio(e: CambioError) -> ServerFnError {
         E::TokenInvalido => (StatusCode::BAD_REQUEST, crate::t!("biblioteca-error-token")),
         E::Invalida(m) => (
             StatusCode::BAD_REQUEST,
-            crate::t!("biblioteca-error-invalida", detalle = m),
+            crate::t!("biblioteca-error-invalida", detalle = m.texto()),
         ),
         E::InstanciaCambiada(m) => (
             StatusCode::CONFLICT,
-            crate::t!("biblioteca-error-router", detalle = m),
+            crate::t!("biblioteca-error-router", detalle = m.texto()),
         ),
     };
-    con_estado(status, msg)
+    fallo(status, msg)
 }
 
 pub(crate) fn funcion<'a>(state: &'a AppState, nombre: &str) -> Result<&'a Funcion, ServerFnError> {
     state.catalogo.funcion(nombre).ok_or_else(|| {
-        con_estado(
+        fallo(
             StatusCode::NOT_FOUND,
             crate::t!("biblioteca-error-no-existe-funcion", nombre = nombre),
         )
@@ -198,8 +177,8 @@ fn tipo_campo(t: TipoParam) -> TipoCampo {
 }
 
 /// Motivo por el que el panel no escribe con `f` (catálogo, sin comprobar
-/// en el router real o bloqueos de la v1 del gestor). Las lecturas solo
-/// por el catálogo.
+/// en el router real o bloqueos del gestor). Las lecturas, solo por el
+/// catálogo.
 fn bloqueo(state: &AppState, f: &Funcion) -> Option<String> {
     if let Some(m) = &f.bloqueada {
         return Some(m.clone());
@@ -208,15 +187,15 @@ fn bloqueo(state: &AppState, f: &Funcion) -> Option<String> {
         return None;
     }
     // La lista blanca: lo no comprobado en el router real no se escribe
-    // (el gestor también lo rechaza).
-    if !f.comprobada() {
+    // (el gestor también lo rechaza), en el modelo de ahora.
+    if !state.catalogo.escribible(f) {
         return Some(crate::ui::i18n::traducir(
             crate::validacion_real::SIN_COMPROBAR,
             None,
         ));
     }
     match state.cambios().map(|g| g.escribible(&f.name)) {
-        Some(Err(CambioError::Bloqueada(m))) => Some(m),
+        Some(Err(CambioError::Bloqueada(m))) => Some(m.texto()),
         _ => None,
     }
 }
@@ -548,7 +527,7 @@ async fn ejecutar(
     f: &Funcion,
     params: &[(String, String)],
 ) -> Result<Respuesta, ServerFnError> {
-    let modo = modo_lectura(f).map_err(|m| con_estado(StatusCode::FORBIDDEN, m))?;
+    let modo = modo_lectura(f).map_err(|m| fallo(StatusCode::FORBIDDEN, m))?;
     for (k, v) in params {
         if f.parametro(k).is_none() {
             return Err(invalida(crate::t!(
@@ -566,9 +545,12 @@ async fn ejecutar(
     }
     let c = &state.hgu;
     let sin_router = |e: hgu::Error| {
-        con_estado(
+        fallo(
             StatusCode::BAD_GATEWAY,
-            crate::t!("biblioteca-error-lectura-router", error = e.to_string()),
+            crate::t!(
+                "biblioteca-error-lectura-router",
+                error = crate::changes::Motivo::de_router(&e).texto()
+            ),
         )
     };
     match modo {
@@ -770,7 +752,6 @@ pub async fn instancias(
             }
         }
     }
-    // El id primero.
     if let Some(id) = id_lista(f)
         && let Some(i) = columnas.iter().position(|c| c == id)
     {
@@ -959,7 +940,7 @@ pub async fn estado_cambio(
 ) -> Result<CambioVista, ServerFnError> {
     let g = gestor(state)?;
     let c = g.cambio(id).await.ok_or_else(|| {
-        con_estado(
+        fallo(
             StatusCode::NOT_FOUND,
             crate::t!("biblioteca-error-no-existe-cambio", id = id),
         )

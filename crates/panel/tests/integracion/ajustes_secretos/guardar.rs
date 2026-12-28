@@ -23,13 +23,7 @@ async fn cambiar_contrasena_wifi_y_deshacer() {
     let id = aplicar_ajuste(&p, &cookie, &g).await;
     assert_eq!(clave_del_punto(&p, "1").await, CLAVE_2);
 
-    let (status, body) = llamar(
-        &p,
-        "deshacer_ajuste",
-        json!({ "cambio": id }),
-        Some(&cookie),
-    )
-    .await;
+    let (status, body) = llamar(&p, "undo_setting", json!({ "cambio": id }), Some(&cookie)).await;
     assert_eq!(status, 200, "{body}");
     assert!(
         !body.contains(CLAVE_2) && !body.contains(&original),
@@ -110,7 +104,7 @@ solo_lectura = "ajuste-puertos-alg-motivo"
         "solo la escritura de la prueba"
     );
     // Lo que la página necesita: el motivo, y el valor para el ojo.
-    let tema = ok(&p, "leer_tema", json!({ "tema": "wifi" }), &cookie).await;
+    let tema = ok(&p, "get_topic", json!({ "tema": "wifi" }), &cookie).await;
     let campo = crate::comun::ajustes_de(&tema)[0]["campos"]
         .as_array()
         .unwrap()
@@ -128,7 +122,7 @@ solo_lectura = "ajuste-puertos-alg-motivo"
 async fn voz_con_la_clave_escrita_se_guarda() {
     let (p, cookie) = PanelPrueba::nuevo().arrancar_con_gestor().await;
     assert_eq!(de_la_voz(&p, "auth_password").await, "");
-    let tema = ok(&p, "leer_tema", json!({ "tema": "telefono" }), &cookie).await;
+    let tema = ok(&p, "get_topic", json!({ "tema": "telefono" }), &cookie).await;
     let campo = campo_de(&tema, "telefono.linea", "contrasena");
     assert_eq!(campo["tapado"], true, "{campo}");
     // El router no la deja leer: el campo sale vacío.
@@ -172,7 +166,7 @@ async fn voz_con_la_clave_vacia_se_bloquea_con_el_motivo() {
     assert_eq!(status, 400, "{body}");
     let (status, body) = llamar(
         &p,
-        "preparar_cambio",
+        "prepare_change",
         json!({ "peticion": { "funcion": "cbSetVoiceLine", "instancia": null,
                 "valores": [["interwork_id", "0"], ["adm_state", "0"]], "borrar": false } }),
         Some(&cookie),

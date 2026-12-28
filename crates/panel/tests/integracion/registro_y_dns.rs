@@ -37,7 +37,7 @@ async fn del_pool(p: &Panel, nombre: &str) -> String {
 async fn preparar(p: &Panel, cookie: &str, ajuste: &str, valores: Value) -> Value {
     let (status, body) = llamar(
         p,
-        "preparar_ajuste",
+        "prepare_setting",
         json!({ "p": { "ajuste": ajuste, "instancia": null, "borrar": false, "valores": valores } }),
         Some(cookie),
     )
@@ -48,7 +48,7 @@ async fn preparar(p: &Panel, cookie: &str, ajuste: &str, valores: Value) -> Valu
 
 /// Deshace el cambio `id` y espera a que quede aplicado.
 async fn deshacer(p: &Panel, cookie: &str, id: i64) {
-    let inverso = ok(p, "deshacer_ajuste", json!({ "cambio": id }), cookie).await;
+    let inverso = ok(p, "undo_setting", json!({ "cambio": id }), cookie).await;
     aplicar_ajuste(p, cookie, &inverso).await;
 }
 
@@ -229,4 +229,59 @@ async fn dns_casa_en_su_pagina() {
     let pagina = leer(&p, &cookie, "red_local").await;
     let e = de_la_pagina(&pagina, "dns-casa");
     assert!(e["recomendacion"].is_null(), "{e}");
+}
+
+/// El DNS secundario es opcional: se puede guardar vacío desde la tarjeta
+/// (`preparar_elemento`, como el formulario), el router lo recibe vacío y el
+/// deshacer lo devuelve.
+#[tokio::test]
+async fn dns_casa_secundario_vacio_se_guarda() {
+    let (p, cookie) = PanelPrueba::nuevo().arrancar_con_gestor().await;
+    let g = ok(
+        &p,
+        "prepare_item",
+        json!({ "peticiones": [{
+            "ajuste": "red_local.dns_casa",
+            "instancia": null,
+            "borrar": false,
+            "valores": { "principal": "192.168.1.70", "secundario": "" },
+        }] }),
+        &cookie,
+    )
+    .await;
+    let id = aplicar_ajuste(&p, &cookie, &g).await;
+    assert_eq!(del_pool(&p, "ipv4_dns_addr_0").await, "192.168.1.70");
+    assert_eq!(del_pool(&p, "ipv4_dns_addr_1").await, "");
+    let escrita = ultima_escritura(&p, "cbSetDhcpv4ServerPool");
+    assert!(
+        escrita
+            .iter()
+            .any(|(k, v)| k == "ipv4_dns_addr_1" && v.is_empty()),
+        "{escrita:?}"
+    );
+    solo_pool_0(&p);
+
+    deshacer(&p, &cookie, id).await;
+    assert_eq!(del_pool(&p, "ipv4_dns_addr_0").await, "192.168.1.1");
+    assert_eq!(del_pool(&p, "ipv4_dns_addr_1").await, "192.168.1.1");
+}
+
+/// El principal sigue siendo obligatorio: vacío no se prepara.
+#[tokio::test]
+async fn dns_casa_principal_vacio_no_vale() {
+    let (p, cookie) = PanelPrueba::nuevo().arrancar_con_gestor().await;
+    let (status, body) = llamar(
+        &p,
+        "prepare_item",
+        json!({ "peticiones": [{
+            "ajuste": "red_local.dns_casa",
+            "instancia": null,
+            "borrar": false,
+            "valores": { "principal": "", "secundario": "" },
+        }] }),
+        Some(&cookie),
+    )
+    .await;
+    assert_eq!(status, 400, "{body}");
+    assert!(p.sim.control.writes().is_empty());
 }

@@ -1,11 +1,14 @@
 [package]
 name = "i18n"
-version = "1.0.1"
+version = "1.1.0"
 description = "Textos de la interfaz del panel en español e inglés (Fluent)"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 publish = false
+
+[lints]
+workspace = true
 
 [dependencies]
 fluent-bundle.workspace = true

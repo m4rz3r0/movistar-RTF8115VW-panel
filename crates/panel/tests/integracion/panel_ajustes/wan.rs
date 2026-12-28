@@ -10,37 +10,37 @@ use crate::comun::ConfirmarLigado;
 async fn guardar_wan_exige_reautenticacion_y_nombre_valido() {
     let p = PanelPrueba::nuevo().arrancar().await;
     let cookie = sesion(&p).await;
-    let v = ok(&p, "leer_panel", json!({}), &cookie).await;
+    let v = ok(&p, "get_panel_settings", json!({}), &cookie).await;
     assert_eq!(v["red"]["wan"], "ip2", "{v}");
     assert_eq!(v["wan_manual"], Value::Null, "{v}");
     // Sin lectura del sondeo, solo la detectada.
     assert_eq!(v["conexiones"], json!(["ip2"]), "{v}");
 
-    let (status, body) = llamar(&p, "guardar_wan", json!({ "manual": "ip4" }), Some(&cookie)).await;
+    let (status, body) = llamar(&p, "save_wan", json!({ "manual": "ip4" }), Some(&cookie)).await;
     assert_eq!(status, 401, "{body}");
     assert!(body.contains(panel::auth::ERROR_REAUTENTICACION), "{body}");
-    let (status, body) = llamar(&p, "redetectar", json!({}), Some(&cookie)).await;
+    let (status, body) = llamar(&p, "redetect_network", json!({}), Some(&cookie)).await;
     assert_eq!(status, 401, "{body}");
     assert_eq!(p.state.wan().as_deref(), Some("ip2"));
 
     reautenticar(&p, &cookie).await;
-    let (status, body) = llamar(&p, "guardar_wan", json!({ "manual": "ip9" }), Some(&cookie)).await;
+    let (status, body) = llamar(&p, "save_wan", json!({ "manual": "ip9" }), Some(&cookie)).await;
     assert_eq!(status, 400, "{body}");
     assert!(body.contains("ip9"), "{body}");
     assert_eq!(p.state.wan().as_deref(), Some("ip2"));
     assert_eq!(instancia::leer(&p.state.db, claves::WAN_MANUAL).await, None);
 
-    ok(&p, "guardar_wan", json!({ "manual": "ip4" }), &cookie).await;
+    ok(&p, "save_wan", json!({ "manual": "ip4" }), &cookie).await;
     assert_eq!(p.state.wan().as_deref(), Some("ip4"));
     assert_eq!(
         instancia::leer(&p.state.db, claves::WAN_MANUAL).await,
         Some(json!("ip4"))
     );
-    let v = ok(&p, "leer_panel", json!({}), &cookie).await;
+    let v = ok(&p, "get_panel_settings", json!({}), &cookie).await;
     assert_eq!(v["wan_manual"], "ip4", "{v}");
 
     // Sin la manual, vuelve la detectada.
-    ok(&p, "guardar_wan", json!({ "manual": null }), &cookie).await;
+    ok(&p, "save_wan", json!({ "manual": null }), &cookie).await;
     assert_eq!(p.state.wan().as_deref(), Some("ip2"));
     assert!(
         instancia::leer(&p.state.db, claves::WAN_MANUAL)
@@ -50,7 +50,7 @@ async fn guardar_wan_exige_reautenticacion_y_nombre_valido() {
 
     // Volver a detectar devuelve la red y la anota.
     p.state.fijar_red(None, None);
-    let red = ok(&p, "redetectar", json!({}), &cookie).await;
+    let red = ok(&p, "redetect_network", json!({}), &cookie).await;
     assert_eq!(red["wan"], "ip2", "{red}");
     assert_eq!(p.state.wan().as_deref(), Some("ip2"));
 }
@@ -64,7 +64,7 @@ async fn guardar_wan_rechazada_con_cambio_activo() {
     reautenticar(&p, &cookie).await;
     let prep = ok(
         &p,
-        "preparar_cambio",
+        "prepare_change",
         json!({ "peticion": { "funcion": "cbSetUpnpCfg", "instancia": null,
             "valores": [["adm_state", "1"]], "borrar": false } }),
         &cookie,
@@ -74,7 +74,7 @@ async fn guardar_wan_rechazada_con_cambio_activo() {
     let cambio = {
         let app = p.app.clone();
         let mut req = post_json(
-            "/api/confirmar_cambio",
+            "/api/confirm_change",
             &json!({ "token": prep["token"], "palabra": null }).to_string(),
             "127.0.0.1",
         );
@@ -86,9 +86,9 @@ async fn guardar_wan_rechazada_con_cambio_activo() {
         gestor.activo().is_some() && !p.sim.control.writes().is_empty()
     })
     .await;
-    let (status, body) = llamar(&p, "guardar_wan", json!({ "manual": "ip4" }), Some(&cookie)).await;
+    let (status, body) = llamar(&p, "save_wan", json!({ "manual": "ip4" }), Some(&cookie)).await;
     assert_eq!(status, 409, "{body}");
-    let (status, body) = llamar(&p, "redetectar", json!({}), Some(&cookie)).await;
+    let (status, body) = llamar(&p, "redetect_network", json!({}), Some(&cookie)).await;
     assert_eq!(status, 409, "{body}");
     assert_eq!(p.state.wan().as_deref(), Some("ip2"));
     assert_eq!(instancia::leer(&p.state.db, claves::WAN_MANUAL).await, None);
@@ -99,7 +99,7 @@ async fn guardar_wan_rechazada_con_cambio_activo() {
         gestor.activo().is_none()
     })
     .await;
-    ok(&p, "guardar_wan", json!({ "manual": "ip4" }), &cookie).await;
+    ok(&p, "save_wan", json!({ "manual": "ip4" }), &cookie).await;
     assert_eq!(p.state.wan().as_deref(), Some("ip4"));
 }
 
@@ -116,17 +116,11 @@ async fn leer_panel_sin_sondeo_no_pregunta_al_router() {
     let antes = Instant::now();
     let v = tokio::time::timeout(
         Duration::from_secs(2),
-        ok(&p, "leer_panel", json!({}), &cookie),
+        ok(&p, "get_panel_settings", json!({}), &cookie),
     )
     .await
     .expect("leer_panel no espera al router");
     assert!(antes.elapsed() < Duration::from_secs(2));
-    tokio::time::timeout(
-        Duration::from_secs(2),
-        ok(&p, "leer_preferencias", json!({}), &cookie),
-    )
-    .await
-    .expect("leer_preferencias no espera al router");
     assert_eq!(v["conexiones"], json!(["ip2", "ip4"]), "{v}");
     assert_eq!(v["wan_manual"], "ip4", "{v}");
 
@@ -150,7 +144,7 @@ async fn leer_panel_sin_sondeo_no_pregunta_al_router() {
         h.healthy()
     })
     .await;
-    let v = ok(&p, "leer_panel", json!({}), &cookie).await;
+    let v = ok(&p, "get_panel_settings", json!({}), &cookie).await;
     assert_eq!(v["conexiones"], json!(["ip2", "ip3", "ip4"]), "{v}");
 }
 
@@ -208,9 +202,9 @@ async fn red_bloqueada_mientras_se_retoman_cambios() {
     // `reanudando`: la ventana en que solo se está retomando dura hasta
     // `esperar_hueco` y no se puede sostener desde aquí. Lo que sí depende
     // de la fase de retomar es el descarte de la detección, más abajo.
-    let (status, body) = llamar(&p, "guardar_wan", json!({ "manual": "ip4" }), Some(&cookie)).await;
+    let (status, body) = llamar(&p, "save_wan", json!({ "manual": "ip4" }), Some(&cookie)).await;
     assert_eq!(status, 409, "{body}");
-    let (status, body) = llamar(&p, "redetectar", json!({}), Some(&cookie)).await;
+    let (status, body) = llamar(&p, "redetect_network", json!({}), Some(&cookie)).await;
     assert_eq!(status, 409, "{body}");
     let mut anterior = p.state.red().unwrap();
     anterior.wan = Some("ip4".into());
@@ -221,5 +215,5 @@ async fn red_bloqueada_mientras_se_retoman_cambios() {
     drop(hueco);
     retomar.await.unwrap();
     esperar_hasta(Duration::from_secs(10), "no termina", async || !b.ocupado()).await;
-    ok(&p, "guardar_wan", json!({ "manual": "ip4" }), &cookie).await;
+    ok(&p, "save_wan", json!({ "manual": "ip4" }), &cookie).await;
 }

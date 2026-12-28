@@ -11,7 +11,7 @@ use super::*;
 async fn los_secretos_llegan_con_la_pagina() {
     let (p, cookie) = PanelPrueba::nuevo().arrancar_con_gestor().await;
     escribir_punto(&p, "1", &[("key_phrase", CLAVE_1)]).await;
-    let (status, cache, body) = llamada(&p, "leer_tema", json!({ "tema": "wifi" }), &cookie).await;
+    let (status, cache, body) = llamada(&p, "get_topic", json!({ "tema": "wifi" }), &cookie).await;
     assert_eq!(status, 200, "{body}");
     assert_eq!(cache, "no-store");
     let tema: Value = serde_json::from_str(&body).unwrap();
@@ -26,7 +26,7 @@ async fn los_secretos_llegan_con_la_pagina() {
     // Uno que el router da enmascarado no es su valor: vacío.
     escribir_punto(&p, "1", &[("key_phrase", "********")]).await;
     p.state.lecturas.invalidar();
-    let tema = ok(&p, "leer_tema", json!({ "tema": "wifi" }), &cookie).await;
+    let tema = ok(&p, "get_topic", json!({ "tema": "wifi" }), &cookie).await;
     assert_eq!(
         campo_de(&tema, "wifi.red_5", "contrasena")["valor_secreto"],
         Value::Null
@@ -55,13 +55,13 @@ async fn secretos_solo_en_el_campo_de_las_paginas_que_los_muestran() {
     escribir_punto(&p, "1", &[("key_phrase", CLAVE_1)]).await;
     cambiar_clave_5(&p, &cookie, CLAVE_2).await;
     // Dos veces: la segunda sale de la caché de lecturas (sin enmascarar).
-    ok(&p, "leer_tema", json!({ "tema": "wifi" }), &cookie).await;
-    ok(&p, "leer_tema", json!({ "tema": "wifi" }), &cookie).await;
-    let wifi = html(&p, &cookie, "/ajustes/wifi").await;
+    ok(&p, "get_topic", json!({ "tema": "wifi" }), &cookie).await;
+    ok(&p, "get_topic", json!({ "tema": "wifi" }), &cookie).await;
+    let wifi = html(&p, &cookie, "/settings/wifi/network-5").await;
     // El ojo dice de qué campo es, y los gestores de contraseñas lo
     // ignoran.
     assert!(
-        wifi.contains("aria-label=\"Mostrar Contraseña\""),
+        wifi.contains("aria-label=\"Mostrar «Contraseña»\""),
         "el nombre del ojo"
     );
     for marca in [
@@ -89,7 +89,7 @@ async fn secretos_solo_en_el_campo_de_las_paginas_que_los_muestran() {
         fuera.matches(&en_value).count(),
         "solo en el value del campo"
     );
-    for ruta in ["/", "/historial", "/explorador", "/ajustes/puertos"] {
+    for ruta in ["/", "/history", "/explorer", "/settings/ports"] {
         let pagina = html(&p, &cookie, ruta).await;
         assert!(!pagina.contains(CLAVE_1), "{ruta}: la clave vieja");
         assert!(!pagina.contains(CLAVE_2), "{ruta}: la nueva");
@@ -127,7 +127,7 @@ async fn el_freno_es_el_mismo_que_el_del_login() {
     let (p, cookie) = PanelPrueba::nuevo().arrancar_con_gestor().await;
     let (status, _) = llamar(
         &p,
-        "reautenticar",
+        "reauthenticate",
         json!({ "contrasena": "mala" }),
         Some(&cookie),
     )

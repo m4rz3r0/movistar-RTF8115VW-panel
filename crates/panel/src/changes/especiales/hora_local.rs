@@ -4,6 +4,7 @@
 //! (`SysTzOffset` de `cbGetSummary`: minutos, UTC menos la hora local). Un
 //! valor ya en segundos va tal cual.
 
+use crate::changes::Motivo;
 use std::collections::BTreeMap;
 
 pub(in crate::changes) const FUNCION: &str = "cbSetLocalTime";
@@ -16,7 +17,7 @@ const HORA: &str = "SysTime";
 pub(in crate::changes) fn preparar(
     valores: &mut BTreeMap<String, String>,
     zona_min: i64,
-) -> Result<(), String> {
+) -> Result<(), Motivo> {
     let Some(v) = valores.get(HORA) else {
         return Ok(());
     };
@@ -30,9 +31,12 @@ pub(in crate::changes) fn preparar(
     Ok(())
 }
 
-fn no_vale(v: &str) -> String {
-    format!("{HORA}: «{v}» no es una fecha y hora (AAAA-MM-DD HH:MM) ni segundos")
+fn no_vale(v: &str) -> Motivo {
+    Motivo::new(HORA_NO_VALE).con("valor", v).tecnico(HORA)
 }
+
+/// Motivo de una hora que no se entiende (clave i18n).
+const HORA_NO_VALE: &str = "motivo-hora-no-vale";
 
 /// `AAAA-MM-DD HH:MM` (o con `T`) como si fuera UTC, en segundos.
 fn segundos_utc(v: &str) -> Option<i64> {

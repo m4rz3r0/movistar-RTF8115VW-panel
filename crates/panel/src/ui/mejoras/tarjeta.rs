@@ -1,4 +1,5 @@
-//! Tarjeta de un lote: insignia, para quién es, pasos con su estado, avisos, consejos y «Revisar y aplicar».
+//! Tarjeta de un lote: insignia, para quién es, pasos con su estado, avisos,
+//! consejos y «Revisar y aplicar».
 
 use crate::ajustes_router::{EstadoLote, EstadoPaso, LoteVista, PasoLoteVista};
 use crate::t;
@@ -47,8 +48,9 @@ fn estado_paso(estado: &EstadoPaso) -> (Estado, &'static str, String) {
 }
 
 /// Un paso de la lista: qué hace, de qué elemento (una red WiFi), si es
-/// opcional, si no se pudo leer, por qué, y de dónde sale (plegado). Su nota («DNS propios», o el
-/// proveedor con solo su principal), en vez del texto del estado.
+/// opcional, si no se pudo leer, por qué, y de dónde sale (plegado). Su nota
+/// («DNS propios», o el proveedor con solo su principal) va en lugar del
+/// texto del estado.
 fn paso(p: PasoLoteVista) -> impl IntoView {
     let (icono, clase, texto) = estado_paso(&p.estado);
     let mut args = ::i18n::FluentArgs::new();
@@ -86,6 +88,7 @@ fn paso(p: PasoLoteVista) -> impl IntoView {
 pub(super) fn TarjetaLote(
     lote: LoteVista,
     solo_lectura: bool,
+    web_router: String,
     al_revisar: Callback<String>,
     volver_a_leer: Callback<()>,
     /// Se está preparando su revisión.
@@ -98,7 +101,32 @@ pub(super) fn TarjetaLote(
     let nombre = traducir(&format!("mejoras-lote-{}", lote.id), None);
     let desc = traducir(&format!("mejoras-lote-{}-desc", lote.id), None);
     let (para_quien, pros) = partir_motivo(&desc, &t!("ajustes-recomendado-marca"));
-    let (estado, texto) = insignia(&lote.estado);
+    let (estado, texto) = match &lote.estado {
+        EstadoLote::Aplicado if !lote.fuera.is_empty() => {
+            (EstadoVisual::Apagada, t!("mejoras-estado-en-parte"))
+        }
+        e => insignia(e),
+    };
+    // Lo que este modelo no deja hacer desde aquí.
+    let fuera = (!lote.fuera.is_empty()).then(|| {
+        let lista = lote
+            .fuera
+            .iter()
+            .map(|c| view! { <li>{traducir(c, None)}</li> })
+            .collect_view();
+        view! {
+            <div class="lote-fuera">
+                <p>
+                    {t!("mejoras-fuera")}
+                    " "
+                    {(!web_router.is_empty()).then(|| view! {
+                        <a href=web_router target="_blank" rel="noopener noreferrer">{t!("casa-abrir-web-router")}</a>
+                    })}
+                </p>
+                <ul>{lista}</ul>
+            </div>
+        }
+    });
     // «Volver a leer» si algo no se pudo leer: el lote entero (con el
     // motivo arriba) o solo algún paso (el motivo va en el paso).
     let algun_paso_sin_leer = lote
@@ -164,7 +192,8 @@ pub(super) fn TarjetaLote(
                 <button
                     type="button"
                     class="b-pri"
-                    disabled=move || !hay_pendientes || preparando.get()
+                    hidden=!hay_pendientes
+                    disabled=move || preparando.get()
                     on:click=move |_| al_revisar.run(id.clone())
                 >
                     {move || if preparando.get() { t!("ajustes-grupo-preparando") } else { t!("mejoras-revisar") }}
@@ -185,6 +214,7 @@ pub(super) fn TarjetaLote(
             <ul class="lote-pasos" aria-label=t!("mejoras-pasos")>
                 {pasos}
             </ul>
+            {fuera}
             {avisos}
             {consejos}
             {pie}

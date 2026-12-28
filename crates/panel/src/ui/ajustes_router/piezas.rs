@@ -22,6 +22,10 @@ pub(crate) fn enfocar(id: &str) {
         .get_element_by_id(id)
         .and_then(|e| e.dyn_into::<leptos::web_sys::HtmlElement>().ok())
     {
+        // Dentro de un plegable cerrado no puede recibirlo.
+        if let Ok(Some(d)) = e.closest("details:not([open])") {
+            let _ = d.set_attribute("open", "");
+        }
         let _ = e.focus();
     }
 }

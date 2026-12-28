@@ -1,6 +1,6 @@
 # Perfiles de cargo-nextest (https://nexte.st). nextest ejecuta cada test en
-# su propio proceso y los reparte por test, no por binario: con las pruebas
-# del servidor (`--features panel/ssr`), mucho más rápido que `cargo test`.
+# su propio proceso y los reparte por test, no por binario: mucho más rápido
+# que `cargo test`.
 # No ejecuta los doctests: para eso, `cargo test --doc`.
 
 [profile.default]

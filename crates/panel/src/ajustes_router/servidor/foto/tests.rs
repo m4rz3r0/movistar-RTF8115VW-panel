@@ -83,7 +83,7 @@ fn valor_en_foto_por_instancia() {
             "{ajuste}"
         );
         let n = nodo(a, &radios).unwrap();
-        let l = instancia_en_foto(a, &n).unwrap();
+        let l = instancia_en_foto(&f, a, &n).unwrap();
         assert_eq!(leido(&l, "dpm_cfg_wifi_id"), Some(id), "{ajuste}");
     }
     // Un ajuste sin filtros toma la respuesta entera.

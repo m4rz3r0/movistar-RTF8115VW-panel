@@ -18,8 +18,7 @@
 //! - La cola vive en memoria: si el panel se detiene o se reinicia, lo que
 //!   esperaba queda `cancelado` (nunca se aplica a ciegas al arrancar).
 //! - Detrás de un cambio de credenciales del router
-//!   ([`ChangeManager::excluir_cambios`]) no se encola: `EnCurso`, como
-//!   antes.
+//!   ([`ChangeManager::excluir_cambios`]) no se encola: `EnCurso`.
 
 mod filas;
 
@@ -251,7 +250,7 @@ impl ChangeManager {
                 if let Some(id) = t.fila {
                     let nota = match &e {
                         CambioError::InstanciaCambiada(_) => {
-                            Nota::clave(nota::COLA_ROUTER_CAMBIADO).tecnico(e.to_string())
+                            Nota::clave(nota::COLA_ROUTER_CAMBIADO).y(e.motivo().nota())
                         }
                         e => Nota::clave(nota::COLA_NO_PREPARADO).y(Nota::de_error(e)),
                     };
@@ -368,7 +367,7 @@ impl ChangeManager {
         desmarcados: &[usize],
     ) -> Result<(), CambioError> {
         if crate::instancia::solo_lectura(&self.state.db).await {
-            return Err(CambioError::Bloqueada(BLOQUEO_SOLO_LECTURA.into()));
+            return Err(CambioError::Bloqueada(Motivo::new(BLOQUEO_SOLO_LECTURA)));
         }
         for (i, paso) in p.pasos.iter().enumerate() {
             if desmarcados.contains(&i) {
@@ -380,10 +379,9 @@ impl ChangeManager {
                 Err(e) => return Err(e),
             };
             if p.huella.get(i) != Some(&ahora) {
-                return Err(CambioError::InstanciaCambiada(format!(
-                    "paso {}: el router ha cambiado desde que se revisó el cambio",
-                    i + 1
-                )));
+                return Err(CambioError::InstanciaCambiada(
+                    Motivo::new(ROUTER_CAMBIADO).con("n", i + 1),
+                ));
             }
         }
         Ok(())
@@ -391,5 +389,8 @@ impl ChangeManager {
 }
 
 fn interrumpida() -> CambioError {
-    CambioError::Router("la aplicación del cambio se interrumpió".into())
+    CambioError::Router(Motivo::new(super::grupo::INTERRUMPIDA))
 }
+
+/// El router cambió desde que se revisó el cambio (`$n`, el paso).
+const ROUTER_CAMBIADO: &str = "motivo-router-cambiado";

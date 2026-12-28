@@ -3,17 +3,18 @@
 //! aviso de la página y el Historial) sale el botón «Quitar de la cola».
 
 use crate::t;
-use crate::ui::explorador::{CambioVista, texto_error};
+use crate::ui::explorador::CambioVista;
+use crate::ui::texto_error;
 use leptos::{prelude::*, server_fn::codec::Json, task::spawn_local};
 
 /// Quita de la cola el cambio `id`, que encoló quien llama: queda
 /// cancelado y el Historial anota quién lo quitó. Devuelve su estado nuevo.
 /// 409 si ya no espera (se está aplicando o ya terminó); 403 si lo encoló
 /// otro usuario.
-#[server(endpoint = "quitar_de_la_cola", input = Json)]
+#[server(endpoint = "remove_from_queue", input = Json)]
 pub async fn quitar_de_la_cola(id: i64) -> Result<CambioVista, ServerFnError> {
     use crate::changes::ErrorQuitar;
-    use crate::ui::explorador::servidor::{app_state, con_estado, estado_cambio, gestor};
+    use crate::ui::explorador::servidor::{app_state, estado_cambio, fallo, gestor};
     use axum::http::StatusCode;
     let user = crate::auth::require_user().await?;
     let state = app_state()?;
@@ -25,7 +26,7 @@ pub async fn quitar_de_la_cola(id: i64) -> Result<CambioVista, ServerFnError> {
                 ErrorQuitar::OtroUsuario => StatusCode::FORBIDDEN,
                 ErrorQuitar::NoEnCola => StatusCode::CONFLICT,
             };
-            con_estado(status, crate::ui::i18n::traducir(e.clave(), None))
+            fallo(status, crate::ui::i18n::traducir(e.clave(), None))
         })?;
     estado_cambio(&state, id, &user.username).await
 }

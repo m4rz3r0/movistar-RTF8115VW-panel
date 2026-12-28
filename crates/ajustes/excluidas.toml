@@ -146,14 +146,6 @@ funcion = "te_mrl.cmd?action=setpc"
 motivo = "nombre e icono de un equipo en el mapa de la web básica: no cambia la red"
 
 [[excluida]]
-funcion = "cbAddUser"
-motivo = "usuarios de la web del router: se gestionan en el componente usuarios_router, con guardas"
-
-[[excluida]]
-funcion = "cbDeleteUser"
-motivo = "usuarios de la web del router: se gestionan en el componente usuarios_router, con guardas"
-
-[[excluida]]
 funcion = "cbSetWifiWds"
 motivo = "enlace WiFi con otro punto de acceso (WDS): hay que configurar los dos dispositivos a la vez"
 

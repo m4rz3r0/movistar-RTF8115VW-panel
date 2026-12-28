@@ -1,5 +1,6 @@
 //! Red local: dispositivos, red de casa y reservas de IP fija.
 
+use super::lecturas_peticion::LecturasPeticion;
 use super::*;
 use std::net::Ipv4Addr;
 
@@ -140,16 +141,27 @@ fn dispositivos_de(
 
 /// Nombre del dispositivo con la MAC `mac` en la lista del router, si lo
 /// da (`None` también si no se puede leer: solo es para el resumen).
-async fn nombre_del_dispositivo(state: &AppState, mac: &str) -> Option<String> {
-    let hosts = hgu::read::lan_hosts(&state.hgu)
+async fn nombre_del_dispositivo(
+    state: &AppState,
+    lecturas: &mut LecturasPeticion,
+    mac: &str,
+) -> Option<String> {
+    let hosts = lecturas
+        .hosts(state)
         .await
         .inspect_err(|e| tracing::warn!("ajustes: no se pueden leer los dispositivos: {e}"))
         .ok()?;
     let mac = mac_comparable(mac);
-    hosts
-        .into_iter()
-        .find(|h| mac_comparable(&h.mac) == mac)
-        .map(|h| h.hostname)
+    let fichas = crate::dispositivos::servidor::para_pintar(&state.db).await;
+    fichas
+        .get(&mac)
+        .and_then(|f| f.nombre.clone())
+        .or_else(|| {
+            hosts
+                .into_iter()
+                .find(|h| mac_comparable(&h.mac) == mac)
+                .map(|h| h.hostname)
+        })
         .filter(|n| !n.trim().is_empty())
 }
 
@@ -166,9 +178,11 @@ pub(super) async fn comprobar_reserva(
     state: &AppState,
     a: &Ajuste,
     p: &PeticionAjuste,
+    lecturas: &mut LecturasPeticion,
 ) -> Result<Option<String>, ServerFnError> {
     let prefijo = prefijo_i18n(a);
-    let reservas = hgu::read::static_leases(&state.hgu)
+    let reservas = lecturas
+        .reservas(state)
         .await
         .map_err(|e| sin_leer("las reservas", e))?;
     let actual = match &p.instancia {
@@ -207,7 +221,7 @@ pub(super) async fn comprobar_reserva(
             })
     };
     let mac = valor("mac", actual.map(|r| r.mac.as_str()))?;
-    let detalle = nombre_del_dispositivo(state, &mac).await;
+    let detalle = nombre_del_dispositivo(state, lecturas, &mac).await;
     if !valida_la_reserva(p) {
         return Ok(detalle);
     }
@@ -216,7 +230,8 @@ pub(super) async fn comprobar_reserva(
         let c = a.campo("ip").expect("campo de la reserva");
         error_valor(&prefijo, c, &ErrorValor::Ip)
     })?;
-    let lan = hgu::read::lan_ipv4(&state.hgu)
+    let lan = lecturas
+        .lan_ipv4(state)
         .await
         .map_err(|e| sin_leer("la red de casa", e))?
         .ok_or_else(|| {

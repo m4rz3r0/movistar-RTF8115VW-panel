@@ -844,11 +844,14 @@ fn parametro(c: &Campo) -> Parametro {
         opciones: c.opciones.clone(),
         partido: c.partido,
         tapado: false,
+        vacio: false,
         casilla: None,
         fijo: None,
         ranuras: None,
         depende: None,
         longitud: None,
+        en: Default::default(),
+        solo_en: Vec::new(),
     }
 }
 
@@ -921,11 +924,14 @@ pub fn extraer(dir: &Path) -> Result<Vec<Funcion>, String> {
                         opciones: Vec::new(),
                         partido: None,
                         tapado: false,
+                        vacio: false,
                         casilla: None,
                         fijo: None,
                         ranuras: None,
                         depende: None,
                         longitud: None,
+                        en: Default::default(),
+                        solo_en: Vec::new(),
                     },
                     &mut params,
                 );
@@ -991,6 +997,7 @@ pub fn extraer(dir: &Path) -> Result<Vec<Funcion>, String> {
             acceso: None,
             bloqueada: None,
             comprobada: None,
+            comprobada_en: Default::default(),
             cgi: None,
         };
         f.riesgo = riesgo_de(&f);
@@ -1011,11 +1018,14 @@ pub fn extraer(dir: &Path) -> Result<Vec<Funcion>, String> {
                 opciones: Vec::new(),
                 partido: None,
                 tapado: false,
+                vacio: false,
                 casilla: None,
                 fijo: None,
                 ranuras: None,
                 depende: None,
                 longitud: None,
+                en: Default::default(),
+                solo_en: Vec::new(),
             })
             .collect();
         if let Some(&i) = vistas.get(&u.nombre) {
@@ -1040,6 +1050,7 @@ pub fn extraer(dir: &Path) -> Result<Vec<Funcion>, String> {
             acceso: None,
             bloqueada: None,
             comprobada: None,
+            comprobada_en: Default::default(),
             cgi: None,
         };
         f.riesgo = riesgo_de(&f);
@@ -1084,6 +1095,7 @@ pub fn extraer(dir: &Path) -> Result<Vec<Funcion>, String> {
             acceso: None,
             bloqueada: peligrosa.map(|(_, m)| m.to_string()),
             comprobada: None,
+            comprobada_en: Default::default(),
         };
         func.riesgo = riesgo_de(&func);
         func.acceso = acceso_de(&func);

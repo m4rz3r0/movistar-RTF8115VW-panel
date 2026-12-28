@@ -1,4 +1,5 @@
-//! Cortafuegos del router simulado: los filtros de la página de la lista, sus dos páginas y el alta, la edición y la baja de reglas y filtros.
+//! Cortafuegos del router simulado: los filtros de la página de la lista,
+//! sus dos páginas y el alta, la edición y la baja de reglas y filtros.
 //!
 //! Como el router real: `scbidirectionalflt_ls.asp` trae `var sessKey` y
 //! `var filter` (JSON) y `scbidirectionalflt_ed.asp`, solo `var sessKey`
@@ -38,7 +39,7 @@ pub(crate) fn es_suya(pagina: &str) -> bool {
 }
 
 /// Cuerpo de la página `pagina` del cortafuegos con el `sessKey` `clave`.
-/// Con `ilegible`, la lista sale sin `var filter`.
+/// Con `cortafuegos_ilegible`, la lista sale sin `var filter`.
 pub(crate) fn pagina(st: &SimState, pagina: &str, clave: &str) -> String {
     let mut vars = format!("var sessKey = '{clave}';\r\n");
     if pagina == PAGINA_LISTA && !st.cortafuegos_ilegible {
@@ -70,8 +71,9 @@ fn fid_nuevo(filtros: &[Filtro]) -> String {
     mayor.map_or(0, |m| m + 1).to_string()
 }
 
-/// Los datos de un filtro que vienen en `params`, sobre `f`. El nombre de
-/// la interfaz, el de otro filtro con el mismo `IntfID` (o el `IntfID`).
+/// Pone en `f` los datos de filtro que traen `params`. El nombre de la
+/// interfaz se copia de otro filtro con el mismo `IntfID`; si no hay
+/// ninguno, es el propio `IntfID`.
 fn datos_de_filtro(otros: &[Filtro], f: &mut Filtro, params: &[(String, String)]) {
     let o = |k: &str, actual: &str| param(params, k).unwrap_or(actual).to_owned();
     f.name = o("name", &f.name);

@@ -10,16 +10,10 @@ use serde_json::{Value, json};
 async fn encolar_upnp(p: &Panel, cookie: &str) -> i64 {
     let peticion = json!({ "funcion": "cbSetUpnpCfg", "instancia": null,
                            "valores": [["adm_state", "1"]], "borrar": false });
-    let prep = ok(
-        p,
-        "preparar_cambio",
-        json!({ "peticion": peticion }),
-        cookie,
-    )
-    .await;
+    let prep = ok(p, "prepare_change", json!({ "peticion": peticion }), cookie).await;
     ok(
         p,
-        "confirmar_cambio",
+        "confirm_change",
         json!({ "token": prep["token"], "palabra": null }),
         cookie,
     )
@@ -29,7 +23,7 @@ async fn encolar_upnp(p: &Panel, cookie: &str) -> i64 {
 }
 
 async fn quitar(p: &Panel, cookie: Option<&str>, id: i64) -> (u16, String) {
-    llamar(p, "quitar_de_la_cola", json!({ "id": id }), cookie).await
+    llamar(p, "remove_from_queue", json!({ "id": id }), cookie).await
 }
 
 #[tokio::test]
@@ -53,7 +47,7 @@ async fn en_cola_y_quitar_por_la_api() {
     // Sin sesión, 401; desde otro origen, 403.
     assert_eq!(quitar(&p, None, b).await.0, 401);
     let mut req = post_json(
-        "/api/quitar_de_la_cola",
+        "/api/remove_from_queue",
         &json!({ "id": b }).to_string(),
         "127.0.0.1",
     );
@@ -95,14 +89,14 @@ async fn cola_llena_por_la_api() {
                            "valores": [["adm_state", "1"]], "borrar": false });
     let prep = ok(
         &p,
-        "preparar_cambio",
+        "prepare_change",
         json!({ "peticion": peticion }),
         &cookie,
     )
     .await;
     let (status, body) = llamar(
         &p,
-        "confirmar_cambio",
+        "confirm_change",
         json!({ "token": prep["token"], "palabra": null }),
         Some(&cookie),
     )
@@ -111,7 +105,7 @@ async fn cola_llena_por_la_api() {
     assert!(body.contains("Ya hay 5 cambios en cola"), "{body}");
     let (status, body) = llamar(
         &p,
-        "preparar_ajuste",
+        "prepare_setting",
         json!({ "p": { "ajuste": "wifi.red_24", "instancia": null, "borrar": false,
                        "valores": { "nombre": "casa-nueva" } } }),
         Some(&cookie),

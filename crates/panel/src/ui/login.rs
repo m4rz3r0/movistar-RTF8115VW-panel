@@ -30,7 +30,8 @@ pub fn PaginaLogin() -> impl IntoView {
         <main class="acceso">
             <section class="acceso-tarjeta login" aria-labelledby="login-titulo">
                 <div class="acceso-cabeza">
-                    <p class="acceso-marca">"RTF8115VW"</p>
+                    <img class="acceso-logo" src="/icono.svg" alt="" width="56" height="56" />
+                    <p class="acceso-marca">{crate::ui::modelo::marca()}</p>
                     <SelectorIdioma />
                 </div>
                 <h1 id="login-titulo">{t!("login-titulo")}</h1>

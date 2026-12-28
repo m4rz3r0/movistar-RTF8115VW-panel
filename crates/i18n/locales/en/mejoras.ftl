@@ -16,13 +16,13 @@ mejoras-aviso-tr069 = A factory reset or a technician can turn remote management
 ## Tips without a button
 mejoras-consejo-wpa3 = This router only offers open WiFi, WPA2 and WPA/WPA2: it has no WPA3. If you ever change routers, choose one with WPA3.
 mejoras-consejo-nombre_y_mac = Do not hide the network name or filter by MAC: they do not protect you, and a hidden name makes phones announce it wherever they go.
-mejoras-consejo-contrasena_admin = Change the admin password printed on the router's label (coming to the panel later).
+mejoras-consejo-contrasena_admin = If the router still has the password on its label, change it in Settings → Router connection.
 mejoras-consejo-reenvios = Check that no port forwarding rule points to the router itself.
 mejoras-consejo-sin_api = This panel cannot block ping from the internet or turn off file sharing, the media server or USB.
 
 ## Steps
 mejoras-paso-gestion_remota = Turn off the operator's remote management
-mejoras-paso-gestion_remota-desc = Recommended if you want to close the channel through which the operator changes the router remotely and you accept handling updates yourself. Pros: the most powerful remote management channel disappears and the router stops sending its status to the operator. Cons: router updates no longer arrive, since they only come this way; the operator's app and the support team's remote diagnosis stop working, and a factory reset or a technician can turn it back on.
+mejoras-paso-gestion_remota-desc = Recommended if you want to close the channel through which the operator changes the router remotely and you accept handling updates yourself. Pros: the channel through which the operator can change any router setting is closed and the router stops sending its status to the operator. Cons: router updates no longer arrive, since they only come this way; the operator's app and the support team's remote diagnosis stop working, and a factory reset or a technician can turn it back on.
 mejoras-paso-aviso_operador = Turn off the regular check-in with the operator
 mejoras-paso-aviso_operador-desc = Recommended if you turn off remote management: it reinforces it. Pros: the router stops contacting the operator at regular intervals. Cons: the same as turning off remote management.
 mejoras-paso-wps = Remove WPS
@@ -80,8 +80,7 @@ mejoras-error-sin-leer = { $n ->
 }
 
 ## Improvements page
-mejoras-titulo = Recommended improvements for your router
-mejoras-desc = Groups of settings you review and apply at once, with a single undo.
+mejoras-titulo = Improvements
 mejoras-estado-aplicado = Applied
 mejoras-estado-pendientes = { $pendientes } of { $total } pending
 mejoras-estado-sin-leer = Not read
@@ -96,3 +95,6 @@ mejoras-revisar = Review and apply
 mejoras-volver-a-leer = Read again
 mejoras-mas-consejos = More tips
 mejoras-pasos = Steps
+
+mejoras-estado-en-parte = Partly done
+mejoras-fuera = On your router this can't be done from here yet:

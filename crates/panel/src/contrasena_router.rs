@@ -4,26 +4,24 @@
 //! No pasa por el gestor de cambios: su vigilancia entra en el router con
 //! las credenciales guardadas, y justo esas son las que cambian. El flujo
 //! propio ([`cambiar_contrasena_router`]) aparta el gestor, para el sondeo,
-//! escribe la nueva y prueba a entrar con ella antes de quedársela; si no
+//! escribe la nueva y prueba a entrar con ella antes de quedársela. Si no
 //! entra, comprueba si sigue valiendo la anterior: si vale, el router puede
-//! estar aplicándola con retraso y se reintenta con la nueva, pocas veces
-//! y con espera creciente, hasta
-//! `plazo_rechazada` (en el estado del servidor);
-//! si tampoco, vuelve a poner la anterior por la sesión que sigue abierta.
+//! estar aplicándola con retraso, y se reintenta con la nueva pocas veces,
+//! con espera creciente, hasta el plazo
+//! [`plazo_rechazada`](crate::state::AppState::plazo_rechazada); si no
+//! vale ninguna, vuelve a poner la anterior por la sesión que sigue
+//! abierta.
 //! Los valores viajan en XOR, como en la web oficial
-//! ([`hgu::fmt::codificar_cambio_contrasena`]). Cada intento acaba en
-//! el Historial (`seguridad.contrasena_router`) sin ningún valor y sin
+//! ([`hgu::fmt::codificar_cambio_contrasena`]). Cada intento acaba en el
+//! Historial (`seguridad.contrasena_router`) sin ningún valor y sin
 //! «Deshacer».
 //!
 //! Exige reautenticación. Las contraseñas no salen nunca en el registro, en
 //! los errores ni en el Historial; las respuestas van con `no-store`.
 //!
-//! TODO: `cbModifyPwd` no está comprobada en el router real
-//! (`comprobada = false` en el catálogo) y, aun así, este flujo sigue
-//! activo: no pasa por la lista blanca del gestor, está protegido (prueba la
-//! nueva, restaura la anterior y avisa) y la prueba en el router real se hará
-//! con él. Después,
-//! su referencia en el catálogo o, si falla, desactivar el flujo.
+//! Como todo lo que escribe, solo si está comprobada en el modelo del
+//! router (`cbModifyPwd` en el catálogo). Hoy no lo está en ninguno: la
+//! tarjeta lo dice y el servidor no la envía.
 
 use leptos::prelude::*;
 use leptos::server_fn::codec::Json;
@@ -36,7 +34,7 @@ pub use crate::contrasena_forma::{
 /// Comprueba, antes de pedir la confirmación, que se puede cambiar a
 /// `nueva`: reautenticación y la contraseña válida (también distinta de la
 /// actual). No escribe nada.
-#[server(endpoint = "comprobar_contrasena_router", input = Json)]
+#[server(endpoint = "check_router_password", input = Json)]
 pub async fn comprobar_contrasena_router(nueva: String) -> Result<(), ServerFnError> {
     servidor::comprobar(nueva).await
 }
@@ -44,7 +42,7 @@ pub async fn comprobar_contrasena_router(nueva: String) -> Result<(), ServerFnEr
 /// Cambia la contraseña del router a `nueva` y el panel pasa a usarla, si
 /// entra con ella (ver el módulo). Exige reautenticación; 409 con otro
 /// cambio en curso.
-#[server(endpoint = "cambiar_contrasena_router", input = Json)]
+#[server(endpoint = "change_router_password", input = Json)]
 pub async fn cambiar_contrasena_router(nueva: String) -> Result<(), ServerFnError> {
     servidor::cambiar(nueva).await
 }
@@ -81,6 +79,8 @@ pub(crate) mod servidor {
         SinRouter,
         /// Panel en solo lectura (firmware sin probar ni confirmar).
         SoloLectura,
+        /// Sin comprobar en este modelo de router.
+        SinComprobar,
         Nueva(ErrorNueva),
         /// El sondeo no se paró a tiempo: no se ha escrito nada.
         Sondeo,
@@ -108,6 +108,7 @@ pub(crate) mod servidor {
             Fallo::EnCurso => Nota::clave("contrasena-router-error-en-curso"),
             Fallo::SinRouter => Nota::clave("contrasena-router-error-sin-router"),
             Fallo::SoloLectura => Nota::clave("panel-solo-lectura"),
+            Fallo::SinComprobar => Nota::clave("contrasena-router-error-sin-comprobar"),
             Fallo::Nueva(e) => Nota::de_contrasena(*e, MAX_BYTES),
             Fallo::Sondeo => Nota::clave("contrasena-router-error-sondeo"),
             Fallo::Rechazada => Nota::clave("contrasena-router-error-rechazada"),
@@ -129,7 +130,7 @@ pub(crate) mod servidor {
     /// Error de la server function para `f` (con su código HTTP).
     fn a_error(f: Fallo, idioma: Idioma) -> ServerFnError {
         let status = match &f {
-            Fallo::EnCurso => StatusCode::CONFLICT,
+            Fallo::EnCurso | Fallo::SinComprobar => StatusCode::CONFLICT,
             Fallo::SinRouter | Fallo::Nueva(_) => StatusCode::BAD_REQUEST,
             Fallo::SoloLectura => StatusCode::FORBIDDEN,
             Fallo::Sondeo => StatusCode::SERVICE_UNAVAILABLE,
@@ -140,6 +141,23 @@ pub(crate) mod servidor {
         fallo(status, texto(&f, idioma))
     }
 
+    /// ¿Está comprobado el cambio en el modelo de este router?
+    pub(crate) fn comprobada(state: &AppState) -> bool {
+        let c = &state.catalogo;
+        c.funcion(hgu::fmt::CAMBIO_CONTRASENA)
+            .is_some_and(|f| c.escribible(f))
+    }
+
+    async fn permitido(state: &AppState) -> Result<(), Fallo> {
+        if instancia::solo_lectura(&state.db).await {
+            Err(Fallo::SoloLectura)
+        } else if !comprobada(state) {
+            Err(Fallo::SinComprobar)
+        } else {
+            Ok(())
+        }
+    }
+
     pub(super) async fn comprobar(nueva: String) -> Result<(), ServerFnError> {
         let (state, _) = preparar_delicada().await?;
         let idioma = crate::ui::i18n::idioma_actual();
@@ -147,9 +165,7 @@ pub(crate) mod servidor {
             .await
             .map_err(interno)?
             .ok_or_else(|| a_error(Fallo::SinRouter, idioma))?;
-        if instancia::solo_lectura(&state.db).await {
-            return Err(a_error(Fallo::SoloLectura, idioma));
-        }
+        permitido(&state).await.map_err(|f| a_error(f, idioma))?;
         validar_nueva(&nueva, &c.contrasena).map_err(|e| a_error(Fallo::Nueva(e), idioma))
     }
 
@@ -184,9 +200,7 @@ pub(crate) mod servidor {
             .await
             .map_err(Fallo::Interno)?
             .ok_or(Fallo::SinRouter)?;
-        if instancia::solo_lectura(&state.db).await {
-            return Err(Fallo::SoloLectura);
-        }
+        permitido(state).await?;
         validar_nueva(nueva, &actual.contrasena).map_err(Fallo::Nueva)?;
         // Sin sondeo hasta el final: que nadie entre en el router con la
         // contraseña de antes mientras cambia.
@@ -214,12 +228,12 @@ pub(crate) mod servidor {
     }
 
     /// Escribe el cambio de `de` a `a` por la sesión del panel (`sesion`, con
-    /// su cerrojo tomado). Es la única
-    /// escritura del panel que no pasa por el gestor de cambios ni por el
-    /// bloqueo del catálogo (`bloqueada`): el gestor no podría vigilarla ni
-    /// revertirla, porque cambia las credenciales con las que entra. La
-    /// Biblioteca la sigue teniendo bloqueada. El resultado solo se anota:
-    /// lo que vale es si después se entra.
+    /// su cerrojo tomado). Es la única escritura del panel que no pasa por el
+    /// gestor de cambios ni por el bloqueo del catálogo (`bloqueada`): el
+    /// gestor no podría vigilarla ni revertirla, porque cambia las
+    /// credenciales con las que entra. La Biblioteca la sigue teniendo
+    /// bloqueada. El resultado solo se anota: lo que vale es si después se
+    /// entra.
     async fn escribir(sesion: &mut Exclusiva<'_>, usuario: &str, de: &str, a: &str) {
         let params = hgu::fmt::parametros_cambio_contrasena(usuario, de, a);
         let params: Vec<(&str, &str)> = params.iter().map(|(k, v)| (*k, v.as_str())).collect();
@@ -372,9 +386,8 @@ pub(crate) mod servidor {
     /// Apunta en el Historial un intento de `funcion` (un cambio que no pasa
     /// por el gestor), con el título `titulo`: aplicado con su nota o
     /// fallido con el motivo, sin ningún valor y sin nada que deshacer (sin
-    /// pasos). Lo usan este cambio y el de la contraseña de otro usuario
-    /// (`usuarios_router`).
-    pub(crate) async fn anotar(
+    /// pasos).
+    async fn anotar(
         state: &AppState,
         usuario: &str,
         funcion: &str,

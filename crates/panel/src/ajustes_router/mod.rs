@@ -31,7 +31,7 @@ pub const CADUCIDAD_LECTURAS: std::time::Duration = std::time::Duration::from_se
 /// en cada paso y devuelve el resumen con su token. Errores con el mensaje
 /// traducido: 409 si ya está así o hay otro cambio en curso, 403 en solo
 /// lectura, 400 si un valor no vale. Exige sesión.
-#[server(endpoint = "preparar_ajuste", input = Json)]
+#[server(endpoint = "prepare_setting", input = Json)]
 pub async fn preparar_ajuste(p: PeticionAjuste) -> Result<GrupoVista, ServerFnError> {
     servidor::ligada(servidor::preparar_ajuste(p).await?).await
 }
@@ -44,7 +44,7 @@ pub async fn preparar_ajuste(p: PeticionAjuste) -> Result<GrupoVista, ServerFnEr
 /// traducido: 400 con más de [`MAX_ELEMENTOS_ACCION`] elementos o si la
 /// acción no se aplica a alguno; 409 si ninguno cambia o hay otro cambio
 /// en curso; 403 en solo lectura. Exige sesión.
-#[server(endpoint = "preparar_accion", input = Json)]
+#[server(endpoint = "prepare_action", input = Json)]
 pub async fn preparar_accion(
     tema: String,
     accion: String,
@@ -58,7 +58,7 @@ pub async fn preparar_accion(
 /// con un paso por escritura titulado con su ajuste, que se confirma con
 /// [`confirmar_ajuste`] y se deshace entero. Errores como
 /// [`preparar_ajuste`]; 400 con una lista o un componente propio.
-#[server(endpoint = "preparar_elemento", input = Json)]
+#[server(endpoint = "prepare_item", input = Json)]
 pub async fn preparar_elemento(
     peticiones: Vec<PeticionAjuste>,
 ) -> Result<GrupoVista, ServerFnError> {
@@ -72,7 +72,7 @@ pub async fn preparar_elemento(
 /// regla). 409 si el cortafuegos no se puede leer, la regla ya está, la
 /// función espera su validación en el router real o hay otro cambio en
 /// curso; 403 en solo lectura. Exige sesión.
-#[server(endpoint = "preparar_sin_ping", input = Json)]
+#[server(endpoint = "prepare_no_ping", input = Json)]
 pub async fn preparar_sin_ping() -> Result<GrupoVista, ServerFnError> {
     servidor::ligada(servidor::preparar_sin_ping().await?).await
 }
@@ -81,7 +81,7 @@ pub async fn preparar_sin_ping() -> Result<GrupoVista, ServerFnError> {
 /// con sus reglas en forma de formulario, lo que se puede elegir y, por
 /// operación, por qué no se puede hacer (`None`: se puede). Exige sesión;
 /// 409 si el cortafuegos no se puede leer.
-#[server(endpoint = "leer_cortafuegos", input = Json)]
+#[server(endpoint = "get_firewall", input = Json)]
 pub async fn leer_cortafuegos() -> Result<EditorCortafuegos, ServerFnError> {
     cortafuegos_editor::leer().await
 }
@@ -92,7 +92,7 @@ pub async fn leer_cortafuegos() -> Result<EditorCortafuegos, ServerFnError> {
 /// en el router real, lo que la página enseñaba ya no está igual o hay
 /// otro cambio en curso; 400 si un campo no vale; 403 en solo lectura.
 /// Exige sesión.
-#[server(endpoint = "preparar_cortafuegos", input = Json)]
+#[server(endpoint = "prepare_firewall", input = Json)]
 pub async fn preparar_cortafuegos(p: PeticionCortafuegos) -> Result<GrupoVista, ServerFnError> {
     servidor::ligada(cortafuegos_editor::preparar(p).await?).await
 }
@@ -207,7 +207,7 @@ pub const MAX_ELEMENTOS_ACCION: usize = 20;
 /// Aplica el ajuste preparado con `token` sin los pasos de `desmarcados`
 /// (índices). Devuelve el id del cambio para seguirlo con
 /// [`estado_cambio`](crate::ui::explorador::estado_cambio).
-#[server(endpoint = "confirmar_ajuste", input = Json)]
+#[server(endpoint = "confirm_setting", input = Json)]
 pub async fn confirmar_ajuste(
     token: String,
     desmarcados: Vec<usize>,
@@ -217,9 +217,16 @@ pub async fn confirmar_ajuste(
 
 /// Prepara el cambio que deshace `cambio` (uno aplicado desde Ajustes) y
 /// devuelve su resumen, que se confirma con [`confirmar_ajuste`].
-#[server(endpoint = "deshacer_ajuste", input = Json)]
+#[server(endpoint = "undo_setting", input = Json)]
 pub async fn deshacer_ajuste(cambio: i64) -> Result<GrupoVista, ServerFnError> {
     servidor::ligada(servidor::deshacer_ajuste(cambio).await?).await
+}
+
+/// Las tres redes, para pasarle la wifi a alguien: solo sus tres lecturas,
+/// no las de toda la página.
+#[server(endpoint = "get_shareable_wifi", input = Json)]
+pub async fn leer_wifi_para_pasar() -> Result<WifiParaPasar, ServerFnError> {
+    servidor::leer_wifi_para_pasar().await
 }
 
 /// La página del tema `tema` (`wifi`, `puertos`…) entera: el resumen, los
@@ -232,7 +239,7 @@ pub async fn deshacer_ajuste(cambio: i64) -> Result<GrupoVista, ServerFnError> {
 /// respuesta va con `no-store`.
 ///
 /// Con `fresca` («Volver a leer»), lo de este tema no sale de la caché.
-#[server(endpoint = "leer_tema", input = Json)]
+#[server(endpoint = "get_topic", input = Json)]
 pub async fn leer_tema(
     tema: String,
     #[server(default)] fresca: bool,
@@ -245,7 +252,7 @@ pub async fn leer_tema(
 /// [`leer_tema`]). Sin foto, [`ComparacionVista::momento`] es `None`. Los
 /// secretos se comparan aquí y solo viajan los que difieren, para su campo
 /// con el ojo. Exige sesión; la respuesta va con `no-store`.
-#[server(endpoint = "comparar_con_partida", input = Json)]
+#[server(endpoint = "compare_with_baseline", input = Json)]
 pub async fn comparar_con_partida() -> Result<ComparacionVista, ServerFnError> {
     servidor::comparar_con_partida().await
 }
@@ -257,7 +264,7 @@ pub async fn comparar_con_partida() -> Result<ComparacionVista, ServerFnError> {
 /// que el panel no reconoce o un secreto que el router no dejaba leer.
 /// `clave` es la que el router no deja leer y va en la misma escritura
 /// ([`Diferencia::Valor`]`::pide`): sin ella, el router no escribe.
-#[server(endpoint = "preparar_volver_a_partida", input = Json)]
+#[server(endpoint = "prepare_restore_baseline", input = Json)]
 pub async fn preparar_volver_a_partida(
     ajuste: String,
     campo: Option<String>,

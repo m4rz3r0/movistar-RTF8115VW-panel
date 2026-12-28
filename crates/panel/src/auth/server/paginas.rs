@@ -32,8 +32,8 @@ impl FromRequestParts<AppState> for AuthUser {
 /// Middleware de las rutas de páginas: exige sesión salvo en `/login` y en
 /// las server functions (`/api/*`), que se protegen con [`require_user`].
 ///
-/// Sin usuarios (panel recién instalado), toda página salvo `/instalar`
-/// redirige a `/instalar`. Con usuarios, `/instalar` solo existe mientras
+/// Sin usuarios (panel recién instalado), toda página salvo `/setup`
+/// redirige a `/setup`. Con usuarios, `/setup` solo existe mientras
 /// la instalación sigue en curso (y con sesión); si no, 404.
 pub async fn require_page_session(
     State(state): State<AppState>,
@@ -44,10 +44,10 @@ pub async fn require_page_session(
     if path.starts_with("/api/") {
         return next.run(req).await;
     }
-    let instalar = path == "/instalar";
+    let instalar = path == crate::ui::rutas::SETUP;
     match crate::instalar::hay_usuarios(&state).await {
         Ok(false) if instalar => return next.run(req).await,
-        Ok(false) => return Redirect::to("/instalar").into_response(),
+        Ok(false) => return Redirect::to(crate::ui::rutas::SETUP).into_response(),
         Ok(true) if instalar && !crate::instalar::en_curso(&state).await => {
             return StatusCode::NOT_FOUND.into_response();
         }

@@ -1,12 +1,11 @@
 //! Cambiar la contraseña del router: el flujo propio con prueba
 //! de acceso y restauración, contra el simulador. Y la tarjeta de las
-//! credenciales, que llega con la contraseña guardada (censurada con el ojo)
-//! y no la envía si no se toca.
+//! credenciales, que pide la contraseña al pulsar el ojo.
 
 use crate::comun::{
-    PASS, Panel, PanelPrueba, USER, aplicar, body_text, esperar_final, esperar_hasta,
+    PASS, Panel, PanelPrueba, USER, aplicar, body_text, es, es_con, esperar_final, esperar_hasta,
     esperar_hasta_con, esperar_libre, get_con_cookie, llamar, ok, post_json, reautenticar,
-    registro_global, send, sesion,
+    registro_global, send, sesion, tr, variante,
 };
 use hgu::{Client, ClientConfig};
 use i18n::Idioma;
@@ -14,27 +13,27 @@ use panel::{changes::Nota, instancia};
 use serde_json::{Value, json};
 use std::time::{Duration, Instant};
 
-const NUEVA: &str = "clave-nueva-de-prueba";
+pub(crate) const NUEVA: &str = "clave-nueva-de-prueba";
 
 /// Panel con el gestor, la ventana de reautenticación abierta y la cookie.
-async fn preparado() -> (Panel, String) {
+pub(crate) async fn preparado() -> (Panel, String) {
     registro_global();
     let (p, cookie) = PanelPrueba::nuevo().arrancar_con_gestor().await;
     reautenticar(&p, &cookie).await;
     (p, cookie)
 }
 
-async fn cambiar(p: &Panel, cookie: &str, nueva: &str) -> (u16, String) {
+pub(crate) async fn cambiar(p: &Panel, cookie: &str, nueva: &str) -> (u16, String) {
     llamar(
         p,
-        "cambiar_contrasena_router",
+        "change_router_password",
         json!({ "nueva": nueva }),
         Some(cookie),
     )
     .await
 }
 
-async fn contrasena_guardada(p: &Panel) -> String {
+pub(crate) async fn contrasena_guardada(p: &Panel) -> String {
     instancia::leer_credenciales(&p.state.db, &p.state.history_key)
         .await
         .unwrap()
@@ -43,7 +42,7 @@ async fn contrasena_guardada(p: &Panel) -> String {
 }
 
 /// ¿Entra en el simulador con `contrasena`? (Un cliente aparte.)
-async fn entra(p: &Panel, contrasena: &str) -> bool {
+pub(crate) async fn entra(p: &Panel, contrasena: &str) -> bool {
     let mut cfg = ClientConfig::new(&p.sim.base_url, USER, contrasena);
     cfg.timeout = Duration::from_secs(2);
     cfg.min_gap = Duration::from_millis(1);
@@ -89,7 +88,9 @@ fn valor<'a>(ps: &'a [(String, String)], k: &str) -> &'a str {
 
 /// La fila del Historial del último intento: (id, estado, error, nota,
 /// título).
-async fn ultima_fila(p: &Panel) -> (i64, String, Option<String>, Option<String>, Option<String>) {
+pub(crate) async fn ultima_fila(
+    p: &Panel,
+) -> (i64, String, Option<String>, Option<String>, Option<String>) {
     sqlx::query_as(
         "SELECT id, estado, error, nota, titulo FROM changes WHERE funcion = 'cbModifyPwd' \
          ORDER BY id DESC LIMIT 1",
@@ -97,6 +98,16 @@ async fn ultima_fila(p: &Panel) -> (i64, String, Option<String>, Option<String>,
     .fetch_one(&p.state.db)
     .await
     .unwrap()
+}
+
+/// La nota o el error guardados son la clave `clave`: el Historial los pinta
+/// en el idioma de quien mira.
+fn se_pinta_en_cada_idioma(guardado: &str, clave: &str) {
+    for idioma in Idioma::TODOS {
+        let esperado = tr(idioma, clave, &[]);
+        let texto = Nota::texto(guardado, idioma);
+        assert!(texto.contains(&esperado), "{idioma:?}: {texto}");
+    }
 }
 
 /// Todo lo guardado en el Historial, como texto.
@@ -176,28 +187,22 @@ async fn contrasena_router_cambia_y_se_guarda() {
     assert_eq!(error, None);
     // La nota, como clave: se pinta en el idioma de quien mira.
     let nota = nota.expect("con nota");
-    assert!(
-        Nota::texto(&nota, Idioma::Es).contains("no se puede deshacer"),
-        "{nota}"
-    );
-    assert!(
-        Nota::texto(&nota, Idioma::En).contains("cannot be undone"),
-        "{nota}"
-    );
+    se_pinta_en_cada_idioma(&nota, "contrasena-router-historial-nota");
     assert_eq!(
         titulo.as_deref(),
         Some("ajuste-seguridad-contrasena_router-titulo")
     );
     let g = p.state.cambios().unwrap();
     assert!(!g.se_puede_deshacer(id).await);
-    let (status, _) = llamar(&p, "deshacer", json!({ "change_id": id }), Some(&cookie)).await;
+    let (status, _) = llamar(&p, "undo_change", json!({ "change_id": id }), Some(&cookie)).await;
     assert_ne!(status, 200, "no se deshace");
     let hist = historial_en_texto(&p).await;
     assert!(!hist.contains(NUEVA) && !hist.contains(PASS), "{hist}");
     // La página del Historial lo enseña con su título, sin la API a la vista
     // ni las contraseñas.
-    let html = body_text(get_con_cookie(&p.app, "/historial", &cookie).await).await;
-    assert!(html.contains("Contraseña del router"), "{html}");
+    let html = body_text(get_con_cookie(&p.app, "/history", &cookie).await).await;
+    let titulo = es("ajuste-seguridad-contrasena_router-titulo");
+    assert!(html.contains(&titulo), "{html}");
     assert!(!html.contains(NUEVA) && !html.contains(PASS));
 }
 
@@ -246,7 +251,8 @@ async fn contrasena_router_rechazada_conserva_la_anterior() {
         "{:?}",
         inicio.elapsed()
     );
-    assert!(body.contains("no aceptó la contraseña nueva"), "{body}");
+    let motivo = es("contrasena-router-error-rechazada");
+    assert!(body.contains(&motivo), "{body}");
     assert!(entra(&p, PASS).await);
     assert!(!entra(&p, NUEVA).await);
     assert_eq!(contrasena_guardada(&p).await, PASS);
@@ -259,14 +265,7 @@ async fn contrasena_router_rechazada_conserva_la_anterior() {
     assert_eq!(estado, "fallido");
     // Como clave: el Historial lo pinta en el idioma de quien lo mira.
     let error = error.expect("con error");
-    assert!(
-        Nota::texto(&error, Idioma::Es).contains("no aceptó"),
-        "{error}"
-    );
-    assert!(
-        Nota::texto(&error, Idioma::En).contains("did not accept"),
-        "{error}"
-    );
+    se_pinta_en_cada_idioma(&error, "contrasena-router-error-rechazada");
 }
 
 #[tokio::test]
@@ -276,7 +275,8 @@ async fn contrasena_router_sin_entrar_restaura() {
     p.sim.control.login_falla_con(NUEVA);
     let (status, body) = cambiar(&p, &cookie, NUEVA).await;
     assert_eq!(status, 502, "{body}");
-    assert!(body.contains("ha vuelto a poner la anterior"), "{body}");
+    let motivo = es("contrasena-router-error-restaurada");
+    assert!(body.contains(&motivo), "{body}");
     // El sim vuelve a la actual y las credenciales no cambian.
     assert!(entra(&p, PASS).await);
     assert_eq!(contrasena_guardada(&p).await, PASS);
@@ -300,14 +300,8 @@ async fn contrasena_router_grave_explica_como_recuperar() {
     p.sim.control.fail_write_n(2);
     let (status, body) = cambiar(&p, &cookie, NUEVA).await;
     assert_eq!(status, 502, "{body}");
-    assert!(
-        body.contains("ni con la contraseña nueva ni con la anterior"),
-        "{body}"
-    );
-    assert!(
-        body.contains("pon a mano la contraseña que el panel tiene guardada"),
-        "{body}"
-    );
+    let motivo = es("contrasena-router-error-grave");
+    assert!(body.contains(&motivo), "{body}");
     assert!(!body.contains(NUEVA) && !body.contains(PASS), "{body}");
     // El panel no cambia sus credenciales, el router se queda con la nueva
     // (la vuelta atrás falló) y hubo exactamente dos escrituras: el cambio
@@ -328,7 +322,7 @@ async fn contrasena_router_con_cambio_activo() {
     // escritura.
     let prep = ok(
         &p,
-        "preparar_cambio",
+        "prepare_change",
         json!({ "peticion": { "funcion": "cbSetUpnpCfg", "instancia": null,
             "valores": [["adm_state", "1"]], "borrar": false } }),
         &cookie,
@@ -338,7 +332,7 @@ async fn contrasena_router_con_cambio_activo() {
     let cambio = {
         let app = p.app.clone();
         let mut req = post_json(
-            "/api/confirmar_cambio",
+            "/api/confirm_change",
             &json!({ "token": prep["token"], "palabra": null }).to_string(),
             "127.0.0.1",
         );
@@ -352,7 +346,8 @@ async fn contrasena_router_con_cambio_activo() {
     .await;
     let (status, body) = cambiar(&p, &cookie, NUEVA).await;
     assert_eq!(status, 409, "{body}");
-    assert!(body.contains("otro cambio en curso"), "{body}");
+    let motivo = es("contrasena-router-error-en-curso");
+    assert!(body.contains(&motivo), "{body}");
     assert!(cambios_de_contrasena(&p).is_empty());
     assert_eq!(contrasena_guardada(&p).await, PASS);
 
@@ -365,7 +360,7 @@ async fn contrasena_router_con_cambio_activo() {
 async fn contrasena_router_exige_reautenticacion() {
     registro_global();
     let (p, cookie) = PanelPrueba::nuevo().arrancar_con_gestor().await;
-    for f in ["comprobar_contrasena_router", "cambiar_contrasena_router"] {
+    for f in ["check_router_password", "change_router_password"] {
         let (status, body) = llamar(&p, f, json!({ "nueva": NUEVA }), Some(&cookie)).await;
         assert_eq!(status, 401, "{f}: {body}");
         assert!(body.contains(panel::auth::ERROR_REAUTENTICACION), "{body}");
@@ -379,7 +374,7 @@ async fn contrasena_router_exige_reautenticacion() {
     reautenticar(&p, &cookie).await;
     ok(
         &p,
-        "comprobar_contrasena_router",
+        "check_router_password",
         json!({ "nueva": NUEVA }),
         &cookie,
     )
@@ -390,18 +385,25 @@ async fn contrasena_router_exige_reautenticacion() {
 #[tokio::test]
 async fn contrasena_router_valida_la_nueva() {
     let (p, cookie) = preparado().await;
+    use panel::contrasena_forma::{MAX_BYTES, MIN_BYTES};
     for (nueva, texto) in [
-        ("corta", "demasiado corta"),
-        (&*"x".repeat(33), "demasiado larga"),
-        ("clave\nde-prueba", "saltos de línea"),
-        ("clave`de-prueba", "teclado inglés"),
-        (" clave-de-prueba", "espacio"),
-        (PASS, "la misma que ya tiene"),
+        (
+            "corta",
+            es_con("contrasena-router-error-corta", &[("n", MIN_BYTES.into())]),
+        ),
+        (
+            &*"x".repeat(33),
+            es_con("contrasena-router-error-larga", &[("n", MAX_BYTES.into())]),
+        ),
+        ("clave\nde-prueba", es("contrasena-router-error-control")),
+        ("clave`de-prueba", es("contrasena-router-error-caracter")),
+        (" clave-de-prueba", es("contrasena-router-error-espacios")),
+        (PASS, es("contrasena-router-error-igual")),
     ] {
-        for f in ["comprobar_contrasena_router", "cambiar_contrasena_router"] {
+        for f in ["check_router_password", "change_router_password"] {
             let (status, body) = llamar(&p, f, json!({ "nueva": nueva }), Some(&cookie)).await;
             assert_eq!(status, 400, "{f} {nueva:?}: {body}");
-            assert!(body.contains(texto), "{f} {nueva:?}: {body}");
+            assert!(body.contains(&texto), "{f} {nueva:?}: {body}");
         }
     }
     assert!(cambios_de_contrasena(&p).is_empty());
@@ -410,9 +412,9 @@ async fn contrasena_router_valida_la_nueva() {
         .await
         .unwrap();
     // La tarjeta se ve desactivada y dice por qué.
-    let html = body_text(get_con_cookie(&p.app, "/router/conexion", &cookie).await).await;
+    let html = body_text(get_con_cookie(&p.app, "/router/connection", &cookie).await).await;
     assert!(
-        html.contains("No se puede cambiar mientras el panel esté en solo lectura"),
+        html.contains(&es("contrasena-router-solo-lectura")),
         "{html}"
     );
     let tarjeta = html
@@ -436,8 +438,37 @@ async fn contrasena_router_valida_la_nueva() {
     // Y, por si acaso, el servidor tampoco lo deja.
     let (status, body) = cambiar(&p, &cookie, NUEVA).await;
     assert_eq!(status, 403, "{body}");
-    assert!(body.contains("solo lectura"), "{body}");
+    assert!(body.contains(&es("panel-solo-lectura")), "{body}");
     assert!(cambios_de_contrasena(&p).is_empty());
+}
+
+/// Sin comprobar en el modelo del router no se envía: la tarjeta lo dice y no
+/// hay ni una escritura ni un inicio de sesión fallido.
+#[tokio::test]
+async fn contrasena_router_sin_comprobar_no_se_envia() {
+    let (p, cookie) = PanelPrueba::nuevo()
+        .capa(&variante("rtf8316vw"))
+        .config(|c| c.habilitar_todo = false)
+        .arrancar_con_gestor()
+        .await;
+    let (modelo, firmware) = ("RTF8316VW", "GL_g1.18_R8316_V2.19");
+    assert!(
+        instancia::fijar_modo_firmware(&p.state.db, &p.state.catalogo, modelo, firmware)
+            .await
+            .unwrap()
+    );
+    reautenticar(&p, &cookie).await;
+    p.sim.control.modify_pwd_sin_efecto();
+    let motivo = es("contrasena-router-error-sin-comprobar");
+    for f in ["check_router_password", "change_router_password"] {
+        let (status, body) = llamar(&p, f, json!({ "nueva": NUEVA }), Some(&cookie)).await;
+        assert_eq!(status, 409, "{f}: {body}");
+        assert!(body.contains(&motivo), "{f}: {body}");
+    }
+    assert!(p.sim.control.writes().is_empty());
+    assert_eq!(p.sim.control.inicios_fallidos(), 0);
+    let html = body_text(get_con_cookie(&p.app, "/router/connection", &cookie).await).await;
+    assert!(html.contains(&motivo), "{html}");
 }
 
 /// Ninguna contraseña en el registro, en las respuestas ni en el Historial,
@@ -452,7 +483,7 @@ async fn contrasena_router_no_aparece_en_registros() {
     assert_eq!(status, 502);
     let otra = "otra-clave-nueva-de-prueba";
     let mut req = post_json(
-        "/api/cambiar_contrasena_router",
+        "/api/change_router_password",
         &json!({ "nueva": otra }).to_string(),
         "127.0.0.1",
     );
@@ -487,7 +518,7 @@ async fn biblioteca_sigue_bloqueando_cbModifyPwd() {
     let (p, cookie) = preparado().await;
     let (status, body) = llamar(
         &p,
-        "preparar_cambio",
+        "prepare_change",
         json!({ "peticion": { "funcion": "cbModifyPwd", "instancia": null,
             "valores": [["rqUser", USER], ["rqOPwd", PASS], ["rqNPwd", NUEVA]],
             "borrar": false } }),
@@ -506,24 +537,26 @@ async fn biblioteca_sigue_bloqueando_cbModifyPwd() {
 // ---- Tarjeta de las credenciales: la contraseña guardada, con el ojo
 
 #[tokio::test]
-async fn credenciales_llegan_con_la_contrasena_guardada() {
+async fn contrasena_solo_a_peticion_y_con_reautenticacion() {
     let (p, cookie) = PanelPrueba::nuevo().arrancar_con_gestor().await;
-    let v: Value = ok(&p, "leer_conexion_router", json!({}), &cookie).await;
-    assert_eq!(v["contrasena"], PASS);
-    // Su `Debug` la tapa.
-    let c: panel::panel_ajustes::ConexionRouter = serde_json::from_value(v.clone()).unwrap();
-    assert_eq!(c.contrasena, PASS);
-    assert!(!format!("{c:?}").contains(PASS), "{c:?}");
+    let v: Value = ok(&p, "get_router_connection", json!({}), &cookie).await;
+    assert!(v.get("contrasena").is_none());
+    let (estado, respuesta) = llamar(&p, "reveal_router_password", json!({}), Some(&cookie)).await;
+    assert_eq!(estado, 401);
+    assert!(!respuesta.contains(PASS));
+    reautenticar(&p, &cookie).await;
+    let valor = ok(&p, "reveal_router_password", json!({}), &cookie).await;
+    assert_eq!(valor, PASS);
     // «Ajustes del panel» no la lleva.
-    let (_, panel) = llamar(&p, "leer_panel", json!({}), Some(&cookie)).await;
+    let (_, panel) = llamar(&p, "get_panel_settings", json!({}), Some(&cookie)).await;
     assert!(!panel.contains(PASS), "{panel}");
     let resp = get_con_cookie(&p.app, "/panel", &cookie).await;
     assert!(!body_text(resp).await.contains(PASS));
-    // La página la lleva solo en el campo, sin caché.
-    let resp = get_con_cookie(&p.app, "/router/conexion", &cookie).await;
+    // Ni siquiera con la ventana de reautenticación abierta llega en el HTML.
+    let resp = get_con_cookie(&p.app, "/router/connection", &cookie).await;
     assert_eq!(resp.headers()["cache-control"], "no-store");
     let html = body_text(resp).await;
-    assert!(html.contains(&format!("value=\"{PASS}\"")), "{html}");
+    assert!(!html.contains(PASS));
     for marca in [
         "data-1p-ignore",
         "data-lpignore=\"true\"",
@@ -535,22 +568,22 @@ async fn credenciales_llegan_con_la_contrasena_guardada() {
     }
     // Con su nombre, no con el prefijo de Leptos para componentes.
     assert!(!html.contains("attr:data-"), "{html}");
-    assert!(html.contains("Cambiar la contraseña del router"));
-    assert!(html.contains("Contraseña con la que el panel entra en el router"));
+    assert!(html.contains(&es("contrasena-router-titulo")));
+    assert!(html.contains(&es("router-credenciales")));
 }
 
 #[tokio::test]
 async fn credenciales_sin_tocar_la_contrasena_se_queda_la_guardada() {
     let (p, cookie) = preparado().await;
     let sin = json!({ "url": p.sim.base_url, "usuario": USER, "contrasena": null });
-    let r = ok(&p, "panel_probar_router", sin.clone(), &cookie).await;
+    let r = ok(&p, "test_router_connection", sin.clone(), &cookie).await;
     assert_eq!(r["modelo"], "RTF8115VW", "{r}");
-    ok(&p, "panel_guardar_router", sin, &cookie).await;
+    ok(&p, "save_router_connection", sin, &cookie).await;
     assert_eq!(contrasena_guardada(&p).await, PASS);
     // Sin el campo, igual.
     ok(
         &p,
-        "panel_guardar_router",
+        "save_router_connection",
         json!({ "url": p.sim.base_url, "usuario": USER }),
         &cookie,
     )
@@ -559,7 +592,7 @@ async fn credenciales_sin_tocar_la_contrasena_se_queda_la_guardada() {
     // Con otra, la prueba (y no entra).
     let (status, _) = llamar(
         &p,
-        "panel_guardar_router",
+        "save_router_connection",
         json!({ "url": p.sim.base_url, "usuario": USER, "contrasena": NUEVA }),
         Some(&cookie),
     )
@@ -573,7 +606,7 @@ async fn credenciales_sin_tocar_la_contrasena_se_queda_la_guardada() {
         ("http://192.0.2.1", USER),
         (p.sim.base_url.as_str(), "otro-usuario"),
     ] {
-        for f in ["panel_probar_router", "panel_guardar_router"] {
+        for f in ["test_router_connection", "save_router_connection"] {
             let (status, body) = llamar(
                 &p,
                 f,
@@ -582,14 +615,15 @@ async fn credenciales_sin_tocar_la_contrasena_se_queda_la_guardada() {
             )
             .await;
             assert_eq!(status, 400, "{f} {url} {usuario}: {body}");
-            assert!(body.contains("escribe también la contraseña"), "{body}");
+            let motivo = es("router-error-escribe-contrasena");
+            assert!(body.contains(&motivo), "{body}");
         }
     }
     assert_eq!(p.sim.control.reads().len(), leidas);
     // La misma dirección escrita de otra forma (con «/» al final) sí.
     let r = ok(
         &p,
-        "panel_probar_router",
+        "test_router_connection",
         json!({ "url": format!("{}/", p.sim.base_url), "usuario": USER }),
         &cookie,
     )
@@ -611,7 +645,8 @@ async fn contrasena_router_no_guardada_restaura() {
     .unwrap();
     let (status, body) = cambiar(&p, &cookie, NUEVA).await;
     assert_eq!(status, 500, "{body}");
-    assert!(body.contains("no pudo guardarla"), "{body}");
+    let motivo = es("contrasena-router-error-no-guardada");
+    assert!(body.contains(&motivo), "{body}");
     assert!(entra(&p, PASS).await);
     assert!(!entra(&p, NUEVA).await);
     assert_eq!(contrasena_guardada(&p).await, PASS);
@@ -634,7 +669,7 @@ async fn contrasena_router_tiene_la_sesion_en_exclusiva() {
     let cambio = {
         let app = p.app.clone();
         let mut req = post_json(
-            "/api/cambiar_contrasena_router",
+            "/api/change_router_password",
             &json!({ "nueva": NUEVA }).to_string(),
             "127.0.0.1",
         );
@@ -683,7 +718,7 @@ async fn contrasena_router_prueba_sin_respuesta_no_entra() {
     let (status, body) = cambiar(&p, &cookie, NUEVA).await;
     assert_eq!(status, 502, "{body}");
     assert!(
-        body.contains("ni con la contraseña nueva ni con la anterior"),
+        body.contains(&es("contrasena-router-error-grave")),
         "{body}"
     );
     assert!(

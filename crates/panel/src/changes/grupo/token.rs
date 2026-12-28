@@ -1,4 +1,5 @@
-//! El token de un cambio preparado: a quién va ligado y si quedaría sin nada que aplicar.
+//! El token de un cambio preparado: a quién va ligado y si quedaría sin
+//! nada que aplicar.
 
 use super::*;
 

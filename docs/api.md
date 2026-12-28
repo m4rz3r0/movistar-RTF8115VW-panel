@@ -43,7 +43,7 @@ Las funciones del propio panel (`/api/…`) están en
 |---|---|---|---|---|---|
 | [WAN](#wan) | 14 | 8 | 6 | 0 | 0 |
 | [LAN/DHCP](#landhcp) | 22 | 12 | 10 | 0 | 0 |
-| [WiFi](#wifi) | 20 | 11 | 8 | 1 | 0 |
+| [Wifi](#wifi) | 20 | 11 | 8 | 1 | 0 |
 | [NAT](#nat) | 18 | 6 | 12 | 0 | 0 |
 | [Cortafuegos](#cortafuegos) | 8 | 1 | 7 | 0 | 8 |
 | [DNS](#dns) | 6 | 3 | 3 | 0 | 0 |
@@ -52,7 +52,7 @@ Las funciones del propio panel (`/api/…`) están en
 | [QoS](#qos) | 8 | 4 | 3 | 1 | 0 |
 | [VoIP](#voip) | 7 | 4 | 3 | 0 | 0 |
 | [TR-069](#tr-069) | 2 | 1 | 1 | 0 | 0 |
-| [Usuarios](#usuarios) | 11 | 2 | 2 | 7 | 7 |
+| [Usuarios](#usuarios) | 11 | 2 | 2 | 7 | 9 |
 | [Sistema](#sistema) | 30 | 10 | 5 | 15 | 10 |
 | [Ocultas](#ocultas) | 8 | 8 | 0 | 0 | 0 |
 
@@ -430,11 +430,16 @@ Lista: instancia por `rtm_cfg_dhcpv4_svr_pool_id`; `del=DEL` borra
 | `ipv4_addr_max` | Última IP del rango | ip (Ip4) |  |
 | `ipv4_addr_min` | Primera IP del rango | ip (Ip4) |  |
 | `ipv4_dns_addr_0` | DNS primario | ip (Ip4) |  |
-| `ipv4_dns_addr_1` | DNS secundario | ip (Ip4) |  |
+| `ipv4_dns_addr_1` | DNS secundario | ip (Ip4), puede ir vacío |  |
 | `ipv4_gw_addr` | Puerta de enlace | ip (Ip4) |  |
 | `ipv4_mask` | Máscara | ip (Ip4) |  |
 | `mac_addr_mask` | Máscara de MAC | mac (Mac6) |  |
 | `mac_addr_value` | MAC de la condición | mac (Mac6) |  |
+| `dhcp_passthrough` | Paso de DHCP | enum; solo en RTF8316VW | `0` Desactivado, `1` Activado |
+| `dhcpv4_opt125_sub_opt` | Condición: opción 125 | bool; solo en RTF8316VW |  |
+| `dhcpv4_opt125_sub_opt_value` | Valor de la opción 125 | text; solo en RTF8316VW |  |
+| `dhcpv4_opt125_sub_opt_ex` | Opción 125: incluir o excluir | enum; solo en RTF8316VW | `0` Incluir, `1` Excluir |
+| `dhcpv4_opt125_enterprise` | Opción 125: número de empresa | text; solo en RTF8316VW |  |
 
 ### `cbGetLanHostList`
 
@@ -656,7 +661,7 @@ Lectura pareada: `te_red_local.asp`
 | `lanHostDns` | DNS anunciado | text |  |
 | `lanHostDhcp` | Reservas DHCP | text |  |
 
-## WiFi
+## Wifi
 
 ### `cbGetWifi`
 
@@ -690,9 +695,9 @@ Lectura pareada: `cbGetWifi` con `dpm_cfg_wifi_0i={dpm_cfg_wifi_id}`
 | `adm_bandwidth` | Ancho de canal (1 = 20, 2 = 20/40, 3 = 20/40/80 MHz) | int |  |
 | `chn_40mhz_ext_pos` | Canal secundario (1 = superior, 2 = inferior) | int |  |
 | `adm_channel` | Canal (0 = automático) | int |  |
-| `wifi_bg_rate` | Velocidad b/g (0 = auto) | int |  |
+| `wifi_bg_rate` | Velocidad b/g (0 = auto) | int; en el RTF8316VW no va |  |
 | `mcs` | MCS (-1 = auto) | int |  |
-| `spatial_streams` | Flujos espaciales | enum | `1` 1, `2` 2, `3` 3, `4` 4 |
+| `spatial_streams` | Flujos espaciales | enum; en el RTF8316VW no va | `1` 1, `2` 2, `3` 3, `4` 4 |
 | `frag_threshold` | Umbral de fragmentación | int |  |
 | `rts_threshold` | Umbral RTS | int |  |
 | `beacon_interval` | Intervalo de baliza (ms) | int |  |
@@ -701,12 +706,15 @@ Lectura pareada: `cbGetWifi` con `dpm_cfg_wifi_0i={dpm_cfg_wifi_id}`
 | `adm_tx_preamble` | Preámbulo | enum | `1` Corto, `2` Largo |
 | `adm_guard_interval` | Intervalo de guarda | enum | `0` Automático, `1` 400ns, `2` 800ns |
 | `dpm_cfg_wifi_id` | Radio (0 = 2,4 GHz, 1 = 5 GHz) | int |  |
-| `scs` | Selección inteligente de canal | enum | `1` Activado, `0` Desactivado |
-| `wifi_off_cac` | Sin CAC (DFS) | enum | `1` Activado, `0` Desactivado |
-| `qhop` | QHop | enum | `1` Activado, `0` Desactivado |
+| `scs` | Selección inteligente de canal | enum; en el RTF8316VW no va | `1` Activado, `0` Desactivado |
+| `wifi_off_cac` | Sin CAC (DFS) | enum; en el RTF8316VW no va | `1` Activado, `0` Desactivado |
+| `qhop` | QHop | enum; en el RTF8316VW no va | `1` Activado, `0` Desactivado |
 | `beamforming` | Beamforming | enum | `1` Activado, `0` Desactivado |
-| `roaming_adm_state` | Roaming | enum | `1` Activado, `0` Desactivado |
-| `roaming_role` | Papel en el roaming | enum | `1` Principal, `0` Secundario |
+| `roaming_adm_state` | Roaming | enum; en el RTF8316VW no va | `1` Activado, `0` Desactivado |
+| `roaming_role` | Papel en el roaming | enum; en el RTF8316VW no va | `1` Principal, `0` Secundario |
+| `mld_group` | Grupo MLO (WiFi 7) | enum; solo en RTF8316VW | `1` Activado, `0` Desactivado |
+| `obss_coexistence` | Coexistencia con redes vecinas (OBSS) | enum; solo en RTF8316VW | `0` Desactivada, `1` Activada |
+| `wifi_unique_ssid_adm_state` | Red única en las dos bandas | enum; solo en RTF8316VW | `1` Activada, `0` Desactivada |
 
 ### `cbGetWifiAccPt`
 
@@ -753,12 +761,12 @@ Lectura pareada: `cbGetWifiAccPt` con `dpm_cfg_wifi_acc_pt_id={dpm_cfg_wifi_acc_
 | `ssid` | SSID | text |  |
 | `ssid_hide` | Ocultar SSID | bool |  |
 | `authentication` | Autenticación | enum | `0` Ninguna, `3` WPA2-PSK, `4` WPA/WPA2-PSK mixto |
-| `encryption` | Cifrado | enum | `0` Ninguna, `1` WEP 64, `2` WEP 128, `3` TKIP, `4` AES, `5` TKIP-AES |
-| `wep_key_idx` | Clave WEP activa | enum | `1` Clave 1, `2` Clave 2, `3` Clave 3, `4` Clave 4 |
-| `wep_key1_data` | Clave WEP 1 | secret |  |
-| `wep_key2_data` | Clave WEP 2 | secret |  |
-| `wep_key3_data` | Clave WEP 3 | secret |  |
-| `wep_key4_data` | Clave WEP 4 | secret |  |
+| `encryption` | Cifrado | enum; en el RTF8316VW no va | `0` Ninguna, `1` WEP 64, `2` WEP 128, `3` TKIP, `4` AES, `5` TKIP-AES |
+| `wep_key_idx` | Clave WEP activa | enum; en el RTF8316VW no va | `1` Clave 1, `2` Clave 2, `3` Clave 3, `4` Clave 4 |
+| `wep_key1_data` | Clave WEP 1 | secret; en el RTF8316VW no va |  |
+| `wep_key2_data` | Clave WEP 2 | secret; en el RTF8316VW no va |  |
+| `wep_key3_data` | Clave WEP 3 | secret; en el RTF8316VW no va |  |
+| `wep_key4_data` | Clave WEP 4 | secret; en el RTF8316VW no va |  |
 | `key_phrase` | Clave WiFi (WPA) | secret |  |
 | `regen_key_interval` | Renovación de clave de grupo (s) | int |  |
 | `max_clt_count` | Máximo de clientes | int |  |
@@ -769,6 +777,7 @@ Lectura pareada: `cbGetWifiAccPt` con `dpm_cfg_wifi_acc_pt_id={dpm_cfg_wifi_acc_
 | `dpm_cfg_wifi_ssid_id` | SSID (id) | int |  |
 | `dpm_cfg_wifi_acc_pt_id` | Punto de acceso (id) | int |  |
 | `validation_only` | Solo validar (1) o aplicar (0) | bool |  |
+| `wifi_pmf` | Protección de tramas de gestión (PMF) | enum; solo en RTF8316VW | `2` Obligatoria, `1` Opcional, `0` Desactivada |
 
 ### `cbListWifiAccPtAssociation`
 
@@ -1010,6 +1019,8 @@ Activa o desactiva los ALG de FTP, H.323, PPTP y SIP (formulario NatAlgForm de n
 
 **Comprobada en el router real:** h323 apagado y vuelta
 
+**Comprobada en el RTF8316VW:** ftp encendido y vuelta (11-12-2026)
+
 Lectura pareada: `cbGetNatConfig`
 
 | Parámetro | Etiqueta | Tipo | Opciones |
@@ -1082,6 +1093,8 @@ Crea, modifica o borra una redirección de puertos o el host DMZ.
 
 **Comprobada en el router real:** ida y vuelta
 
+**Comprobada en el RTF8316VW:** regla de prueba creada, desactivada y borrada; con interfaz, aplicada (14-12-2026)
+
 Lectura pareada: `cbGetNatPortMapping` con `nat_port_mapping_0i={nat_port_mapping_id}`
 
 Lista: instancia por `nat_port_mapping_id`; `del=DEL` borra
@@ -1092,7 +1105,7 @@ Lista: instancia por `nat_port_mapping_id`; `del=DEL` borra
 | `int_ip_addr` | IP interna | ip |  |
 | `nat_port_mapping_id` | Redirección (id; -1 = nueva) | int |  |
 | `ip_intf_id` | Interfaz IP | int |  |
-| `desc` | Descripción | text |  |
+| `desc` | Descripción | text; en el RTF8316VW no va |  |
 | `l4_protocol_value` | Protocolo | enum | `6` TCP, `17` UDP |
 | `ext_l4_port_min_value` | Puerto externo desde | int |  |
 | `ext_l4_port_max_value` | Puerto externo hasta | int |  |
@@ -1135,6 +1148,8 @@ Elementos de la respuesta: `adm_state`, `upnp_cfg`
 Activa o desactiva UPnP.
 
 **Comprobada en el router real:** ida y vuelta
+
+**Comprobada en el RTF8316VW:** encendido y apagado con el panel, el router lo muestra (14-12-2026)
 
 Lectura pareada: `cbGetUpnpCfg`
 
@@ -1494,6 +1509,8 @@ Activa o desactiva el relé DNS.
 
 **Comprobada en el router real:** ida y vuelta
 
+**Comprobada en el RTF8316VW:** encendido y apagado con el panel, con vigilancia; el router lo muestra (14-12-2026)
+
 Lectura pareada: `cbGetDnsRelay`
 
 | Parámetro | Etiqueta | Tipo | Opciones |
@@ -1573,6 +1590,7 @@ Lectura pareada: `cbGetLanIPv6Config`
 | `sc_ipv6_prefix_id` | Prefijo delegado (id) | int |  |
 | `ss_ipv6_prefix_id` | Prefijo ULA (id) | int |  |
 | `dhcpv6_svr_pool_id` | Pool DHCPv6 (id) | int |  |
+| `ss_ipv6_mask` | Longitud del prefijo propio | text, puede ir vacío; solo en RTF8316VW |  |
 
 ### `scbidirectionalfwl.cmd?action=create`
 
@@ -1805,6 +1823,7 @@ Lista: instancia por `rtm_cfg_qos_cls_id`; `del=DEL` borra
 | `cls_dst_ipv4_addr` | IP de destino | ip |  |
 | `cls_dst_ipv4_mask` | Máscara de IP de destino | ip |  |
 | `rtm_cfg_qos_cls_id` | Regla (id; -1 = nueva) | int |  |
+| `cls_dscp_value_max` | DSCP de origen (hasta) | int; solo en RTF8316VW |  |
 
 ### `cbGetQueue`
 
@@ -1920,9 +1939,9 @@ Lectura pareada: `cbGetVoiceLine` con `interwork_id={interwork_id}`
 | `warmline_hotline_timeout` | Espera de la warmline (s) | int |  |
 | `interwork_id` | Línea (id) | int |  |
 | `web` | Origen del formulario (siempre ADVANCED) | text |  |
-| `auth_username` | Usuario SIP | text |  |
-| `auth_password` | Contraseña SIP | secret |  |
-| `vad_state` | Detección de silencio (VAD) | enum | `1` Activado, `0` Desactivado |
+| `auth_username` | Usuario SIP | text; en el RTF8316VW no va |  |
+| `auth_password` | Contraseña SIP | secret; en el RTF8316VW no va |  |
+| `vad_state` | Detección de silencio (VAD) | enum; en el RTF8316VW no va | `1` Activado, `0` Desactivado |
 
 ### `cbGetVoicePhysical`
 
@@ -1980,22 +1999,22 @@ Lectura pareada: `cbGetVoiceSip`
 | `sip_dscp_mark` | DSCP de SIP | int |  |
 | `rtp_dscp_mark` | DSCP de RTP | int |  |
 | `web` | Origen del formulario (BASIC/ADVANCED) | text |  |
-| `ip_intf_id` | Interfaz IP | int |  |
-| `user_agent_domain` | Dominio SIP | text |  |
-| `user_agent_port` | Puerto local SIP | int |  |
-| `user_agent_transport` | Transporte local | enum | `1` UDP |
-| `outbound_proxy_cfg` | Proxy de salida | text |  |
-| `outbound_proxy_port` | Puerto del proxy de salida | int |  |
-| `proxy_server_cfg` | Servidor proxy | text |  |
-| `proxy_server_port` | Puerto del proxy | int |  |
-| `proxy_server_transport` | Transporte del proxy | enum | `1` UDP |
-| `registrar_server_cfg` | Servidor de registro | text |  |
-| `registrar_server_port` | Puerto de registro | int |  |
-| `registrar_server_transport` | Transporte de registro | enum | `1` UDP |
+| `ip_intf_id` | Interfaz IP | int; en el RTF8316VW no va |  |
+| `user_agent_domain` | Dominio SIP | text; en el RTF8316VW no va |  |
+| `user_agent_port` | Puerto local SIP | int; en el RTF8316VW no va |  |
+| `user_agent_transport` | Transporte local | enum; en el RTF8316VW no va | `1` UDP |
+| `outbound_proxy_cfg` | Proxy de salida | text; en el RTF8316VW no va |  |
+| `outbound_proxy_port` | Puerto del proxy de salida | int; en el RTF8316VW no va |  |
+| `proxy_server_cfg` | Servidor proxy | text; en el RTF8316VW no va |  |
+| `proxy_server_port` | Puerto del proxy | int; en el RTF8316VW no va |  |
+| `proxy_server_transport` | Transporte del proxy | enum; en el RTF8316VW no va | `1` UDP |
+| `registrar_server_cfg` | Servidor de registro | text; en el RTF8316VW no va |  |
+| `registrar_server_port` | Puerto de registro | int; en el RTF8316VW no va |  |
+| `registrar_server_transport` | Transporte de registro | enum; en el RTF8316VW no va | `1` UDP |
 | `digit_map_str` | Plan de marcación | text |  |
-| `dtmf_method` | Método DTMF | enum | `1` InBand, `2` RFC2833, `3` SIPInfo |
-| `hook_flash_method` | Método de flash | enum | `0` Ninguna, `1` SIPInfo |
-| `t38_enable` | Fax T.38 | enum | `1` Activado, `0` Desactivado |
+| `dtmf_method` | Método DTMF | enum; en el RTF8316VW no va | `1` InBand, `2` RFC2833, `3` SIPInfo |
+| `hook_flash_method` | Método de flash | enum; en el RTF8316VW no va | `0` Ninguna, `1` SIPInfo |
+| `t38_enable` | Fax T.38 | enum; en el RTF8316VW no va | `1` Activado, `0` Desactivado |
 
 ## TR-069
 
@@ -2035,6 +2054,8 @@ Lectura pareada: `cbGetTr69Config`
 *escritura* · UI avanzada · riesgo medio · sin vigilancia · página `user_profile.asp`
 
 Crea un usuario de la interfaz web con su grupo (user, admin; system solo si la sesión es system). Usuario, contraseña y grupo van en claro.
+
+**Bloqueada:** el panel no gestiona las cuentas de la web del router: solo deja entrar a la cuenta 1234, y borrar esa dejaría al panel fuera
 
 **Comprobada en el router real:** ida y vuelta
 
@@ -2083,6 +2104,8 @@ Comprueba la sesión: devuelve LoginRole y AccessMask. Todas las páginas avanza
 *escritura* · UI avanzada · riesgo medio · sin vigilancia · página `user_profile.asp`
 
 Borra usuarios de la interfaz web (lista de nombres, cada uno seguido de «:»).
+
+**Bloqueada:** el panel no gestiona las cuentas de la web del router: solo deja entrar a la cuenta 1234, y borrar esa dejaría al panel fuera
 
 **Comprobada en el router real:** ida y vuelta
 
@@ -2234,12 +2257,14 @@ Activa o desactiva el espejo de la WAN hacia un puerto LAN.
 
 **Comprobada en el router real:** ida y vuelta
 
+**Comprobada en el RTF8316VW:** toma 1, toma 3 y apagada (14-12-2026)
+
 Lectura pareada: `cbGetDiagConfig`
 
 | Parámetro | Etiqueta | Tipo | Opciones |
 |---|---|---|---|
 | `wan_mirror` | Espejo de la WAN | enum | `1` Activado, `0` Desactivado |
-| `dst_lan_port` | Puerto LAN de destino | enum | `1` 1, `2` 2, `4` 3, `8` 4 |
+| `dst_lan_port` | Puerto LAN de destino | enum; en el RTF8316VW, `mirror_port` (`4` es `3`, `8` es `4`) | `1` 1, `2` 2, `4` 3, `8` 4 |
 
 ### `cbGetFWUpgradeInfo`
 
@@ -2273,6 +2298,8 @@ Configura el registro del sistema (destino local o remoto, servidor y severidad)
 
 **Comprobada en el router real:** ida y vuelta
 
+**Comprobada en el RTF8316VW:** envío a un servidor encendido y apagado; remote_svr no se vacía (14-12-2026)
+
 Lectura pareada: `cbGetSyslog`
 
 | Parámetro | Etiqueta | Tipo | Opciones |
@@ -2281,7 +2308,7 @@ Lectura pareada: `cbGetSyslog`
 | `syslog_mode` | Destino del registro | enum | `2` Local y remoto, `1` Remoto, `0` Local |
 | `remote_severity` | Severidad mínima remota | enum | `0` Emergencia, `1` Alerta, `2` Crítico, `3` Error, `4` Aviso, `5` Nota, `6` Información, `7` Depuración |
 | `bind_interface` | Interfaz de salida | text |  |
-| `remote_ip` | Servidor syslog | ip |  |
+| `remote_ip` | Servidor syslog | ip, puede ir vacío; en el RTF8316VW, `remote_svr`, no puede ir vacío |  |
 | `remote_port` | Puerto syslog | int |  |
 
 ### `cbReboot`
@@ -2415,12 +2442,15 @@ Configura NTP: activación, interfaz y servidores. Desde ntp.asp (oculta).
 
 **Comprobada en el router real:** ida y vuelta
 
+**Comprobada en el RTF8316VW:** servidor de reserva puesto y quitado (14-12-2026)
+
 Lectura pareada: `cbGetTimeNtp`
 
 | Parámetro | Etiqueta | Tipo | Opciones |
 |---|---|---|---|
 | `adm_state` | Activado | enum | `1` Activado, `0` Desactivado |
 | `ip_intf_id` | Interfaz IP | int |  |
+| `ntp_type` | Tipo de sincronización | enum; solo en RTF8316VW | `0` NTP, `1` SNTP |
 | `ntp_svr_1` | Servidor NTP 1 | text |  |
 | `ntp_svr_2` | Servidor NTP 2 | text |  |
 | `ntp_svr_3` | Servidor NTP 3 | text |  |

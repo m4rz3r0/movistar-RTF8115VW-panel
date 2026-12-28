@@ -1,5 +1,5 @@
 # Settings in the Security topic: the operator's remote management, the
-# router password and the router's web users.
+# router password and the firewall.
 
 ## Operator's remote management (TR-069)
 ajuste-seguridad-gestion_remota-titulo = Operator's remote management
@@ -48,36 +48,6 @@ ajuste-seguridad-contrasena_router-titulo = Router password
 ajuste-seguridad-contrasena_router-desc = The password used to get into the router's web pages, and the one this panel uses.
 ajuste-seguridad-contrasena_router-ayuda = If it is still the one on the router's sticker, anyone who sees it can get in: change it to one of your own. The panel tries the new one before keeping it and, if something goes wrong, puts the old one back.
 
-## Router users
-ajuste-seguridad-usuarios_router-titulo = Router web accounts
-ajuste-seguridad-usuarios_router-desc = The router's web accounts and what each one can do.
-ajuste-seguridad-usuarios_router-ayuda = On this router, the web pages only let the 1234 account in: the other accounts exist, but they cannot log in to the web. There is also an operator account that the router's web pages do not show: its technical support uses it to get into the router. That is why there may be one more account here than you see there. Neither that account nor the one this panel uses to get in can be deleted or changed from here.
-ajuste-seguridad-usuarios_router-motivo = It is changed with each account's buttons, not here.
-ajuste-seguridad-usuarios_router-nombre = Account name
-ajuste-seguridad-usuarios_router-nombre-desc = The account's name in the router's web pages.
-ajuste-seguridad-usuarios_router-papel = Account type
-ajuste-seguridad-usuarios_router-papel-desc = What the account can do in the router's web pages.
-ajuste-seguridad-usuarios_router-papel-operador = Operator
-ajuste-seguridad-usuarios_router-papel-operador-desc = The operator's technical support account: it can change everything.
-ajuste-seguridad-usuarios_router-papel-administrador = Administrator
-ajuste-seguridad-usuarios_router-papel-administrador-desc = Can change all the settings the router's web pages show.
-ajuste-seguridad-usuarios_router-papel-usuario = User
-ajuste-seguridad-usuarios_router-papel-usuario-desc = An account with fewer permissions than the administrator one.
-ajuste-seguridad-usuarios_router-crear = Create the account in the router
-ajuste-seguridad-usuarios_router-crear-titulo = New account in the router
-ajuste-seguridad-usuarios_router-nuevo-nombre = Name
-ajuste-seguridad-usuarios_router-nuevo-nombre-ayuda = 4 to 20 unaccented letters, digits or "_", with no spaces.
-ajuste-seguridad-usuarios_router-contrasena = Password
-ajuste-seguridad-usuarios_router-contrasena-ayuda = { $min } to { $max } characters: unaccented letters, digits, spaces and the symbols on an English keyboard, except "`". No space at the start or the end, and never two in a row. Press the eye to check what you have typed.
-ajuste-seguridad-usuarios_router-cambiar = Change password or group
-ajuste-seguridad-usuarios_router-cambiar-de = Change password or group of { $nombre }
-ajuste-seguridad-usuarios_router-cambiar-boton = Save the changes
-ajuste-seguridad-usuarios_router-cambiar-nota = The router's web pages ask for a new password even to change only the group. The panel checks that the account gets in with it; the previous one cannot be recovered, so this change cannot be undone.
-ajuste-seguridad-usuarios_router-cambiado = Done: { $nombre } now gets in with the new password.
-ajuste-seguridad-usuarios_router-borrar = Delete
-ajuste-seguridad-usuarios_router-borrar-de = Delete { $nombre }
-ajuste-seguridad-usuarios_router-vacia = The router has no users in its web pages.
-
 ## Firewall (phase 3): the rules, read only, and the panel's own rule so
 ## the router does not answer ping from the internet.
 
@@ -121,6 +91,26 @@ ajuste-seguridad-cortafuegos-icmp-eco = Ping (IPv4)
 ajuste-seguridad-cortafuegos-icmp-eco-desc = The IPv4 ping request.
 ajuste-seguridad-cortafuegos-icmp-eco_v6 = Ping (IPv6)
 ajuste-seguridad-cortafuegos-icmp-eco_v6-desc = The IPv6 ping request.
+ajuste-seguridad-cortafuegos-icmp-respuesta_eco = Ping reply (IPv4)
+ajuste-seguridad-cortafuegos-icmp-respuesta_eco-desc = The answer to an IPv4 ping.
+ajuste-seguridad-cortafuegos-icmp-inalcanzable = Destination unreachable (IPv4)
+ajuste-seguridad-cortafuegos-icmp-inalcanzable-desc = The notice that a destination cannot be reached, on IPv4.
+ajuste-seguridad-cortafuegos-icmp-tiempo_excedido = Time exceeded (IPv4)
+ajuste-seguridad-cortafuegos-icmp-tiempo_excedido-desc = The notice that a packet was lost on the way; traceroute uses it.
+ajuste-seguridad-cortafuegos-icmp-inalcanzable_v6 = Destination unreachable (IPv6)
+ajuste-seguridad-cortafuegos-icmp-inalcanzable_v6-desc = The notice that a destination cannot be reached, on IPv6.
+ajuste-seguridad-cortafuegos-icmp-paquete_grande_v6 = Packet too big (IPv6)
+ajuste-seguridad-cortafuegos-icmp-paquete_grande_v6-desc = The notice IPv6 uses to adjust packet size; without it, some connections hang.
+ajuste-seguridad-cortafuegos-icmp-tiempo_excedido_v6 = Time exceeded (IPv6)
+ajuste-seguridad-cortafuegos-icmp-tiempo_excedido_v6-desc = The notice that a packet was lost on the way, on IPv6.
+ajuste-seguridad-cortafuegos-icmp-parametros_v6 = Parameter problem (IPv6)
+ajuste-seguridad-cortafuegos-icmp-parametros_v6-desc = The notice that an IPv6 packet was malformed.
+ajuste-seguridad-cortafuegos-icmp-respuesta_eco_v6 = Ping reply (IPv6)
+ajuste-seguridad-cortafuegos-icmp-respuesta_eco_v6-desc = The answer to an IPv6 ping.
+ajuste-seguridad-cortafuegos-icmp-vecino_solicitud_v6 = Neighbor solicitation (IPv6)
+ajuste-seguridad-cortafuegos-icmp-vecino_solicitud_v6-desc = The question IPv6 uses to find a nearby device address; IPv6 does not work without it.
+ajuste-seguridad-cortafuegos-icmp-vecino_anuncio_v6 = Neighbor advertisement (IPv6)
+ajuste-seguridad-cortafuegos-icmp-vecino_anuncio_v6-desc = The answer to a neighbor solicitation; IPv6 does not work without it.
 ajuste-seguridad-cortafuegos-origen = From
 ajuste-seguridad-cortafuegos-origen-desc = Where the traffic may come from; 0.0.0.0 means anywhere.
 ajuste-seguridad-cortafuegos-origen_mascara = Source mask

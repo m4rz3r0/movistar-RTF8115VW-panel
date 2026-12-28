@@ -83,7 +83,7 @@ impl ChangeManager {
         };
         guardar
             .await
-            .map_err(|e| CambioError::Router(format!("no se puede guardar el cambio: {e}")))
+            .map_err(|e| CambioError::Router(Motivo::new(motivo::INTERNO).tecnico(e.to_string())))
     }
 
     /// Al llegarle el turno: la fila `en_cola` `id` pasa a ser la del

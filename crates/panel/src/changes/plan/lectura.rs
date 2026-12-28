@@ -1,8 +1,11 @@
 //! La lectura pareada de una escritura: dónde se lee lo que escribe.
 
-use super::super::CambioError;
+use super::super::{CambioError, Motivo};
 use catalogo::Funcion;
 use std::collections::{BTreeMap, BTreeSet};
+
+/// Falta un parámetro que pide la lectura (clave i18n).
+const FALTA_PARAMETRO: &str = "motivo-falta-parametro";
 
 /// Dónde leer lo que escribe una función.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -21,9 +24,6 @@ pub(in crate::changes) enum Lectura {
     Pagina(String),
     /// Sin lectura comprobable.
     Ninguna,
-    /// La lista de usuarios de la web del router (`cbGetUserList`), con el
-    /// nombre como id (ver `changes::especiales`).
-    Usuarios,
     /// Las reglas del cortafuegos (`var filter` de su página de la lista),
     /// con el RID como id (ver `changes::especiales::cortafuegos`).
     Cortafuegos,
@@ -102,7 +102,7 @@ pub(in crate::changes) fn lectura_de(
                     .get(p)
                     .map(String::as_str)
                     .or(if Some(p) == id_param { instancia } else { None })
-                    .ok_or_else(|| CambioError::Invalida(format!("falta el parámetro {p}")))?
+                    .ok_or_else(|| CambioError::Invalida(Motivo::new(FALTA_PARAMETRO).tecnico(p)))?
                     .to_owned();
                 if posicion_por_id(k, p) {
                     buscar = Some(BuscarId {

@@ -1,6 +1,6 @@
 # Operación del panel
 
-El día a día con el panel ya instalado. La instalación está en
+El día a día con el panel ya instalado; la instalación está en
 [`deploy/README.md`](../deploy/README.md). Las órdenes de esta guía son para:
 
 - **Linux**: [`deploy/linux/`](../deploy/linux/README.md) (systemd,
@@ -9,8 +9,8 @@ El día a día con el panel ya instalado. La instalación está en
   la raíz del repositorio; `compose` es
   `podman compose -f deploy/docker/compose.yaml` (o lo mismo con `docker`).
 - **FreeBSD**: [`deploy/freebsd-jail/`](../deploy/freebsd-jail/README.md), en
-  el servidor con `doas`; `<JAIL_PANEL>` y `<JAILS_RAIZ>` salen de tu
-  `deploy/config.local`.
+  el servidor con `doas`; `<JAIL_PANEL>` es el nombre de la jail y
+  `<JAILS_RAIZ>`, la carpeta de las jails.
 
 | | Base de datos (`RP_DB`) | Clave maestra (`RP_HISTORY_KEY`) |
 |---|---|---|
@@ -23,8 +23,8 @@ Sin esas variables, el panel usa en Linux `/var/lib/routerpanel/panel.db` y
 
 ## Primera instalación: el asistente
 
-Un panel sin usuarios solo sirve el asistente (`/instalar` bajo `RP_ORIGIN`;
-cualquier otra página lleva allí):
+Un panel sin usuarios solo sirve el asistente, en `/setup` bajo `RP_ORIGIN`
+(cualquier otra página lleva allí):
 
 1. **Token.** Al arrancar sin usuarios, el panel genera un token de un solo
    uso y lo escribe en `instalar.token` (permisos 600), junto a la base de
@@ -49,25 +49,28 @@ cualquier otra página lleva allí):
    `http://192.168.1.1`), usuario y contraseña. «Probar» entra, lee modelo y
    firmware y sale sin guardar. «Guardar y seguir» las guarda cifradas con la
    clave maestra, solo si entran. Con un firmware que no es de los probados,
-   el panel queda en solo lectura hasta que lo confirmes en «Configuración del
-   router → Conexión con el router».
+   el panel queda en solo lectura hasta que lo confirmes en «Ajustes →
+   Conexión con el router».
 4. **Lectura inicial.** Lee todas las funciones de lectura y guarda cifrada
-   la «foto de partida». Con eso termina: `/instalar` responde 404.
+   la «foto de partida». Con eso termina: `/setup` responde 404.
 
 Si el proceso se reinicia a medias, el asistente sigue donde se quedó (con un
 token nuevo si aún no había administrador).
 
-## Configuración del router (`/router`)
+## Conexión con el router (`/router/connection`)
 
-En la navegación principal. **Conexión con el router** (`/router/conexion`)
-tiene las credenciales (la
-contraseña guardada nunca se muestra; al cambiarlas, el panel prueba a entrar
-antes de guardar), el cambio de la contraseña del router, el firmware y el
-modo solo lectura («Confirmar el firmware»), y la red detectada del router.
+En **Ajustes → Conexión con el router** puedes comprobar los datos de acceso,
+ver el firmware y revisar la red detectada. El campo de la contraseña
+empieza vacío. Pulsa el ojo para verla. Si has cambiado de router o de
+usuario, escribe la contraseña para esa conexión.
 
-## Ajustes del panel (`/panel`)
+Solo se puede confirmar un firmware en un modelo compatible. Si habías
+confirmado otra versión antes de instalar la 1.5.1, vuelve a confirmarla
+para asociarla al modelo correcto.
 
-En el menú del usuario. Solo afecta al panel:
+## Usuarios y aspecto (`/panel`)
+
+En Ajustes. Solo afecta al panel:
 
 - **Panel**: idioma por defecto («El del navegador» si no se fija ninguno) y
   zona horaria.
@@ -115,7 +118,7 @@ compose exec panel /opt/routerpanel/panel user add <usuario>
 
 # FreeBSD
 doas jexec -U routerpanel <JAIL_PANEL> env RP_DB=/var/db/routerpanel/panel.db \
-    /usr/local/routerpanel/current/panel user add <usuario>
+    /usr/local/bin/routerpanel user add <usuario>
 ```
 
 `user passwd` va igual. No hace falta reiniciar el servicio. Los usuarios
@@ -123,30 +126,34 @@ solo se borran desde «Ajustes del panel», y nunca el último.
 
 ## Cambiar la contraseña del router
 
-Lo más sencillo es la tarjeta «Cambiar la contraseña del router» de
-«Configuración del router → Conexión con el router». El panel escribe la
-nueva, prueba a entrar con ella y desde ese momento la usa. Si no consigue
-entrar, intenta volver a la anterior y avisa.
-
-Si la cambias desde la web del router:
+Cambia la contraseña en la web del router. Los modelos actuales no admiten
+ese cambio desde el panel. Para recuperar la conexión, sigue estos pasos.
 
 1. Hasta el paso siguiente, el panel no podrá entrar (`"router":"error"` en
-   `/salud`).
+   `/health`).
 2. En «Conexión con el router», escribe la nueva (y la dirección y el usuario
-   si cambian), «Probar la conexión» y «Guardar las credenciales». No hace
+   si cambian), «Probar la conexión» y «Guardar los datos de acceso». No hace
    falta reiniciar nada.
-3. Comprueba `/salud` desde el equipo del panel o desde el proxy:
+3. Comprueba `/health` desde el equipo del panel o desde el proxy:
 
    ```sh
-   curl -s http://127.0.0.1:3000/salud   # la dirección de RP_LISTEN
+   curl -s http://127.0.0.1:3000/health   # la dirección de RP_LISTEN
    ```
 
-`/salud` responde `{"ok":true,"router":…}` sin preguntar al router: dice cómo
-acabó la última comunicación del sondeo, que va cada 10 s. `router` es `ok` si
+`/health` responde `{"ok":true,"router":…}` sin preguntar al router: dice
+cómo acabó la última comunicación del sondeo, que va cada 10 s. `router` es `ok` si
 respondió hace menos de 2 minutos; `error` si no respondió, rechazó las
 credenciales o hace más de eso; `pendiente` justo al arrancar, y
 `sin_configurar` si aún no hay credenciales. Si da error, el registro del
-panel tiene la causa.
+panel tiene la causa. A quien pregunta desde el propio equipo, sin pasar por
+el proxy, le dice además la versión.
+
+La franja de disponibilidad de «Estado» apunta tres clases de corte: internet
+caído (lo dice el router), el router sin responder (desde el segundo intento
+fallido seguido del sondeo, contado desde el primero) y un reinicio del
+router (su tiempo encendido vuelve a empezar), con la hora a la que arrancó.
+El registro del panel anota «el sondeo no puede leer el router», «el sondeo
+vuelve a leer el router tras N fallos» y «el router se ha reiniciado».
 
 ## La clave maestra y las copias de seguridad
 
@@ -196,51 +203,44 @@ doas tail -f <JAILS_RAIZ>/<JAIL_PANEL>/var/log/routerpanel.log
 doas jexec <JAIL_PANEL> service routerpanel status
 ```
 
-Los actualizadores tienen su propio registro: en FreeBSD,
-`/var/log/routerpanel-update.log`; en Linux, la salida de `routerpanel-actualizar` o
-`journalctl -u routerpanel-actualizar` si lo lanza un temporizador.
+El actualizador de Linux escribe en su salida o, si lo lanza un temporizador,
+en `journalctl -u routerpanel-actualizar`.
+
+## Memoria
+
+El panel usa el asignador de memoria del sistema: en FreeBSD, el de su libc
+(jemalloc); en Linux, el de glibc. Se midió el 15-12-2026 contra el
+simulador (binario release, 8 clientes con páginas y server functions
+durante 90 s; Linux):
+
+| Asignador | Peticiones/s | En reposo | Tras la carga | 2 min después |
+|---|---|---|---|---|
+| glibc | ~561 | 19 MB | 130 MB | 130 MB |
+| glibc con `MALLOC_ARENA_MAX=2` | ~535 | 18 MB | 81 MB | 81 MB |
+| mimalloc | ~560 | 39 MB | 127 MB | 164 MB |
+| mimalloc (`secure`) | ~555 | 38 MB | 262 MB | 163 MB |
+
+mimalloc no da más rendimiento y ocupa más memoria, así que no se usa (y
+sería otra dependencia en C que compilar, también para FreeBSD). En Linux,
+si la memoria importa más que el último 5 % de rendimiento (un panel de casa
+casi siempre), puedes añadir `Environment=MALLOC_ARENA_MAX=2` al servicio de
+systemd (`systemctl edit routerpanel`).
 
 ## Actualizar
 
-Haz antes una copia de seguridad. Los actualizadores copian la base de datos y
-vuelven solos a la versión anterior si la nueva no responde en `/salud`.
+Haz antes una copia de seguridad. El actualizador de Linux copia la base de
+datos y vuelve solo a la versión anterior si la nueva no responde en `/salud`,
+la misma respuesta que `/health` y que conocen todas las versiones.
 
 - **Linux**: `routerpanel-actualizar` descarga la última release, comprueba su
-  sha256 (y su firma de minisign si le das la clave) y la despliega. También
-  se puede hacer a mano, con la release nueva en `releases/` y el enlace
-  `current` ([`deploy/linux/`](../deploy/linux/README.md#actualizar)).
-- **Podman o Docker**: trae la versión nueva del repositorio (`git pull` o la etiqueta
-  que quieras) y ejecuta `compose up -d --build`.
-- **FreeBSD**: el actualizador del host mira cada 15 minutos la última
-  etiqueta `vX.Y.Z` y la instala en cuanto su versión ya compilada está en la
-  release de Forgejo (la publica el runner de Actions del PC) o en la de
-  GitHub (comprueba su atestación); el servidor nunca compila
-  ([`deploy/freebsd-jail/`](../deploy/freebsd-jail/README.md#actualizador)).
-  Los cambios en `deploy/` no los despliega el actualizador: hay que repetir
-  `install.sh`.
+  sha256 (y su firma de minisign si le das la clave) y la despliega. A mano:
+  la release nueva en `releases/` y el enlace `current`
+  ([`deploy/linux/`](../deploy/linux/README.md#actualizar)).
+- **Podman o Docker**: trae la versión nueva del repositorio (`git pull` o la
+  etiqueta que quieras) y ejecuta `compose up -d --build`.
+- **FreeBSD**: la release nueva encima de la anterior, con el servicio parado
+  ([`deploy/freebsd-jail/`](../deploy/freebsd-jail/README.md#poner-otra-versión)).
 
-Para volver atrás a mano, apunta `current` a la versión anterior y, si la
-nueva cambió el esquema de la base de datos, recupera la copia de antes de
-actualizar (en FreeBSD, `/var/db/routerpanel/antes-de-actualizar/` en la
-jail).
-
-## Actualizar desde una versión anterior al asistente (v0.1.x)
-
-Las instalaciones de antes del asistente guardaban la contraseña del router en
-un fichero (`router.secret`) y el servicio la pasaba con `RP_ROUTER_URL`,
-`RP_ROUTER_USER` y `RP_ROUTER_SECRET`. Al arrancar la versión nueva:
-
-- Con usuarios en la base de datos, el asistente no aparece.
-- Si la base aún no tiene credenciales del router, el panel las importa
-  **una vez** de esas variables y lo anota en el registro («router:
-  credenciales importadas del entorno…»).
-- Las tres variables van juntas: con una o dos, el panel no arranca.
-
-Una vez importadas, puedes quitar las variables y borrar el fichero. En
-FreeBSD, el `routerpanel.rc` que instala `install.sh` solo las pasa si existe
-el fichero:
-
-```sh
-doas jexec -U routerpanel <JAIL_PANEL> rm /usr/local/etc/routerpanel/router.secret
-doas jexec <JAIL_PANEL> service routerpanel restart
-```
+Para volver atrás a mano, pon la versión anterior (en Linux, el enlace
+`current`) y, si la nueva cambió el esquema de la base de datos, recupera la
+copia de antes de actualizar.

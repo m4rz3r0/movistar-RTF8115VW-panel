@@ -25,7 +25,7 @@ pub(super) fn FormRegla(
     let regla = editando.as_ref().and_then(regla_de);
     let instancia = editando.as_ref().map(|i| i.id.clone());
     let nueva = instancia.is_none();
-    let ini = Inicial::de(regla.as_ref(), editando.as_ref());
+    let mut ini = Inicial::de(regla.as_ref(), editando.as_ref());
     let plantilla_de = |id: &str| plantilla.iter().find(|c| c.id == id).cloned();
     let Some((c_nombre, mut c_protocolo, c_destino)) = plantilla_de("nombre")
         .zip(plantilla_de("protocolo"))
@@ -49,6 +49,7 @@ pub(super) fn FormRegla(
             clave: AMBOS.into(),
             recomendada: false,
             aviso: None,
+            solo_leer: false,
         });
     }
     let c_puerto = campo_propio("puerto", TipoCampo::Texto, false);
@@ -65,6 +66,13 @@ pub(super) fn FormRegla(
         if ip.parse::<Ipv4Addr>().is_ok() && !elegibles.iter().any(|(i, _)| i == ip) {
             elegibles.push((ip.to_owned(), nombre(&d.nombre)));
         }
+    }
+    // Desde la hoja de un dispositivo (`?ip=…`), ya elegido.
+    if nueva
+        && let Some(ip) = leptos_router::hooks::use_query_map().with_untracked(|q| q.get("ip"))
+        && elegibles.iter().any(|(i, _)| *i == ip)
+    {
+        ini.destino = ip;
     }
     let en_lista = elegibles.iter().any(|(ip, _)| *ip == ini.destino);
     let eleccion_inicial = if ini.destino.is_empty() || en_lista {
@@ -162,7 +170,10 @@ pub(super) fn FormRegla(
                 }
             };
             let nombre = nombre_v.get_untracked().trim().to_owned();
-            if let Err(m) = validar(&c_nombre, &nombre) {
+            // Un router que no guarda el nombre (el RTF8316VW) no lo pide.
+            if c_nombre.solo_lectura.is_none()
+                && let Err(m) = validar(&c_nombre, &nombre)
+            {
                 marcar(e_nombre, "nombre", m);
             }
             let protocolo = protocolo_v.get_untracked();
@@ -263,9 +274,21 @@ pub(super) fn FormRegla(
             .collect();
             // Al editar, solo lo que cambia, y lo que identifica la regla
             // leída para que el servidor compruebe que sigue siendo la misma.
+            if c_nombre.solo_lectura.is_some() {
+                pedir.remove("nombre");
+            }
             let mut esperados = BTreeMap::new();
             if let Some(i) = editando.get_value() {
-                pedir.retain(|k, v| *v != valor_de(&i.campos, k));
+                // Un «hasta» leído como 0 es el mismo puerto que el «desde»
+                // (así lo guarda la web): no cuenta como cambio.
+                let leido = |k: &str| {
+                    let v = valor_de(&i.campos, k);
+                    match k.strip_suffix("_hasta") {
+                        Some(base) if v == "0" => valor_de(&i.campos, &format!("{base}_desde")),
+                        _ => v,
+                    }
+                };
+                pedir.retain(|k, v| *v != leido(k));
                 esperados = IDENTIFICAN_REGLA
                     .iter()
                     .map(|k| ((*k).to_owned(), valor_de(&i.campos, k)))
@@ -350,16 +373,44 @@ pub(super) fn FormRegla(
             })
         }
     };
+    let conocidos = nueva.then(|| {
+        let botones = CONOCIDOS
+            .into_iter()
+            .map(|(nombre, protocolo, puerto)| {
+                view! {
+                    <button
+                        type="button"
+                        aria-pressed=move || {
+                            (puerto_v.with(|p| p.trim() == puerto) && protocolo_v.with(|p| p == protocolo)).to_string()
+                        }
+                        on:click=move |_| {
+                            nombre_v.set(nombre.to_owned());
+                            protocolo_v.set(protocolo.to_owned());
+                            puerto_v.set(puerto.to_owned());
+                            e_puerto.set(None);
+                            e_nombre.set(None);
+                        }
+                    >
+                        {nombre}
+                    </button>
+                }
+            })
+            .collect_view();
+        view! { <div class="conocidos" role="group" aria-label=t!("casa-puertos-conocidos")>{botones}</div> }
+    });
     let interno_abierto = !ini.interno.is_empty();
     view! {
         <form class="ajuste-formulario regla-formulario" novalidate=true on:submit=guardar>
-            <h3>{titulo}</h3>
+            {(!nueva).then(|| view! { <h3>{titulo}</h3> })}
+            {conocidos}
             <div class="ajuste-campos">
-                <Campo c=c_nombre dom=id("nombre") valor=nombre_v error=e_nombre bloqueado=preparando />
-                <Campo c=c_protocolo dom=id("protocolo") valor=protocolo_v error=e_protocolo bloqueado=preparando />
-                <Campo c=c_puerto dom=id("puerto") valor=puerto_v error=e_puerto bloqueado=preparando />
                 {selector}
                 {otra_ip}
+                {(c_nombre.solo_lectura.is_none()).then(|| view! {
+                    <Campo c=c_nombre.clone() dom=id("nombre") valor=nombre_v error=e_nombre bloqueado=preparando />
+                })}
+                <Campo c=c_puerto dom=id("puerto") valor=puerto_v error=e_puerto bloqueado=preparando />
+                <Campo c=c_protocolo dom=id("protocolo") valor=protocolo_v error=e_protocolo bloqueado=preparando />
                 <details class="regla-interno" id=id_interno.clone() open=interno_abierto>
                     <summary>{t!("ajuste-puertos-reglas-puerto-distinto")}</summary>
                     <Campo c=c_interno dom=id("interno") valor=interno_v error=e_interno bloqueado=preparando />
@@ -380,7 +431,7 @@ pub(super) fn FormRegla(
                     aria-disabled=move || preparando.get().then_some("true")
                 >
                     {move || {
-                        if preparando.get() { t!("ajustes-grupo-preparando") } else { t!("ajustes-guardar") }
+                        if preparando.get() { t!("ajustes-grupo-preparando") } else if nueva { t!("casa-puertos-reglas-hacer") } else { t!("ajustes-guardar") }
                     }}
                 </button>
             </div>

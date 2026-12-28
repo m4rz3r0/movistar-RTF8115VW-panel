@@ -1,4 +1,5 @@
-//! Login, logout, reautenticación y las comprobaciones de las server functions.
+//! Login, logout, reautenticación y las comprobaciones de sesión de las
+//! server functions.
 
 use super::*;
 
@@ -35,9 +36,9 @@ pub async fn attempt_login(
 }
 
 /// Vuelve a pedir la contraseña del usuario de la sesión (p. ej. antes de
-/// cambiar la contraseña del router o exportar). Mismo freno que el
-/// login: los fallos cuentan para la IP y para el usuario, y durante la
-/// espera se rechaza sin comprobar.
+/// cambiar la contraseña del router o descargar su copia de la
+/// configuración). Mismo freno que el login: los fallos cuentan para el
+/// equipo del cliente, y durante la espera se rechaza sin comprobar.
 pub async fn reauthenticate(
     state: &AppState,
     ip: IpAddr,
@@ -114,17 +115,11 @@ pub(super) async fn check_throttled(
     }
 }
 
-pub(super) fn app_state() -> Result<AppState, ServerFnError> {
-    use_context::<AppState>().ok_or_else(|| ServerFnError::new("falta el estado del panel"))
-}
+pub(super) use crate::servidor::app_state;
 
-/// Fija el estado HTTP de la respuesta de la server function y devuelve el
-/// error con `msg`.
+/// Como [`crate::servidor::fallo`], ya como `Err`.
 pub(super) fn fail<T>(status: StatusCode, msg: &str) -> Result<T, ServerFnError> {
-    if let Some(resp) = use_context::<ResponseOptions>() {
-        resp.set_status(status);
-    }
-    Err(ServerFnError::new(msg))
+    Err(crate::servidor::fallo(status, msg))
 }
 
 pub(super) fn internal<T>(e: impl fmt::Display) -> Result<T, ServerFnError> {

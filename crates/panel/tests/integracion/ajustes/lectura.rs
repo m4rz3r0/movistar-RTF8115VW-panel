@@ -75,7 +75,7 @@ async fn secretos_solo_en_su_campo() {
     let cookie = sesion(&p).await;
     let clave = "clave-conocida-del-sim-7319";
     escribir_red_24(&p, &[("key_phrase", clave)]).await;
-    let (status, body) = llamar(&p, "leer_tema", json!({ "tema": "wifi" }), Some(&cookie)).await;
+    let (status, body) = llamar(&p, "get_topic", json!({ "tema": "wifi" }), Some(&cookie)).await;
     assert_eq!(status, 200, "{body}");
     // El valor de un secreto viaja con la página, pero
     // solo en su campo aparte (para el campo censurado con el ojo).
@@ -87,47 +87,10 @@ async fn secretos_solo_en_su_campo() {
 }
 
 #[tokio::test]
-async fn usuarios_del_router_por_pares_y_en_claro() {
+async fn gestion_remota_con_la_apagada_recomendada() {
     let p = PanelPrueba::nuevo().arrancar().await;
     let cookie = sesion(&p).await;
     let tema = leer(&p, &cookie, "seguridad").await;
-    let usuarios = ajuste(&tema, "seguridad.usuarios_router");
-    assert_eq!(usuarios["lista"], true);
-    let instancias = usuarios["instancias"].as_array().unwrap();
-    let papeles: Vec<&Value> = instancias
-        .iter()
-        .map(|i| &campo(i, "papel")["valor"])
-        .collect();
-    assert_eq!(
-        papeles,
-        [
-            &json!({ "Opcion": "operador" }),
-            &json!({ "Opcion": "administrador" }),
-            &json!({ "Opcion": "usuario" }),
-        ]
-    );
-    let nombres: Vec<&Value> = instancias
-        .iter()
-        .map(|i| &campo(i, "nombre")["valor"])
-        .collect();
-    // Los nombres neutros del simulador, según el papel.
-    assert_eq!(
-        nombres,
-        [
-            &json!({ "Texto": "operador01" }),
-            &json!({ "Texto": crate::comun::USER }),
-            &json!({ "Texto": "invitado1" }),
-        ]
-    );
-    for i in instancias {
-        // El nombre de usuario es un dato sensible, no un secreto: en claro,
-        // sin ojo.
-        assert_eq!(
-            campo(i, "nombre")["solo_lectura"],
-            "ajuste-seguridad-usuarios_router-motivo"
-        );
-        assert!(campo(i, "nombre")["valor_secreto"].is_null(), "{i}");
-    }
     // TR-069 es una opción, con la apagada recomendada.
     let remota = ajuste(&tema, "seguridad.gestion_remota");
     assert_eq!(campo(remota, "activa")["recomendado"], "apagada");
@@ -219,7 +182,7 @@ async fn tema_desconocido_404() {
     let (status, cache, body) = peticion(&p, "nada", Some(&cookie)).await;
     assert_eq!(status, 404, "{body}");
     assert_eq!(cache, "no-store");
-    assert!(body.contains("no existe"), "{body}");
+    assert!(body.contains(&es("ajustes-error-tema")), "{body}");
 }
 
 #[tokio::test]

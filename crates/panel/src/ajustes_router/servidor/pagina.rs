@@ -31,7 +31,11 @@ pub(in crate::ajustes_router) async fn leer_tema(
     if fresca {
         state.lecturas.olvidar(&todas);
     }
-    let leidas = state.lecturas.leer(&state.hgu, &todas).await;
+    let mut leidas = state.lecturas.leer(&state.hgu, &todas).await;
+    if let Some(Ok(n)) = leidas.get_mut(&super::red_local::clave_hosts()) {
+        let fichas = crate::dispositivos::servidor::para_pintar(&state.db).await;
+        crate::dispositivos::servidor::poner_en_lista(n, &fichas);
+    }
     let leido_hace_s = state.lecturas.edad(&todas).as_secs();
     let apagadas = match tema {
         Tema::Wifi => derivados::wifi::apagadas_desde(&state.db).await,
@@ -50,7 +54,6 @@ pub(in crate::ajustes_router) async fn leer_tema(
         super::fuentes::en_ajuste(&state.ajustes, a, v);
     }
     derivados::marcar(&del_tema, &mut vistas, &nodos, &leidas);
-    marcar_protegidos(&state, &mut vistas).await;
     let wan = state.wan_en(&derivados::conexiones(&leidas));
     derivados::marcar_conexiones(&mut vistas, &leidas, wan.as_deref());
     super::dns_propios::aceptar(
@@ -67,58 +70,67 @@ pub(in crate::ajustes_router) async fn leer_tema(
         wan: wan.as_deref(),
         desactivadas: crate::validacion_real::del_servidor(&state),
     };
-    let (resumen, elementos, acciones) = montar(&state.catalogo, &state.ajustes, tema, &ctx);
+    let (elementos, acciones) = montar(&state.catalogo, &state.ajustes, tema, &ctx);
     let red =
         matches!(tema, Tema::Puertos | Tema::RedLocal).then(|| super::red_local::red_de(&leidas));
     Ok(PaginaTema {
         tema: tema.slug().to_owned(),
         solo_lectura: instancia::solo_lectura(&state.db).await,
+        modelo_parcial: crate::validacion_real::modelo_parcial(&state.catalogo),
         foto_de_partida: crate::fotos::hay(&state.db, crate::fotos::TipoFoto::Partida).await,
-        resumen,
         elementos,
         acciones,
         leido_hace_s,
         red,
+        web_router: instancia::direccion_router(&state.db).await,
     })
 }
 
-/// Pone la nota a las filas protegidas de los usuarios del router (el
-/// usuario con el que entra el panel y el del operador): no tienen
-/// acciones. Si no se pueden leer las credenciales, todas llevan nota
-/// ([`crate::usuarios_router::nota_de_fila`]); el servidor las protege igual
-/// al pedir un cambio.
-async fn marcar_protegidos(state: &AppState, vistas: &mut [AjusteVista]) {
-    let slug = Componente::UsuariosRouter.slug();
-    let Some(v) = vistas
-        .iter_mut()
-        .find(|v| v.componente.as_deref() == Some(slug))
-    else {
-        return;
-    };
-    let panel = instancia::leer_credenciales(&state.db, &state.history_key)
-        .await
-        .ok()
-        .flatten()
-        .map(|c| c.usuario);
-    for i in &mut v.instancias {
-        let sistema = i.campos.iter().any(|c| {
-            c.id == "papel" && matches!(&c.valor, ValorLegible::Opcion(o) if o == "operador")
-        });
-        let papel = if sistema { "system" } else { "" };
-        i.nota =
-            crate::usuarios_router::nota_de_fila(&i.id, papel, panel.as_deref()).map(str::to_owned);
+/// La de 5 GHz primero (la rápida), luego la de 2,4 y la de invitados.
+const PARA_PASAR: [(&str, &str); 3] = [
+    ("red-5", "wifi.red_5"),
+    ("red-24", "wifi.red_24"),
+    ("invitados", "wifi.invitados"),
+];
+
+pub(in crate::ajustes_router) async fn leer_wifi_para_pasar() -> Result<WifiParaPasar, ServerFnError>
+{
+    let (state, _) = preparar().await?;
+    let redes: Vec<(&str, &Ajuste, Clave)> = PARA_PASAR
+        .iter()
+        .filter_map(|(e, id)| {
+            let a = state.ajustes.por_tema(Tema::Wifi).find(|a| a.id == *id)?;
+            Some((*e, a, clave(a)))
+        })
+        .collect();
+    let claves: Vec<Clave> = redes.iter().map(|(_, _, c)| c.clone()).collect();
+    let leidas = state.lecturas.leer(&state.hgu, &claves).await;
+    if leidas.values().all(Result::is_err) {
+        return Err(fallo(StatusCode::BAD_GATEWAY, t!("ajustes-error-lectura")));
     }
+    Ok(WifiParaPasar {
+        redes: redes
+            .into_iter()
+            .map(|(e, a, c)| {
+                (
+                    e.to_owned(),
+                    vista_leida(&state.catalogo, a, leidas.get(&c)),
+                )
+            })
+            .collect(),
+        web_router: instancia::direccion_router(&state.db).await,
+    })
 }
 
-/// Id en la URL del elemento implícito de un ajuste suelto
-/// (`puertos.upnp` → `upnp`).
+/// Id del elemento implícito de un ajuste suelto (`puertos.upnp` →
+/// `upnp`).
 fn id_implicito(a: &Ajuste) -> String {
     a.id.split_once('.')
         .map_or(a.id.as_str(), |(_, n)| n)
         .replace('_', "-")
 }
 
-/// Resumen, elementos y acciones del tema con las lecturas de `ctx`. Cada
+/// Elementos y acciones del tema con las lecturas de `ctx`. Cada
 /// ajuste que no está en un elemento declarado es uno por sí solo, detrás
 /// de los declarados.
 pub(super) fn montar(
@@ -126,7 +138,7 @@ pub(super) fn montar(
     cat: &CatalogoAjustes,
     tema: Tema,
     ctx: &Contexto,
-) -> (Vec<DatoResumen>, Vec<ElementoVista>, Vec<AccionVista>) {
+) -> (Vec<ElementoVista>, Vec<AccionVista>) {
     let mut del_catalogo: Vec<Elemento> = cat.elementos_de(tema).cloned().collect();
     let sueltos: Vec<Elemento> = ctx
         .del_tema
@@ -151,8 +163,6 @@ pub(super) fn montar(
         .iter()
         .map(|e| elemento(f, cat, &acciones, ctx, e))
         .collect();
-    let pares: Vec<(&Elemento, &ElementoVista)> = del_catalogo.iter().zip(&vistas).collect();
-    let resumen = derivados::resumen(tema, ctx, &pares);
     let acciones = acciones
         .iter()
         .map(|a| AccionVista {
@@ -161,7 +171,7 @@ pub(super) fn montar(
             peligro: a.peligro,
         })
         .collect();
-    (resumen, vistas, acciones)
+    (vistas, acciones)
 }
 
 fn elemento(
@@ -273,8 +283,8 @@ fn elemento(
 
 /// ¿Se aplica la acción `a` al elemento con los ajustes `ajustes`? La de una
 /// lista, a las instancias de esa lista (si escribe un campo, que se pueda
-/// escribir; si borra, que la lista se escriba); la demás, si alguno de sus ajustes que no es lista tiene el
-/// campo y se puede escribir.
+/// escribir; si borra, que la lista se escriba); las demás, si alguno de
+/// sus ajustes que no es lista tiene el campo y se puede escribir.
 fn se_aplica(a: &ajustes::Accion, ajustes: &[AjusteVista]) -> bool {
     let escribible = |v: &AjusteVista, id: &str| {
         v.campos

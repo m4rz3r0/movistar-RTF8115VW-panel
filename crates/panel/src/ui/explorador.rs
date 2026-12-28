@@ -1,10 +1,10 @@
-//! Explorador (`/explorador`): todas las funciones del catálogo del router.
+//! Explorador (`/explorer`): todas las funciones del catálogo del router.
 //!
 //! - Lateral con las áreas (y cuántas funciones tiene cada una) y búsqueda
 //!   por nombre o descripción en todas las áreas.
-//! - `/explorador/:area`: funciones del área con su tipo, origen y, si el
+//! - `/explorer/:area`: funciones del área con su tipo, origen y, si el
 //!   panel no las usa, el motivo.
-//! - `/explorador/:area/:funcion` (nombre codificado con [`codificar`]):
+//! - `/explorer/:area/:funcion` (nombre codificado con [`codificar`]):
 //!   ficha con parámetros; las lecturas se ejecutan y se muestran como tabla
 //!   clave/valor o de instancias (secretos censurados, con el ojo); las
 //!   escrituras y acciones tienen un formulario generado del catálogo que
@@ -16,7 +16,6 @@
 mod datos;
 mod dialogo;
 mod formulario;
-mod preparar;
 #[cfg(feature = "ssr")]
 pub(crate) mod servidor;
 
@@ -27,6 +26,7 @@ pub use dialogo::{DialogoCambio, TablaDiff};
 use crate::t;
 use crate::ui::comun::{EstadoVisual, Insignia};
 use crate::ui::secreto::SecretoLeido;
+use crate::ui::texto_error;
 use crate::ui::{Estado, IconoEstado};
 use formulario::Escritura;
 use leptos::prelude::*;
@@ -38,14 +38,6 @@ use leptos_router::{
 /// Catálogo compartido por las páginas del explorador.
 #[derive(Clone, Copy)]
 struct Catalogo(Resource<Result<Vec<AreaVista>, ServerFnError>>);
-
-/// Texto del error de una server function para la interfaz.
-pub(crate) fn texto_error(e: &ServerFnError) -> String {
-    match e {
-        ServerFnError::ServerError(msg) => super::mensaje_del_servidor(msg),
-        _ => t!("biblioteca-error-conexion"),
-    }
-}
 
 /// «30 s», «2 min», «5 min 30 s» (unidades iguales en los dos idiomas).
 pub(crate) fn duracion(s: u64) -> String {
@@ -100,7 +92,7 @@ pub fn Explorador() -> impl IntoView {
                         areas
                             .iter()
                             .map(|a| {
-                                let href = format!("/explorador/{}", a.slug);
+                                let href = crate::ui::rutas::area(&a.slug);
                                 let n = a.funciones.len();
                                 let etiqueta = a.etiqueta.clone();
                                 view! {
@@ -168,6 +160,7 @@ pub fn Explorador() -> impl IntoView {
     };
 
     view! {
+        <crate::ui::indice::Cabecera titulo=t!("biblioteca-titulo") />
         <div class="explorador">
             <aside class="explorador-lateral">
                 <p class="campo buscador">
@@ -208,61 +201,20 @@ pub fn Explorador() -> impl IntoView {
     .into_any()
 }
 
-/// `/explorador`: presentación y resumen por áreas.
+/// `/explorer`: qué es esto; las áreas están en el índice lateral.
 #[component]
 pub fn InicioExplorador() -> impl IntoView {
-    let Catalogo(cat) = expect_context::<Catalogo>();
-    let tarjetas = move || {
-        Suspend::new(async move {
-            let areas = cat.await.unwrap_or_default();
-            let total: usize = areas.iter().map(|a| a.funciones.len()).sum();
-            let tarjetas = areas
-                .into_iter()
-                .map(|a| {
-                    let cuenta = |tipo| a.funciones.iter().filter(|f| f.tipo == tipo).count();
-                    let resumen = [
-                        t!("biblioteca-n-lecturas", n = cuenta(TipoFuncion::Lectura)),
-                        t!("biblioteca-n-escrituras", n = cuenta(TipoFuncion::Escritura)),
-                        t!("biblioteca-n-acciones", n = cuenta(TipoFuncion::Accion)),
-                    ]
-                    .join(" · ");
-                    view! {
-                        <li>
-                            <a class="tarjeta tarjeta-enlace" href=format!("/explorador/{}", a.slug)>
-                                <h2 lang="es">{a.etiqueta}</h2>
-                                <p class="pagina-sub">{resumen}</p>
-                            </a>
-                        </li>
-                    }
-                })
-                .collect_view();
-            view! {
-                <p class="pagina-sub">
-                    {t!("biblioteca-inicio-total", n = total)}
-                </p>
-                <ul class="rejilla-tarjetas lista-limpia">{tarjetas}</ul>
-            }
-        })
-    };
-    view! {
-        <header class="pagina-cabecera">
-            <div>
-                <h1>{t!("biblioteca-titulo")}</h1>
-            </div>
-        </header>
-        <p>{t!("biblioteca-inicio-texto")}</p>
-        <Transition fallback=|| ()>{tarjetas}</Transition>
-    }
-    .into_any()
+    view! { <p class="explorador-inicio">{t!("biblioteca-inicio-texto")}</p> }
 }
 
-/// `/explorador/:area`: funciones de un área.
+/// `/explorer/:area`: funciones de un área.
 #[component]
 pub fn PaginaArea() -> impl IntoView {
     let Catalogo(cat) = expect_context::<Catalogo>();
     let params = use_params_map();
     let contenido = move || {
-        let slug = params.with(|p| p.get("area").unwrap_or_default());
+        let slug = params
+            .with(|p| crate::ui::rutas::area_de_url(&p.get("area").unwrap_or_default()).to_owned());
         Suspend::new(async move {
             let areas = match cat.await {
                 Ok(a) => a,
@@ -356,7 +308,7 @@ fn tabla_parametros(params: &[ParamVista]) -> impl IntoView + use<> {
     }
 }
 
-/// `/explorador/:area/:funcion`: ficha, lectura y formulario.
+/// `/explorer/:area/:funcion`: ficha, lectura y formulario.
 #[component]
 pub fn PaginaFuncion() -> impl IntoView {
     let params = use_params_map();
@@ -382,7 +334,7 @@ pub fn PaginaFuncion() -> impl IntoView {
 
 fn ficha(d: FuncionDetalle) -> impl IntoView {
     let r = d.resumen.clone();
-    let area_href = format!("/explorador/{}", r.area);
+    let area_href = crate::ui::rutas::area(&r.area);
     let riesgo = (r.tipo != TipoFuncion::Lectura).then(|| {
         let texto = if d.vigilancia_s == 0 {
             t!(

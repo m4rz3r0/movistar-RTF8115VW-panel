@@ -72,16 +72,10 @@ pub fn req(funcion: &str, instancia: Option<&str>, valores: &[(&str, &str)]) -> 
 
 /// Prepara y confirma; devuelve el id del cambio.
 pub async fn aplicar(p: &Panel, cookie: &str, peticion: Value) -> i64 {
-    let prep = ok(
-        p,
-        "preparar_cambio",
-        json!({ "peticion": peticion }),
-        cookie,
-    )
-    .await;
+    let prep = ok(p, "prepare_change", json!({ "peticion": peticion }), cookie).await;
     let id = ok(
         p,
-        "confirmar_cambio",
+        "confirm_change",
         json!({ "token": prep["token"], "palabra": null }),
         cookie,
     )
@@ -94,7 +88,7 @@ pub async fn aplicar(p: &Panel, cookie: &str, peticion: Value) -> i64 {
 pub async fn aplicar_ajuste(p: &Panel, cookie: &str, grupo: &Value) -> i64 {
     let id = ok(
         p,
-        "confirmar_ajuste",
+        "confirm_setting",
         json!({ "token": grupo["token"], "desmarcados": [] }),
         cookie,
     )
@@ -110,7 +104,7 @@ pub async fn aplicar_ajuste(p: &Panel, cookie: &str, grupo: &Value) -> i64 {
 /// Sondea `estado_cambio` como la interfaz hasta un estado final.
 pub async fn esperar_final(p: &Panel, cookie: &str, id: i64) -> Value {
     esperar_hasta_con(Duration::from_secs(10), async || {
-        let c = ok(p, "estado_cambio", json!({ "id": id }), cookie).await;
+        let c = ok(p, "change_status", json!({ "id": id }), cookie).await;
         if ["Aplicado", "Revertido", "Fallido", "Cancelado"]
             .contains(&c["estado"].as_str().unwrap())
         {

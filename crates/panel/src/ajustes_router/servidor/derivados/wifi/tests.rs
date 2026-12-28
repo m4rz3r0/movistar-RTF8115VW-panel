@@ -107,9 +107,9 @@ fn redes_apagadas_con_la_radio_encendida() {
 }
 
 /// Un punto de acceso que el panel no muestra (el 4, en la radio de
-/// 2,4 GHz) está encendido: la radio no dice que no emite ninguna WiFi,
-/// sino cuántas emite que no se ven aquí. Los que muestra el panel no
-/// cuentan aunque emitan (el 1, en la de 5 GHz).
+/// 2,4 GHz) está encendido: la nota de la radio dice cuántas redes emite
+/// que no se ven aquí. Los que muestra el panel no cuentan aunque emitan
+/// (el 1, en la de 5 GHz).
 #[test]
 fn un_punto_oculto_encendido_se_cuenta() {
     let mut lecturas = todo_apagado();
@@ -210,8 +210,8 @@ fn red_encendida_con_la_radio_apagada_no_emite() {
 }
 
 /// Una red de la radio no se pudo leer y ninguna de las otras emite: la
-/// radio no dice que emite (ni con su lista ni sin ella), sino que sus
-/// redes no se han podido leer.
+/// radio dice que sus redes no se han podido leer, con su lista y sin
+/// ella.
 #[test]
 fn radio_con_una_red_sin_leer_no_dice_que_emite() {
     let sin_red_24: Vec<_> = todo_apagado()

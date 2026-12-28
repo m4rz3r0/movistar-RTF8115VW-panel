@@ -3,13 +3,14 @@
 use super::super::detalle::{Borrador, Borradores, Registro};
 use leptos::prelude::*;
 
-/// Namespace de lo editado en el formulario de una fila (en [`Borradores`]).
+/// Espacio de nombres de lo editado en el formulario de una fila (en
+/// [`Borradores`]).
 const BORRADOR: &str = "fila";
 
 /// Sigue lo editado en el formulario de la fila `fila`: `campos` son el
 /// nombre de cada campo, su valor en edición y el leído. Lo que se editó
-/// antes de que la página volviera a leer vuelve a su sitio; desde ahora,
-/// se guarda mientras se edita, y `registro` dice si hay cambios sin
+/// antes de que la página volviera a leer vuelve a su sitio; a partir de
+/// ahí se guarda mientras se edita, y `registro` dice si hay cambios sin
 /// guardar. Devuelve con qué olvidarlo (al preparar el cambio).
 pub(crate) fn seguir_lo_editado(
     fila: String,

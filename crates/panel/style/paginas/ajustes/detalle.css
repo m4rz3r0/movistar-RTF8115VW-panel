@@ -1,4 +1,5 @@
-/* Detalle de un elemento: a todo el ancho bajo su fila; en el móvil, a pantalla completa. */
+/* Detalle de un elemento: a todo el ancho bajo su fila; en el móvil, a
+   pantalla completa. */
 /* -------------------------------------------------------------- Detalle */
 
 .detalle {
@@ -8,7 +9,6 @@
   gap: var(--esp-4);
   min-width: 0;
   padding: 18px 20px;
-  border: 1px solid var(--acento-borde);
   border-radius: var(--radio-tarjeta);
   background: var(--sup);
   box-shadow: var(--sombra);
@@ -57,8 +57,9 @@
 
 .detalle-columnas {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr));
-  gap: var(--esp-5);
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--esp-2);
+  max-width: 760px;
 }
 
 .detalle-columna {
@@ -66,6 +67,23 @@
   flex-direction: column;
   gap: var(--esp-3);
   min-width: 0;
+}
+
+.detalle-avanzado > summary {
+  display: flex;
+  align-items: center;
+  min-height: 48px;
+  color: var(--suave);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.detalle-avanzado > summary:hover {
+  color: var(--texto);
+}
+
+.detalle-avanzado[open] > .ajuste-campos {
+  margin-bottom: var(--esp-3);
 }
 
 .detalle-columna h3 {
@@ -92,7 +110,6 @@
   justify-content: flex-end;
   gap: var(--esp-2);
   padding-top: var(--esp-3);
-  border-top: 1px solid var(--borde);
 }
 
 @keyframes detalle-abre {
@@ -137,20 +154,4 @@
   .detalle {
     animation: none;
   }
-}
-
-/* Usuarios de la web del router (Seguridad → Usuarios): las acciones de
-   cada fila, el cambio de otro usuario en la propia fila y el usuario
-   nuevo debajo. */
-.usuarios-router .ajustes-usuario-fila .botones {
-  gap: var(--esp-2);
-}
-
-.usuario-cambio,
-.usuario-nuevo {
-  margin-top: var(--esp-3);
-}
-
-.usuario-nuevo h4 {
-  margin: 0;
 }

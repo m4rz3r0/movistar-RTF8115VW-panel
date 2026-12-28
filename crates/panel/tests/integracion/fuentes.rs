@@ -73,7 +73,7 @@ async fn recomendacion_con_sus_fuentes() {
         .unwrap_or_else(|| panic!("sin el espejo: {sistema}"));
     assert_eq!(espejo["respaldo"], "fuentes-respaldo-criterio", "{espejo}");
     // En Mejoras, cada paso de quitar el WPS trae sus fuentes.
-    let m = ok(&p, "leer_mejoras", json!({ "fresca": true }), &cookie).await;
+    let m = ok(&p, "get_improvements", json!({ "fresca": true }), &cookie).await;
     let paso = m["lotes"]
         .as_array()
         .unwrap()

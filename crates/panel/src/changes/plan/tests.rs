@@ -397,7 +397,10 @@ fn validacion_de_valores() {
     let w = c.funcion("cbSetWifiAccPt").unwrap();
     assert!(validar(w.parametro("ssid").unwrap(), "a\nb", false).is_err());
     let e = validar(w.parametro("key_phrase").unwrap(), "a\0b", false).unwrap_err();
-    assert!(!e.contains("a\0b"), "el error no muestra el secreto");
+    assert!(
+        !e.to_string().contains("a\0b"),
+        "el error no muestra el secreto"
+    );
 }
 
 #[test]
@@ -425,7 +428,11 @@ fn comparar_normaliza_y_enmascara() {
         panic!()
     };
     assert_eq!(v.len(), 1);
-    assert!(v[0].contains(MASCARA) && !v[0].contains("otra") && !v[0].contains("nueva"));
+    assert!(
+        v[0].to_string().contains(MASCARA)
+            && !v[0].to_string().contains("otra")
+            && !v[0].to_string().contains("nueva")
+    );
     assert_eq!(
         comparar(f, &campos, &mapa(&[("bssid", "x")]), Lado::Nuevo),
         Comprobacion::Limitada
@@ -482,4 +489,32 @@ fn debug_sin_valores_ni_secretos() {
         "{d}"
     );
     assert!(d.contains("key_phrase") && d.contains("RED-2"), "{d}");
+}
+
+/// RTF8316VW: `cbGetNatConfig` da los ALG sueltos y el bucle NAT en su
+/// elemento; el RTF8115VW, todo dentro del elemento. Se leen igual, y lo del
+/// elemento manda.
+#[test]
+fn hojas_sueltas_de_la_respuesta_cuentan_para_el_elemento() {
+    let n8316 = hgu::xml::parse_response(
+        "cbGetNatConfig",
+        "<Response><cbGetNatConfig><rtsp_enable>1</rtsp_enable><ftp_enable>0</ftp_enable>\
+         <rtm_cfg_nat_lb_intf><rtm_cfg_nat_lb_intf_id>0</rtm_cfg_nat_lb_intf_id>\
+         <adm_state>1</adm_state></rtm_cfg_nat_lb_intf><Result>0</Result>\
+         </cbGetNatConfig></Response>",
+    )
+    .unwrap();
+    let e = elementos(&n8316);
+    assert_eq!(e.len(), 1);
+    assert_eq!(e[0].get("ftp_enable").map(String::as_str), Some("0"));
+    assert_eq!(e[0].get("adm_state").map(String::as_str), Some("1"));
+    assert!(!e[0].contains_key("Result"));
+
+    let n = hgu::xml::parse_response(
+        "cbGetX",
+        "<Response><cbGetX><v>suelta</v><g><v>del elemento</v></g><Result>0</Result>\
+         </cbGetX></Response>",
+    )
+    .unwrap();
+    assert_eq!(elementos(&n)[0]["v"], "del elemento");
 }

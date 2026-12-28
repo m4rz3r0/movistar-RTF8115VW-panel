@@ -1,4 +1,5 @@
-//! Pruebas del lado del servidor del editor del cortafuegos: la petición al gestor y los valores legibles del resumen.
+//! Pruebas del lado del servidor del editor del cortafuegos: la petición
+//! al gestor y los valores legibles del resumen.
 
 use super::*;
 

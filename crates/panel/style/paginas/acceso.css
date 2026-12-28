@@ -6,9 +6,7 @@
   place-items: center;
   min-height: 100vh;
   padding: var(--esp-4);
-  background:
-    radial-gradient(60rem 30rem at 50% -10%, color-mix(in srgb, var(--acento) 7%, transparent), transparent 70%),
-    var(--fondo);
+  background: var(--fondo);
 }
 
 .acceso-tarjeta {
@@ -16,11 +14,7 @@
   flex-direction: column;
   gap: var(--esp-4);
   width: min(100%, 380px);
-  padding: var(--esp-6);
-  background: var(--sup);
-  border: 1px solid var(--borde);
-  border-radius: var(--radio);
-  box-shadow: var(--sombra-flotante);
+  padding: var(--esp-4) 0;
 }
 
 .acceso-cabeza {
@@ -49,6 +43,18 @@
   counter-reset: paso;
   color: var(--suave);
   font-size: 12px;
+}
+
+@media (max-width: 520px) {
+  .instalar-pasos {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    font-size: 13px;
+  }
+
+  .instalar-botones > button {
+    flex: 1 1 auto;
+  }
 }
 
 .instalar-pasos li {
@@ -83,7 +89,13 @@
   font-size: 12px;
 }
 
+.acceso-logo {
+  flex: none;
+  border-radius: 14px;
+}
+
 .acceso-marca {
+  flex: 1;
   color: var(--acento-texto);
   font-family: var(--fuente-titulos);
   font-weight: 600;
@@ -116,16 +128,16 @@ input {
 /* Los campos de texto; la casilla de encendido (`.interruptor`) tiene su
    propio dibujo (componentes/interruptor.css). */
 .campo input:not([type="checkbox"]) {
-  min-height: 40px;
-  padding: 0 var(--esp-3);
-  border: 1px solid var(--borde);
+  min-height: 48px;
+  padding: 0 var(--esp-4);
+  border: 1px solid transparent;
   border-radius: var(--radio);
-  background: var(--fondo);
+  background: var(--sup2);
   color: var(--texto);
 }
 
 .campo input:not([type="checkbox"]):hover {
-  border-color: var(--viz-eje);
+  background: var(--sup3);
 }
 
 .campo input:not([type="checkbox"]):focus-visible {

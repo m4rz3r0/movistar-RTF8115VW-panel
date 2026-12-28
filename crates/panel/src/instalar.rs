@@ -2,7 +2,7 @@
 //! administrador, credenciales del router y lectura inicial («foto de
 //! partida»).
 //!
-//! Sin usuarios en la base de datos, el panel solo sirve `/instalar` (ver
+//! Sin usuarios en la base de datos, el panel solo sirve `/setup` (ver
 //! `auth::require_page_session`) y sus server functions exigen el token que
 //! se genera al arrancar ([`token_inicial`]), y solo desde la red local. El
 //! token sirve para crear un único administrador: al crearlo se borra y el
@@ -25,8 +25,18 @@ pub use servidor::{
 pub struct InfoRouter {
     pub modelo: String,
     pub firmware: String,
-    /// El firmware es uno de los probados con el panel.
+    /// El modelo y el firmware son de los probados con el panel
+    /// ([`crate::instancia::router_probado`]).
     pub probado: bool,
+    /// El modelo es de los probados
+    /// ([`crate::instancia::modelo_probado`]): si no, confirmar el firmware
+    /// no saca al panel de solo lectura.
+    #[serde(default = "si")]
+    pub modelo_probado: bool,
+}
+
+fn si() -> bool {
+    true
 }
 
 /// Tipo de la conexión a internet (como `hgu::models::TipoConexion`, que
@@ -92,7 +102,7 @@ pub struct EstadoInstalacion {
 
 /// Paso 1: crea el administrador con el token de instalación (de un solo
 /// uso) y abre su sesión.
-#[server(endpoint = "crear_admin", input = Json)]
+#[server(endpoint = "setup_create_admin", input = Json)]
 pub async fn crear_admin(
     // Sin el campo, vacío: 403 como un token malo.
     #[server(default)] token: String,
@@ -106,7 +116,7 @@ pub async fn crear_admin(
 /// enlace por defecto de este equipo si está en una red privada que no es
 /// 172.16/12 (la de Docker y otros contenedores, donde la puerta de
 /// enlace no es el router); si no, `None`.
-#[server(endpoint = "url_sugerida", input = Json)]
+#[server(endpoint = "setup_suggested_url", input = Json)]
 pub async fn url_sugerida(
     #[server(default)] token: String,
 ) -> Result<Option<String>, ServerFnError> {
@@ -116,7 +126,7 @@ pub async fn url_sugerida(
 
 /// Paso 2: prueba las credenciales del router (sin guardarlas) y dice el
 /// modelo y el firmware.
-#[server(endpoint = "probar_router", input = Json)]
+#[server(endpoint = "setup_test_router", input = Json)]
 pub async fn probar_router(
     #[server(default)] token: String,
     url: String,
@@ -131,7 +141,7 @@ pub async fn probar_router(
 
 /// Paso 2: guarda las credenciales del router (si entran) y lo empieza a
 /// sondear. Con un firmware no probado, el panel queda en solo lectura.
-#[server(endpoint = "guardar_router", input = Json)]
+#[server(endpoint = "setup_save_router", input = Json)]
 pub async fn guardar_router(
     #[server(default)] token: String,
     url: String,
@@ -144,7 +154,7 @@ pub async fn guardar_router(
 
 /// Paso 3: lee todas las funciones de lectura del catálogo y guarda la foto
 /// de partida. Si lee alguna, la instalación termina.
-#[server(endpoint = "lectura_inicial", input = Json)]
+#[server(endpoint = "setup_initial_read", input = Json)]
 pub async fn lectura_inicial(
     #[server(default)] token: String,
 ) -> Result<ResumenFoto, ServerFnError> {
@@ -153,7 +163,7 @@ pub async fn lectura_inicial(
 }
 
 /// Punto de la instalación (sin token: no revela nada más).
-#[server(endpoint = "fase_instalacion", input = Json)]
+#[server(endpoint = "setup_phase", input = Json)]
 pub async fn fase_instalacion() -> Result<EstadoInstalacion, ServerFnError> {
     servidor::fase().await
 }
@@ -261,11 +271,11 @@ pub(crate) mod servidor {
         // sale en el registro: sin él no habría forma de instalar.
         match escribir_fichero(&fichero, &token) {
             Ok(()) => tracing::info!(
-                "panel sin usuarios: abre /instalar; el token de instalación está en {}",
+                "panel sin usuarios: abre /setup; el token de instalación está en {}",
                 fichero.display()
             ),
             Err(e) => tracing::warn!(
-                "panel sin usuarios: abre /instalar; no se puede escribir el token de \
+                "panel sin usuarios: abre /setup; no se puede escribir el token de \
                  instalación en {} ({e}); token: {token}",
                 fichero.display()
             ),
@@ -322,12 +332,7 @@ pub(crate) mod servidor {
         }
     }
 
-    pub(crate) fn fallo(status: StatusCode, msg: impl Into<String>) -> ServerFnError {
-        if let Some(resp) = use_context::<ResponseOptions>() {
-            resp.set_status(status);
-        }
-        ServerFnError::new(msg.into())
-    }
+    pub(crate) use crate::servidor::{fallo, interno};
 
     fn no_existe() -> ServerFnError {
         fallo(StatusCode::NOT_FOUND, t!("instalar-error-terminada"))
@@ -335,11 +340,6 @@ pub(crate) mod servidor {
 
     fn sin_permiso() -> ServerFnError {
         fallo(StatusCode::FORBIDDEN, t!("instalar-error-token"))
-    }
-
-    pub(crate) fn interno(e: impl std::fmt::Display) -> ServerFnError {
-        tracing::error!("error interno en la instalación o en Ajustes del panel: {e}");
-        fallo(StatusCode::INTERNAL_SERVER_ERROR, t!("comun-error-interno"))
     }
 
     /// Estado del panel, con la respuesta marcada `no-store` (llevan
@@ -539,11 +539,15 @@ pub(crate) mod servidor {
         let s = resumen.map_err(|e| {
             fallo(
                 StatusCode::BAD_GATEWAY,
-                t!("instalar-error-router", error = e.to_string()),
+                t!(
+                    "instalar-error-router",
+                    error = crate::changes::Motivo::de_router(&e).texto()
+                ),
             )
         })?;
         let info = InfoRouter {
-            probado: instancia::firmware_probado(&s.firmware),
+            probado: instancia::router_probado(&s.model, &s.firmware),
+            modelo_probado: instancia::modelo_probado(&s.model),
             modelo: s.model,
             firmware: s.firmware,
         };
@@ -575,7 +579,7 @@ pub(crate) mod servidor {
         // Otro router puede tener otra conexión a internet.
         instancia::detectar_sin_esperar_mucho(state, state.cfg.espera_deteccion).await;
         state.poller.despertar();
-        instancia::fijar_modo_firmware(&state.db, &info.firmware)
+        instancia::fijar_modo_firmware(&state.db, &state.catalogo, &info.modelo, &info.firmware)
             .await
             .map_err(interno)?;
         tracing::info!(
@@ -590,6 +594,47 @@ pub(crate) mod servidor {
             }
         );
         Ok(info)
+    }
+
+    /// Guarda las credenciales del router sin probarlas y el panel pasa a
+    /// usarlas: para cuando la contraseña es buena pero ahora no se puede
+    /// comprobar (el router bloquea el inicio de sesión por intentos
+    /// fallidos, o no responde). El sondeo entrará con ellas en cuanto el
+    /// router le deje. No cambia el modo de escritura: se fija al leer el
+    /// modelo y el firmware. Mismas condiciones que [`guardar`]: dirección y
+    /// campos válidos, sin un cambio en curso.
+    pub(crate) async fn guardar_sin_comprobar(
+        state: &AppState,
+        url: &str,
+        usuario: &str,
+        contrasena: &str,
+    ) -> Result<(), ServerFnError> {
+        let _sin_cambios = state
+            .cambios()
+            .map(|m| m.excluir_cambios())
+            .transpose()
+            .map_err(|_| fallo(StatusCode::CONFLICT, t!("panel-error-cambio-en-curso")))?;
+        let url = validar_url(url)
+            .ok_or_else(|| fallo(StatusCode::BAD_REQUEST, t!("instalar-error-url")))?;
+        if usuario.is_empty() || contrasena.is_empty() {
+            return Err(fallo(StatusCode::BAD_REQUEST, t!("instalar-error-faltan")));
+        }
+        let c = CredencialesRouter {
+            url,
+            usuario: usuario.to_owned(),
+            contrasena: contrasena.to_owned(),
+        };
+        instancia::guardar_credenciales(&state.db, &state.history_key, &c)
+            .await
+            .map_err(interno)?;
+        // Credenciales nuevas: el cliente olvida el rechazo de las de antes.
+        state.hgu.reconfigurar(c.client_config(&state.cfg)).await;
+        state.poller.despertar();
+        tracing::info!(
+            "credenciales del router guardadas sin comprobar: {} (se usan en cuanto el router deje entrar)",
+            c.url
+        );
+        Ok(())
     }
 
     /// ¿Es `n` un parámetro que elige una instancia (`*_id`, `*_0i`)? Devuelve
@@ -655,6 +700,7 @@ pub(crate) mod servidor {
             contenido: foto,
             fallidas,
             mut firmware,
+            mut modelo,
         } = {
             // Sin el sondeo en medio: la lectura es una sola foto.
             let _pausa = state.poller.pause().await;
@@ -684,7 +730,7 @@ pub(crate) mod servidor {
         // lo decide el sondeo en cuanto lo lea (misma regla).
         if firmware.is_empty() {
             match hgu::read::summary(&state.hgu).await {
-                Ok(s) => firmware = s.firmware,
+                Ok(s) => (firmware, modelo) = (s.firmware, s.model),
                 Err(e) => tracing::warn!(
                     "lectura inicial: sin resumen del router ({e}); el modo solo lectura lo \
                      fijará el sondeo"
@@ -692,7 +738,7 @@ pub(crate) mod servidor {
             }
         }
         if !firmware.is_empty() {
-            instancia::fijar_modo_firmware(&state.db, &firmware)
+            instancia::fijar_modo_firmware(&state.db, &state.catalogo, &modelo, &firmware)
                 .await
                 .map_err(interno)?;
         }

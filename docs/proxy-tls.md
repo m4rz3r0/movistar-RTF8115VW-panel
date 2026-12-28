@@ -92,7 +92,7 @@ server {
 
 ## En el panel
 
-Con cualquiera de los dos, en la misma máquina:
+Con cualquiera de los dos en el mismo equipo:
 
 ```sh
 RP_LISTEN=127.0.0.1:3000

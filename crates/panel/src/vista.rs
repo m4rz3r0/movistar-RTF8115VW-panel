@@ -1,11 +1,11 @@
-//! Modo de visualización de cada usuario del panel: [`ModoVista`] y sus
-//! server functions ([`leer_vista`], [`guardar_vista`]).
+//! Modo de visualización de cada usuario del panel: [`ModoVista`] y la
+//! server function que lo guarda ([`guardar_vista`]).
 //!
 //! Se guarda en la tabla de usuarios (`modo_vista`; `NULL` es
 //! [`ModoVista::Mixto`]). El servidor lo pone en `<html data-vista>` y la
 //! hidratación lo lee de ahí (como la zona horaria en `data-zona`), así que
 //! el servidor y el navegador pintan lo mismo. La interfaz (contexto,
-//! selectores) está en [`crate::ui::vista`].
+//! selector) está en [`crate::ui::vista`].
 //!
 //! Sin features: compila igual para el servidor y para el navegador.
 
@@ -48,15 +48,9 @@ impl ModoVista {
     }
 }
 
-/// Modo de visualización del usuario de la sesión.
-#[server(endpoint = "leer_vista", input = Json)]
-pub async fn leer_vista() -> Result<ModoVista, ServerFnError> {
-    Ok(crate::auth::require_user().await?.modo_vista)
-}
-
 /// Guarda el modo de visualización del usuario de la sesión (no pide volver
 /// a escribir la contraseña: solo cambia cómo ve el panel).
-#[server(endpoint = "guardar_vista", input = Json)]
+#[server(endpoint = "save_view", input = Json)]
 pub async fn guardar_vista(modo: ModoVista) -> Result<(), ServerFnError> {
     crate::auth::guardar_modo_vista(modo).await
 }

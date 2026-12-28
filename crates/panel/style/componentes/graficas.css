@@ -11,9 +11,6 @@
 }
 
 .grafica {
-  padding: var(--esp-4) var(--esp-4) var(--esp-3);
-  background: var(--sup);
-  border: 1px solid var(--borde);
   border-radius: var(--radio);
 }
 

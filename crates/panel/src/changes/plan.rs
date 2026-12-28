@@ -1,7 +1,7 @@
 //! Planificación de cambios, sin E/S: carga a enviar, diff, inversa,
 //! comparación con lo que muestra el router, validación y enmascarado.
 
-use super::{CampoDiff, ChangeRequest, Diff};
+use super::{CampoDiff, ChangeRequest, Diff, Motivo};
 use catalogo::{
     Funcion, Parametro, Tipo, TipoParam,
     mask::{MASCARA, Mascara},
@@ -175,8 +175,12 @@ pub(super) fn es_credencial(f: &Funcion, m: &Mascara, nombre: &str) -> bool {
 /// (un secreto o un dato sensible, [`es_secreto_param`]) o un `secret` del
 /// catálogo, el error no lleva el valor: acaba en la respuesta y puede
 /// acabar en un registro.
-pub(super) fn validar(p: &Parametro, v: &str, protegido: bool) -> Result<(), String> {
+pub(super) fn validar(p: &Parametro, v: &str, protegido: bool) -> Result<(), Motivo> {
     let n = &p.nombre;
+    // Vacío, como lo deja mandar la web (un DNS secundario sin poner).
+    if p.vacio && v.trim().is_empty() {
+        return Ok(());
+    }
     let ok = match p.tipo {
         TipoParam::Ip => v.trim().parse::<Ipv4Addr>().is_ok(),
         TipoParam::Mac => split_mac(v.trim()).is_some_and(|parts| {
@@ -196,20 +200,56 @@ pub(super) fn validar(p: &Parametro, v: &str, protegido: bool) -> Result<(), Str
     let protegido = protegido || p.tipo == TipoParam::Secret;
     if let Some(l) = p.longitud.as_ref().filter(|l| ok && !l.admite(v)) {
         // La longitud, aunque sea de un secreto, no lo descubre.
-        return Err(if protegido {
-            format!("{n}: debe tener {}", l.describir())
+        let m = if protegido {
+            Motivo::new(VALOR_LONGITUD)
         } else {
-            format!("{n}: «{v}» no vale: debe tener {}", l.describir())
-        });
+            Motivo::new(VALOR_LONGITUD_CON_VALOR).con("valor", v)
+        };
+        return Err(con_longitud(m.con("campo", n), l));
     }
     if ok {
         Ok(())
     } else if protegido {
-        Err(format!("{n}: contiene caracteres no válidos"))
+        Err(Motivo::new(VALOR_CARACTERES).con("campo", n))
     } else {
-        Err(format!("{n}: «{v}» no es un valor válido"))
+        Err(Motivo::new(VALOR_NO_VALIDO).con("campo", n).con("valor", v))
     }
 }
+
+/// Los argumentos de lo que admite una [`Longitud`](catalogo::Longitud)
+/// (`$forma`, `$min`, `$max`, `$exactas`, `$ascii`, `$hex`): el texto de
+/// cada idioma los junta («de 8 a 63 caracteres ASCII o 64 cifras
+/// hexadecimales»).
+fn con_longitud(m: Motivo, l: &catalogo::Longitud) -> Motivo {
+    let lista = |v: &[usize]| v.iter().map(usize::to_string).collect::<Vec<_>>().join("/");
+    let forma = match (l.exactas.as_slice(), l.min, l.max) {
+        ([], Some(_), Some(_)) => "rango",
+        ([], Some(_), None) => "minimo",
+        ([], None, Some(_)) => "maximo",
+        ([], None, None) => "nada",
+        _ => "exactas",
+    };
+    m.con("forma", forma)
+        .con("min", l.min.unwrap_or_default())
+        .con("max", l.max.unwrap_or_default())
+        .con("exactas", lista(&l.exactas))
+        .con("ascii", if l.ascii { "si" } else { "no" })
+        .con(
+            "hex",
+            if l.hex.is_empty() {
+                "no".to_owned()
+            } else {
+                lista(&l.hex)
+            },
+        )
+}
+
+/// Motivos de [`validar`] y [`condicion_vacia`] (claves i18n).
+pub(super) const VALOR_LONGITUD: &str = "motivo-valor-longitud";
+pub(super) const VALOR_LONGITUD_CON_VALOR: &str = "motivo-valor-longitud-con-valor";
+pub(super) const VALOR_CARACTERES: &str = "motivo-valor-caracteres";
+pub(super) const VALOR_NO_VALIDO: &str = "motivo-valor-no-valido";
+pub(super) const CONDICION_VACIA: &str = "motivo-condicion-vacia";
 
 /// Campos hoja de un elemento.
 pub(super) fn hojas(n: &XmlNode) -> BTreeMap<String, String> {
@@ -222,15 +262,21 @@ pub(super) fn hojas(n: &XmlNode) -> BTreeMap<String, String> {
 
 /// Elementos (hijos con hijos) de una respuesta, con las hojas de sus
 /// elementos anidados (las ranuras de las IP reservadas de un pool DHCP,
-/// [`catalogo::Parametro::ranuras`]) sin pisar las suyas; si no hay, la
-/// propia respuesta.
+/// [`catalogo::Parametro::ranuras`]) y las sueltas de la propia respuesta,
+/// sin pisar las suyas; si no hay, la propia respuesta. Las sueltas cuentan
+/// porque el RTF8316VW da al nivel de la respuesta lo que el RTF8115VW daba
+/// dentro de su elemento (los ALG de `cbGetNatConfig`).
 pub(super) fn elementos(n: &XmlNode) -> Vec<BTreeMap<String, String>> {
+    let sueltas = hojas(n);
     let con_anidadas = |e: &XmlNode| {
         let mut m = hojas(e);
         for a in e.children.iter().filter(|c| !c.children.is_empty()) {
             for (k, v) in hojas(a) {
                 m.entry(k).or_insert(v);
             }
+        }
+        for (k, v) in &sueltas {
+            m.entry(k.clone()).or_insert_with(|| v.clone());
         }
         m
     };
@@ -325,7 +371,7 @@ pub(super) fn condicion_vacia(
     f: &Funcion,
     actual: &BTreeMap<String, String>,
     valores: &BTreeMap<String, String>,
-) -> Result<(), String> {
+) -> Result<(), Motivo> {
     for p in &f.parametros {
         let Some(vn) = p.casilla.as_ref().and_then(|c| c.valor.as_deref()) else {
             continue;
@@ -338,11 +384,9 @@ pub(super) fn condicion_vacia(
             .or_else(|| buscar(actual, vn))
             .unwrap_or_default();
         if activa && !ya_activa && valor_vacio(f, vn, v) {
-            return Err(format!(
-                "{}: no se puede activar con {vn} vacío; ningún dispositivo encajaría \
-                 y el router dejaría de dar IP nueva",
-                p.nombre
-            ));
+            return Err(Motivo::new(CONDICION_VACIA)
+                .con("campo", &p.nombre)
+                .con("valor", vn));
         }
     }
     Ok(())
@@ -566,14 +610,10 @@ pub(super) fn inversa(plan: &Plan) -> Option<ChangeRequest> {
             (None, false)
         }
     };
-    // Un usuario borrado vuelve con `cbAddUser`, aunque el borrado llegase
-    // como `cbDeleteUser` (de la Biblioteca); la contraseña la pone quien
-    // lo deshace (`especiales::con_contrasena_nueva`).
-    // Igual la regla del cortafuegos, cuya baja se anota con la función
-    // que se envía (la de quitar): la «sin ping» vuelve con su alta, una
-    // regla del editor con la suya y un filtro, con el alta de filtros.
+    // La baja de una regla del cortafuegos se anota con la función que se
+    // envía (la de quitar): la «sin ping» vuelve con su alta, una regla del
+    // editor con la suya y un filtro, con el alta de filtros.
     let funcion = match (plan.operacion, &plan.lectura) {
-        (Operacion::Borrar, Lectura::Usuarios) => hgu::fmt::ALTA_USUARIO.to_owned(),
         (Operacion::Borrar, Lectura::Cortafuegos) => {
             use hgu::cortafuegos as cf;
             if cf::es_de_filtro(&f.name) {
@@ -608,6 +648,10 @@ pub(super) fn inversa(plan: &Plan) -> Option<ChangeRequest> {
     })
 }
 
+/// Motivo de [`Comprobacion::Difiere`]: un campo que el router no tiene
+/// como se escribió (`$campo`, `$esperado`, `$leido`).
+pub(super) const DIFIERE_CAMPO: &str = "motivo-difiere-campo";
+
 /// Qué muestra el router respecto a un plan.
 #[derive(Debug, PartialEq, Eq)]
 pub(super) enum Comprobacion {
@@ -616,9 +660,9 @@ pub(super) enum Comprobacion {
     /// No hay forma de comprobarlo (sin lectura o sin campos comparables).
     Limitada,
     /// No coincide (motivos, secretos enmascarados).
-    Difiere(Vec<String>),
+    Difiere(Vec<Motivo>),
     /// No se pudo leer el estado del router (error transitorio).
-    SinLectura(String),
+    SinLectura(Motivo),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -655,19 +699,20 @@ pub(super) fn comparar(
             Lado::Anterior => &c.antes,
         };
         if !iguales(f.parametro(&c.nombre), leido, esperado) {
+            // Las comillas las pone el texto de cada idioma.
             let ver = |v: &str| {
                 if c.secreto {
                     MASCARA.to_owned()
                 } else {
-                    format!("«{v}»")
+                    v.to_owned()
                 }
             };
-            fallos.push(format!(
-                "{}: se esperaba {}, el router tiene {}",
-                c.nombre,
-                ver(esperado),
-                ver(leido)
-            ));
+            fallos.push(
+                Motivo::new(DIFIERE_CAMPO)
+                    .con("campo", &c.nombre)
+                    .con("esperado", ver(esperado))
+                    .con("leido", ver(leido)),
+            );
         }
     }
     if comparados == 0 {

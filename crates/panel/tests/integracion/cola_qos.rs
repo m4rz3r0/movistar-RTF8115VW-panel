@@ -12,7 +12,7 @@ const COLA: &str = "dpm_cfg_queue_id";
 async fn formulario(p: &Panel, cookie: &str, id: &str) -> Value {
     ok(
         p,
-        "formulario",
+        "explorer_form",
         json!({ "funcion": "cbSetQueue", "instancia": null, "claves": [[COLA, id]] }),
         cookie,
     )
@@ -25,7 +25,7 @@ async fn cada_cola_por_su_id() {
     // Sin el id no hay formulario: no se sabe qué cola es.
     let (status, body) = llamar(
         &p,
-        "formulario",
+        "explorer_form",
         json!({ "funcion": "cbSetQueue", "instancia": null, "claves": [] }),
         Some(&cookie),
     )
@@ -40,7 +40,7 @@ async fn cada_cola_por_su_id() {
 async fn aplicar(p: &Panel, cookie: &str, funcion: &str, valores: Value, palabra: Value) {
     let prep = ok(
         p,
-        "preparar_cambio",
+        "prepare_change",
         json!({ "peticion": { "funcion": funcion, "instancia": null,
                               "valores": valores, "borrar": false } }),
         cookie,
@@ -48,7 +48,7 @@ async fn aplicar(p: &Panel, cookie: &str, funcion: &str, valores: Value, palabra
     .await;
     let id = ok(
         p,
-        "confirmar_cambio",
+        "confirm_change",
         json!({ "token": prep["token"], "palabra": palabra }),
         cookie,
     )
@@ -114,7 +114,7 @@ async fn la_cola_por_defecto_como_la_web() {
     let clase = |f: &Value| campo(f, "default_traffic_class").map(|c| c["valor"].clone());
     let f = ok(
         &p,
-        "formulario",
+        "explorer_form",
         json!({ "funcion": "cbSetQueue.defecto", "instancia": null, "claves": [] }),
         &cookie,
     )

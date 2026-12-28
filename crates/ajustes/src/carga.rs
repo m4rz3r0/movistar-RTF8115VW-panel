@@ -30,13 +30,10 @@ ficheros!(
     "sistema"
 );
 
-/// Texto de `excluidas.toml`.
 const EXCLUIDAS: &str = include_str!("../excluidas.toml");
 
-/// Texto de `ajustes/lotes.toml`.
 const LOTES: &str = include_str!("../ajustes/lotes.toml");
 
-/// Texto de `fuentes.toml`.
 const FUENTES: &str = include_str!("../fuentes.toml");
 
 /// Errores al cargar los ficheros del catálogo de ajustes.
@@ -159,7 +156,6 @@ impl CatalogoAjustes {
         &self.fuentes
     }
 
-    /// Fuente por id.
     pub fn fuente(&self, id: &str) -> Option<&Fuente> {
         self.fuentes.iter().find(|f| f.id == id)
     }
@@ -174,7 +170,6 @@ impl CatalogoAjustes {
         self.ajustes.iter().filter(move |a| a.tema == tema)
     }
 
-    /// Ajuste por id.
     pub fn ajuste(&self, id: &str) -> Option<&Ajuste> {
         self.ajustes.iter().find(|a| a.id == id)
     }
@@ -209,7 +204,6 @@ impl CatalogoAjustes {
         &self.lotes
     }
 
-    /// Lote por id.
     pub fn lote(&self, id: &str) -> Option<&Lote> {
         self.lotes.iter().find(|l| l.id == id)
     }
@@ -219,7 +213,6 @@ impl CatalogoAjustes {
         &self.pasos
     }
 
-    /// Paso de un lote por id.
     pub fn paso(&self, id: &str) -> Option<&PasoLote> {
         self.pasos.iter().find(|p| p.id == id)
     }
@@ -229,7 +222,6 @@ impl CatalogoAjustes {
         &self.elecciones
     }
 
-    /// Elección por id.
     pub fn eleccion(&self, id: &str) -> Option<&Eleccion> {
         self.elecciones.iter().find(|e| e.id == id)
     }

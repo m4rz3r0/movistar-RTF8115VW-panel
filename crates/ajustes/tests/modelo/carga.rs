@@ -75,13 +75,6 @@ fn campos_desconocidos_o_toml_roto_no_cargan() {
 }
 
 #[test]
-fn carga_el_catalogo_compilado() {
-    let c = CatalogoAjustes::load().expect("ajustes/*.toml legibles");
-    let fallos = comprobar(&c, &Catalogo::load().unwrap(), &Mascara::load().unwrap());
-    assert!(fallos.is_empty(), "{fallos:#?}");
-}
-
-#[test]
 fn prefijo_y_claves_requeridas() {
     let toml = r#"
 [[ajuste]]

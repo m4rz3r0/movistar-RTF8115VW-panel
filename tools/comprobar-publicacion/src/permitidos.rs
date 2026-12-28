@@ -159,7 +159,8 @@ impl Permitidos {
 
 /// MAC en cualquier escritura (seis grupos de una o dos cifras separados por
 /// `:`, `-`, `_` o espacios; tres grupos de cuatro separados por `.`; dos de
-/// seis separados por `-`; o 12 cifras seguidas) como 12 hexadecimales en minúsculas.
+/// seis separados por `-`; o 12 cifras seguidas) como 12 hexadecimales en
+/// minúsculas.
 pub(crate) fn mac_normalizada(v: &str) -> Option<String> {
     let grupos: Vec<&str> = v.split([':', '-', '_', ' ', '.']).collect();
     let hex = |g: &str| !g.is_empty() && g.bytes().all(|b| b.is_ascii_hexdigit());
@@ -201,7 +202,7 @@ fn en_red(ip: IpAddr, red: IpAddr, prefijo: u8) -> bool {
     (a >> desplazamiento) == (b >> desplazamiento)
 }
 
-/// Glob sencillo sobre rutas con `/`: `*` y `?` no cruzan `/`; `**` cruza
+/// Glob sobre rutas con `/`: `*` y `?` no cruzan `/`; `**` cruza
 /// cualquier número de directorios.
 pub(crate) fn glob_coincide(glob: &str, ruta: &str) -> bool {
     fn coincide(g: &[u8], r: &[u8]) -> bool {

@@ -184,12 +184,43 @@ pub(super) fn paso_vista(
                     .is_some_and(|e| e.funcion == paso.funcion)
             })
             .filter_map(|c| cambio_legible(&prefijo, c, &paso.diff, completar))
-            .collect(),
+            .collect::<Vec<_>>()
+            .hasta_cero_como_el_desde(&prefijo),
         titulo: None,
         nota: None,
         pestana: None,
         desmarcado: false,
         clave: None,
+    }
+}
+
+/// En las reglas de puertos, un «hasta» a 0 es «el mismo puerto» (así lo
+/// manda y lo guarda la web del router): en el resumen se enseña el puerto
+/// del «desde», no un 0.
+trait HastaCero {
+    fn hasta_cero_como_el_desde(self, prefijo: &str) -> Self;
+}
+
+impl HastaCero for Vec<CambioLegible> {
+    fn hasta_cero_como_el_desde(mut self, prefijo: &str) -> Self {
+        for (hasta, desde) in [
+            ("externo_hasta", "externo_desde"),
+            ("interno_hasta", "interno_desde"),
+        ] {
+            let (h, d) = (format!("{prefijo}-{hasta}"), format!("{prefijo}-{desde}"));
+            let Some(dv) = self.iter().find(|c| c.campo == d).cloned() else {
+                continue;
+            };
+            for c in self.iter_mut().filter(|c| c.campo == h) {
+                if c.antes.trim() == "0" {
+                    c.antes = dv.antes.clone();
+                }
+                if c.despues.trim() == "0" {
+                    c.despues = dv.despues.clone();
+                }
+            }
+        }
+        self
     }
 }
 
@@ -286,7 +317,47 @@ fn armar(
         fallo(StatusCode::BAD_REQUEST, t!("ajustes-error-invalida"))
     })?;
     exigir_tapados(&state.catalogo, a, &partes, &grupo)?;
+    vacio_que_el_modelo_no_admite(&state.catalogo, a, &grupo)?;
     Ok((grupo, titulos))
+}
+
+/// 400 con la etiqueta del campo si el grupo deja vacío un parámetro que el
+/// modelo del router no deja vaciar (`vacio = false` en su `en` del
+/// catálogo de funciones): el router diría que sí y se quedaría con lo que
+/// tiene. El gestor también lo rechaza; aquí se dice qué campo es.
+fn vacio_que_el_modelo_no_admite(
+    f: &Catalogo,
+    a: &Ajuste,
+    grupo: &GrupoRequest,
+) -> Result<(), ServerFnError> {
+    let modelo = f.modelo();
+    for paso in &grupo.pasos {
+        let Some(funcion) = f.funcion(&paso.req.funcion) else {
+            continue;
+        };
+        for (k, v) in &paso.req.valores {
+            let no_admite = funcion
+                .parametro(k)
+                .is_some_and(|p| p.vacio && !p.vacio_en(&modelo));
+            if !(no_admite && v.trim().is_empty()) {
+                continue;
+            }
+            let etiqueta = a
+                .campos
+                .iter()
+                .find(|c| c.escribe.as_ref().is_some_and(|e| e.parametro == *k))
+                .map(|c| crate::ui::i18n::traducir(&format!("{}-{}", prefijo_i18n(a), c.id), None))
+                .unwrap_or_else(|| k.clone());
+            return Err(fallo(
+                StatusCode::BAD_REQUEST,
+                format!(
+                    "{etiqueta}: {}",
+                    t!("ajustes-error-vacio-modelo", modelo = modelo.clone())
+                ),
+            ));
+        }
+    }
+    Ok(())
 }
 
 pub(in crate::ajustes_router) async fn preparar_ajuste(
@@ -299,15 +370,18 @@ pub(in crate::ajustes_router) async fn preparar_ajuste(
     validar(a, &p)?;
     let g = gestor(&state)?;
     libre(&g)?;
+    // Lo que se lee del router para comprobar y completar, una vez.
+    let mut lecturas = super::lecturas_peticion::LecturasPeticion::default();
     let detalle = match a.componente {
-        Some(Componente::Reservas) => comprobar_reserva(&state, a, &p).await?,
-        Some(Componente::Puertos) => comprobar_regla(&state, a, &p).await?,
+        Some(Componente::Reservas) => comprobar_reserva(&state, a, &p, &mut lecturas).await?,
+        Some(Componente::Puertos) => comprobar_regla(&state, a, &p, &mut lecturas).await?,
         _ => None,
     };
-    let (grupo, titulos) = armar(&state, a, &p)?;
+    let (mut grupo, titulos) = armar(&state, a, &p)?;
     if grupo.pasos.is_empty() {
         return Err(error_ajuste(CambioError::SinCambios));
     }
+    super::puertos::completar_regla(&state, a, &p, &mut grupo, &mut lecturas).await?;
     let pedidos: Vec<BTreeMap<String, String>> =
         grupo.pasos.iter().map(|p| p.req.valores.clone()).collect();
     let prep = g.preparar_grupo(grupo).await.map_err(error_ajuste)?;

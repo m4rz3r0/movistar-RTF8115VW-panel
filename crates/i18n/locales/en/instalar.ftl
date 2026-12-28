@@ -1,4 +1,4 @@
-# First-install setup wizard (/instalar).
+# First-install setup wizard (/setup).
 instalar-titulo = Set up the panel
 instalar-pasos = Setup steps
 instalar-paso-admin = Administrator
@@ -9,7 +9,7 @@ instalar-paso-fin = Done
 ## Administrator
 instalar-admin-texto = Create the user you will sign in to the panel with.
 instalar-token = Setup code
-instalar-token-ayuda = It is in the service log and in the instalar.token file, next to the panel database. It only works once.
+instalar-token-ayuda = Open instalar.token next to the panel database. The code works only once.
 instalar-usuario = Panel username
 instalar-contrasena = Password (at least { $n } characters)
 instalar-repetir = Repeat the password
@@ -28,7 +28,8 @@ instalar-probar = Test
 instalar-guardar = Save and continue
 instalar-detectado = { $modelo } with firmware { $firmware }
 instalar-firmware-probado = Firmware tested with the panel
-instalar-firmware-no-probado = Untested firmware: the panel stays read-only until you confirm it in Router settings → Router connection
+instalar-modelo-no-probado = Untested model: the panel will read it, but stays read-only until its writes are checked
+instalar-firmware-no-probado = Untested firmware: the panel stays read-only until you confirm it in Settings → Router connection
 
 ## Initial read
 instalar-lectura-texto = The panel now reads the router's whole configuration and stores it encrypted as the starting snapshot, so you can compare against it and go back to it later. It may take a minute.
@@ -46,7 +47,7 @@ instalar-fallidas = { $n ->
 ## Done
 instalar-fin-texto = The panel is set up.
 instalar-red = Router network detected:
-instalar-red-sin-detectar = The router network could not be detected: you can try again in Router settings → Router connection.
+instalar-red-sin-detectar = The router network could not be detected: you can try again in Settings → Router connection.
 instalar-ir-estado = Go to Status
 
 ## Errors

@@ -1,11 +1,14 @@
 [package]
 name = "hgu"
-version = "1.0.1"
+version = "1.1.0"
 description = "Utilidades para hablar con el router Askey RTF8115VW"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 publish = false
+
+[lints]
+workspace = true
 
 [dependencies]
 roxmltree.workspace = true

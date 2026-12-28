@@ -2,9 +2,8 @@
 //! conectados, la nota de la radio, las otras redes de invitados y la
 //! franja de resumen.
 //!
-//! El estado viene de la Tarea W1: la insignia de cada red y la nota de la
-//! radio encendida que no emite ninguna o que emite redes que el panel no
-//! muestra.
+//! El estado da la insignia de cada red y la nota de la radio encendida que
+//! no emite ninguna o que emite redes que el panel no muestra.
 //!
 //! Comprobado en el router real (2026-10-22): `adm_state` de un punto de
 //! acceso enciende o apaga la red, `opr_status` dice si de verdad emite, y
@@ -224,22 +223,17 @@ fn radio_de(e: &Elemento) -> Option<&'static str> {
         .find(|radio| e.ajustes.iter().any(|a| a == radio))
 }
 
-/// El elemento es una red WiFi (no una radio).
-pub(super) fn es_red(e: &Elemento) -> bool {
-    red_de(e).is_some()
-}
-
 /// El elemento es una radio.
 pub(super) fn es_radio(e: &Elemento) -> bool {
     red_de(e).is_none() && radio_de(e).is_some()
 }
 
 /// Estado de la tarjeta de una red o de una radio y la clave de traducción
-/// de su texto. Pura.
-/// - `ap`: si emite la red (la insignia de la Tarea W1), en la de una red;
+/// de su texto.
+/// - `ap`: si emite la red, en la de una red;
 /// - `radio`: si emite la radio, en la de una radio;
-/// - `ocultos`: lo que no se ve en las redes de la radio (la nota de la
-///   Tarea W1), en la de una radio.
+/// - `ocultos`: lo que no se ve en las redes de la radio, en la de una
+///   radio.
 pub(super) fn estado_red(
     ap: Option<EmisionRed>,
     radio: Option<bool>,
@@ -340,66 +334,6 @@ pub(super) fn nota(ctx: &Contexto, e: &Elemento) -> Option<String> {
         NotaRadio::Ocultas(n) => t!("ajustes-wifi-radio-ocultas", n = n),
         NotaRadio::RedesSinLeer => t!("ajustes-wifi-radio-redes-sin-leer"),
     })
-}
-
-/// Un dato de la franja que cuenta cuántos de los elementos `son` cumplen
-/// `si`: solo entre los que se han leído (uno sin leer no está ni encendido
-/// ni apagado). Los que no se han podido leer se dicen en la explicación, y
-/// el dato va en ámbar; si no se ha leído ninguno, «—».
-fn contar(
-    clave: &str,
-    son: &[&(&Elemento, &ElementoVista)],
-    si: fn(&ElementoVista) -> bool,
-) -> DatoResumen {
-    let (leidos, sin_leer): (Vec<&ElementoVista>, Vec<&ElementoVista>) = son
-        .iter()
-        .map(|(_, v)| *v)
-        .partition(|v| v.lectura == EstadoLectura::Leido);
-    let cifra = if leidos.is_empty() {
-        sin_dato()
-    } else {
-        let n = leidos.iter().filter(|v| si(v)).count();
-        t!("ajustes-resumen-de", n = n, total = leidos.len())
-    };
-    let mut detalle = detalle_fijo(clave);
-    if !sin_leer.is_empty() {
-        detalle.push(' ');
-        detalle.push_str(&t!("ajustes-resumen-sin-leer", n = sin_leer.len()));
-    }
-    dato_resumen(clave, cifra, detalle, !sin_leer.is_empty())
-}
-
-/// Franja de resumen de la WiFi: redes y radios encendidas, dispositivos
-/// conectados y recomendaciones pendientes. `elementos` son los del
-/// catálogo con su vista.
-pub(super) fn resumen(
-    ctx: &Contexto,
-    elementos: &[(&Elemento, &ElementoVista)],
-) -> Vec<DatoResumen> {
-    // Una red cuenta si emite; una radio, si está encendida (aunque no
-    // emita ninguna red: eso lo dice su tarjeta).
-    let de = |filtro: fn(&Elemento) -> bool| -> Vec<&(&Elemento, &ElementoVista)> {
-        elementos.iter().filter(|(e, _)| filtro(e)).collect()
-    };
-    let emite = |v: &ElementoVista| v.estado == EstadoVisual::Emite;
-    let encendida = |v: &ElementoVista| v.interruptor.as_ref().is_some_and(|i| i.encendido);
-    let conectados: Option<u32> = elementos
-        .iter()
-        .filter(|(e, _)| es_red(e))
-        .map(|(e, _)| conectados(ctx, e))
-        .sum();
-    let clave = "ajustes-resumen-wifi-conectados";
-    vec![
-        contar("ajustes-resumen-wifi-redes", &de(es_red), emite),
-        contar("ajustes-resumen-wifi-radios", &de(es_radio), encendida),
-        dato_resumen(
-            clave,
-            conectados.map_or_else(sin_dato, |n| n.to_string()),
-            detalle_fijo(clave),
-            false,
-        ),
-        recomendaciones(elementos),
-    ]
 }
 
 #[cfg(test)]

@@ -55,7 +55,6 @@ pub enum ClaseFuente {
 }
 
 impl ClaseFuente {
-    /// Todas, en el orden del enum.
     pub const TODAS: [ClaseFuente; 4] = [
         ClaseFuente::Guia,
         ClaseFuente::Proveedor,
@@ -92,7 +91,6 @@ pub enum Respaldo {
 }
 
 impl Respaldo {
-    /// Todos, en el orden del enum.
     pub const TODOS: [Respaldo; 3] = [Respaldo::Consenso, Respaldo::Foro, Respaldo::Criterio];
 
     /// Nombre en el TOML.

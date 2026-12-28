@@ -4,9 +4,6 @@ use super::guardar::vista_grupo;
 
 use super::*;
 
-/// Ajuste e instancia del cambio `id`, hecho desde Ajustes: por su
-/// título o, si es un deshacer (que no lo lleva), por el del cambio que
-/// deshace.
 /// Etiqueta (traducida) de cada campo que se escribe del catálogo de
 /// ajustes, por (función, parámetro): la que se ve en Ajustes. El primer
 /// ajuste que lo escribe da la suya.
@@ -24,6 +21,9 @@ pub(crate) fn etiquetas_de_campos(state: &AppState) -> HashMap<(String, String),
     out
 }
 
+/// Ajuste e instancia del cambio `id`, hecho desde Ajustes: por su
+/// título o, si es un deshacer (que no lo lleva), por el del cambio que
+/// deshace.
 pub(crate) async fn ajuste_del_cambio<'a>(
     state: &'a AppState,
     g: &ChangeManager,
@@ -52,7 +52,6 @@ pub(in crate::ajustes_router) async fn deshacer_ajuste(
     cambio: i64,
 ) -> Result<GrupoVista, ServerFnError> {
     let (state, _) = preparar().await?;
-    crate::ui::historial::servidor::exigir_reauth_si_usuarios(&state, cambio).await?;
     let g = gestor(&state)?;
     // De un ajuste o de una acción sobre varios elementos (un paso por
     // elemento, cada uno con el título de su ajuste).
@@ -103,29 +102,8 @@ pub(in crate::ajustes_router) async fn deshacer_ajuste(
             .ok_or_else(|| fallo(StatusCode::NOT_FOUND, t!("ajustes-error-cambio")))?;
         return Ok(GrupoVista { aviso, ..vista });
     };
-    // Los usuarios del router tienen su propio resumen. Un deshacer que
-    // vuelve a crear un usuario borrado le da una contraseña nueva.
-    if a.componente == Some(Componente::UsuariosRouter) {
-        let recrea = prep
-            .pasos
-            .iter()
-            .any(|p| p.diff.campos.iter().any(|c| c.nombre == "rqPwd"));
-        let borra = prep.borrar;
-        let detalle = prep.instancia.clone().or(instancia);
-        let vista = crate::usuarios_router::servidor::vista(
-            &g,
-            prep.token,
-            &prep.pasos,
-            (prep.riesgo, prep.vigila),
-        );
-        return Ok(GrupoVista {
-            aviso: aviso.or_else(|| recrea.then(|| t!("usuarios-router-aviso-deshacer"))),
-            borra,
-            detalle,
-            ..vista
-        });
-    }
-    // La regla «sin ping» del cortafuegos, también: su deshacer la quita.
+    // La regla «sin ping» del cortafuegos tiene su propio resumen: su
+    // deshacer la quita.
     if a.componente == Some(Componente::Cortafuegos) {
         let vista =
             super::cortafuegos::vista(&g, prep.token, &prep.pasos, (prep.riesgo, prep.vigila));

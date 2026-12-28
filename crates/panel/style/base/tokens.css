@@ -14,8 +14,11 @@
   --esp-4: 16px;
   --esp-5: 24px;
   --esp-6: 32px;
-  --radio: 8px;
-  --radio-tarjeta: 14px;
+  --radio: 12px;
+  --radio-tarjeta: 20px;
+
+  /* Lo que se mueve responde a lo que se hace; arranca deprisa y se posa. */
+  --curva: cubic-bezier(0.2, 0.8, 0.2, 1);
 
   --fuente-ui: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --fuente-titulos: "Chakra Petch", var(--fuente-ui);
@@ -28,60 +31,64 @@
 :root[data-tema="oscuro"] {
   color-scheme: dark;
 
-  --fondo: #0f1215;
-  --sup: #171b20;
-  --sup2: #1e2329;
-  --sup3: #252b32;
-  --borde: #2b3139;
-  --borde-fuerte: #3a424c;
-  --texto: #e7eaee;
-  --suave: #a3abb5;
-  --tenue: #828b96;
-  --acento: #f0a63a;
-  --acento-texto: #f3b456;
-  --sobre-acento: #1b1204;
-  --acento-velo: #2a2112;
-  --acento-borde: #6b5121;
-  --foco: #f3b456;
+  --fondo: #000000;
+  --sup: #0e0d10;
+  --sup2: #1a181c;
+  --sup3: #262329;
+  --borde: #1a181c;
+  --borde-fuerte: #3a353e;
+  --texto: #f1edf0;
+  --suave: #aea6ad;
+  --tenue: #8e868e;
+  --acento: #d94c8a;
+  --acento-texto: #f58ab8;
+  --sobre-acento: #1a030d;
+  --acento-velo: #2b0e1c;
+  --foco: #f58ab8;
   --ok: #57d18f;
-  --ok-velo: #13301f;
+  --ok-velo: #0c2416;
   --apag: #c3c9d1;
-  --apag-velo: #262b31;
+  --apag-velo: #1c2024;
   --aviso: #f3b456;
-  --aviso-velo: #33270f;
+  --aviso-velo: #241b0c;
   --peligro: #f08080;
-  --peligro-velo: #3a1c1c;
+  --peligro-velo: #2c1212;
 
   /* Datos (validados contra --sup): nunca el acento. */
   --viz-1: #3399e0;
   --viz-2: #c27f00;
-  --viz-rejilla: #23282e;
+  --viz-rejilla: #1a1e22;
   --viz-eje: #3a424c;
   --viz-cruceta: #6b737d;
 
-  --sombra: 0 1px 0 rgb(255 255 255 / 0.03) inset;
-  --sombra-flotante: 0 24px 48px rgb(0 0 0 / 0.45);
-  --velo-dialogo: rgb(0 0 0 / 0.6);
+  /* Los dibujos: tres tonos de plata y la luz de las ventanas. */
+  --dibujo-1: #e9e4e8;
+  --dibujo-2: #9d959c;
+  --dibujo-3: #3b353b;
+  --dibujo-luz: #ffd48a;
+
+  --sombra: none;
+  --sombra-flotante: none;
+  --velo-dialogo: rgb(0 0 0 / 0.78);
 }
 
 :root[data-tema="claro"] {
   color-scheme: light;
 
-  --fondo: #f3f4f6;
-  --sup: #ffffff;
-  --sup2: #f6f7f9;
-  --sup3: #eceef2;
+  --fondo: #ffffff;
+  --sup: #f7f4f6;
+  --sup2: #f3eff2;
+  --sup3: #e7e1e6;
   --borde: #dde1e6;
   --borde-fuerte: #c4cad2;
   --texto: #151a20;
   --suave: #4c5561;
   --tenue: #626b77;
-  --acento: #f0a63a;
-  --acento-texto: #8a5200;
-  --sobre-acento: #1b1204;
-  --acento-velo: #fff3df;
-  --acento-borde: #e8b766;
-  --foco: #8a5200;
+  --acento: #d94c8a;
+  --acento-texto: #a3195a;
+  --sobre-acento: #1a030d;
+  --acento-velo: #fde6f0;
+  --foco: #a3195a;
   --ok: #137a43;
   --ok-velo: #e3f5ea;
   --apag: #4c5561;
@@ -97,6 +104,11 @@
   --viz-eje: #c4cad2;
   --viz-cruceta: #828b96;
 
+  --dibujo-1: #c9c1c8;
+  --dibujo-2: #8f868e;
+  --dibujo-3: #4a434a;
+  --dibujo-luz: #ffe3a8;
+
   --sombra: 0 1px 2px rgb(20 26 32 / 0.06);
   --sombra-flotante: 0 24px 48px rgb(20 26 32 / 0.18);
   --velo-dialogo: rgb(20 26 32 / 0.45);
@@ -108,21 +120,20 @@
   :root[data-tema="automatico"] {
     color-scheme: light;
 
-    --fondo: #f3f4f6;
-    --sup: #ffffff;
-    --sup2: #f6f7f9;
-    --sup3: #eceef2;
+    --fondo: #ffffff;
+    --sup: #f7f4f6;
+    --sup2: #f3eff2;
+    --sup3: #e7e1e6;
     --borde: #dde1e6;
     --borde-fuerte: #c4cad2;
     --texto: #151a20;
     --suave: #4c5561;
     --tenue: #626b77;
-    --acento: #f0a63a;
-    --acento-texto: #8a5200;
-    --sobre-acento: #1b1204;
-    --acento-velo: #fff3df;
-    --acento-borde: #e8b766;
-    --foco: #8a5200;
+    --acento: #d94c8a;
+    --acento-texto: #a3195a;
+    --sobre-acento: #1a030d;
+    --acento-velo: #fde6f0;
+    --foco: #a3195a;
     --ok: #137a43;
     --ok-velo: #e3f5ea;
     --apag: #4c5561;
@@ -137,6 +148,11 @@
     --viz-rejilla: #e6e9ed;
     --viz-eje: #c4cad2;
     --viz-cruceta: #828b96;
+
+    --dibujo-1: #c9c1c8;
+    --dibujo-2: #8f868e;
+    --dibujo-3: #4a434a;
+    --dibujo-luz: #ffe3a8;
 
     --sombra: 0 1px 2px rgb(20 26 32 / 0.06);
     --sombra-flotante: 0 24px 48px rgb(20 26 32 / 0.18);

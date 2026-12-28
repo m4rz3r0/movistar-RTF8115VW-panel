@@ -4,7 +4,7 @@
 
 use crate::ajustes_secretos::{CLAVE_1, CLAVE_2, escribir_punto, html, llamada, texto_visible};
 use crate::comun::{
-    Panel, PanelPrueba, aplicar_ajuste, elemento, llamar, ok, partir, registro_global,
+    Panel, PanelPrueba, aplicar_ajuste, elemento, es, llamar, ok, partir, registro_global,
 };
 use panel::fotos::{self, TipoFoto};
 use serde_json::{Value, json};
@@ -14,7 +14,7 @@ mod completa;
 mod pagina;
 mod sensible;
 
-const RUTA: &str = "/ajustes/foto-de-partida";
+const RUTA: &str = "/settings/baseline";
 
 /// Toma la foto de partida con la misma lectura que el asistente, cifrada
 /// en la tabla `fotos`.
@@ -47,7 +47,7 @@ pub(crate) fn del_ajuste<'a>(c: &'a Value, ajuste: &str) -> Vec<&'a Value> {
 async fn cambiar_upnp(p: &Panel, cookie: &str, activo: bool) -> i64 {
     let g = ok(
         p,
-        "preparar_ajuste",
+        "prepare_setting",
         json!({ "p": { "ajuste": "puertos.upnp", "instancia": null, "borrar": false,
                        "valores": { "activo": activo.to_string() } } }),
         cookie,
@@ -72,7 +72,7 @@ pub(crate) async fn volver(
 ) -> (u16, String) {
     llamar(
         p,
-        "preparar_volver_a_partida",
+        "prepare_restore_baseline",
         json!({ "ajuste": ajuste, "campo": campo, "instancia": instancia }),
         cookie,
     )
@@ -83,7 +83,7 @@ pub(crate) async fn volver(
 async fn comparar_tras_un_cambio() {
     let (p, cookie) = PanelPrueba::nuevo().arrancar_con_gestor().await;
     tomar_foto(&p).await;
-    let c = ok(&p, "comparar_con_partida", json!({}), &cookie).await;
+    let c = ok(&p, "compare_with_baseline", json!({}), &cookie).await;
     assert!(c["momento"].as_i64().is_some_and(|m| m > 0), "{c}");
     assert_eq!(c["diferencias"], json!([]), "recién tomada");
     // Los dispositivos conectados no son un ajuste que comparar.
@@ -94,7 +94,7 @@ async fn comparar_tras_un_cambio() {
     );
 
     cambiar_upnp(&p, &cookie, true).await;
-    let (status, cache, body) = llamada(&p, "comparar_con_partida", json!({}), &cookie).await;
+    let (status, cache, body) = llamada(&p, "compare_with_baseline", json!({}), &cookie).await;
     assert_eq!(status, 200, "{body}");
     assert_eq!(cache, "no-store");
     let c: Value = serde_json::from_str(&body).unwrap();
@@ -109,7 +109,7 @@ async fn comparar_tras_un_cambio() {
     assert_eq!(v["actual"]["valor"], json!({ "Booleano": true }));
     assert_eq!(v["restaurable"], true);
     // Sin sesión, nada.
-    let (status, _) = llamar(&p, "comparar_con_partida", json!({}), None).await;
+    let (status, _) = llamar(&p, "compare_with_baseline", json!({}), None).await;
     assert_eq!(status, 401);
 }
 
@@ -120,7 +120,7 @@ async fn comparar_una_lista_por_instancias() {
     tomar_foto(&p).await;
     let g = ok(
         &p,
-        "preparar_ajuste",
+        "prepare_setting",
         json!({ "p": { "ajuste": "puertos.reglas", "instancia": null, "borrar": false,
                        "valores": { "nombre": "juegos", "protocolo": "tcp",
                                     "externo_desde": "9000", "externo_hasta": "9000",
@@ -130,7 +130,7 @@ async fn comparar_una_lista_por_instancias() {
     )
     .await;
     aplicar_ajuste(&p, &cookie, &g).await;
-    let c = ok(&p, "comparar_con_partida", json!({}), &cookie).await;
+    let c = ok(&p, "compare_with_baseline", json!({}), &cookie).await;
     let d = del_ajuste(&c, "puertos.reglas");
     assert_eq!(d.len(), 1, "{c}");
     assert!(d[0]["instancia"].is_string(), "{c}");
@@ -150,27 +150,27 @@ async fn volver_a_partida_restaura_y_se_puede_deshacer() {
     assert_eq!(upnp(&p).await, "1");
 
     let pedir = json!({ "ajuste": "puertos.upnp", "campo": "activo", "instancia": null });
-    let g = ok(&p, "preparar_volver_a_partida", pedir, &cookie).await;
+    let g = ok(&p, "prepare_restore_baseline", pedir, &cookie).await;
     assert_eq!(g["titulo"], "ajuste-puertos-upnp-titulo");
     let campos = &g["pasos"][0]["campos"];
     assert_eq!(campos[0]["antes"], "true", "{g}");
     assert_eq!(campos[0]["despues"], "false", "{g}");
     let id = aplicar_ajuste(&p, &cookie, &g).await;
     assert_eq!(upnp(&p).await, "0");
-    let c = ok(&p, "comparar_con_partida", json!({}), &cookie).await;
+    let c = ok(&p, "compare_with_baseline", json!({}), &cookie).await;
     assert_eq!(c["diferencias"], json!([]), "{c}");
     // Ya está como en la foto.
     let (status, _) = volver(&p, Some(&cookie), "puertos.upnp", Some("activo"), None).await;
     assert_eq!(status, 409);
 
     // Como cualquier cambio de Ajustes, se deshace.
-    let g = ok(&p, "deshacer_ajuste", json!({ "cambio": id }), &cookie).await;
+    let g = ok(&p, "undo_setting", json!({ "cambio": id }), &cookie).await;
     aplicar_ajuste(&p, &cookie, &g).await;
     assert_eq!(upnp(&p).await, "1");
 
     // Todo el ajuste (sin campo), también.
     let todo = json!({ "ajuste": "puertos.upnp", "campo": null, "instancia": null });
-    let g = ok(&p, "preparar_volver_a_partida", todo, &cookie).await;
+    let g = ok(&p, "prepare_restore_baseline", todo, &cookie).await;
     aplicar_ajuste(&p, &cookie, &g).await;
     assert_eq!(upnp(&p).await, "0");
 }
@@ -183,7 +183,7 @@ async fn volver_a_partida_rechaza_lo_que_no_se_restaura() {
     // Una lista no se restaura.
     let (status, body) = volver(&p, c, "puertos.reglas", None, Some("0")).await;
     assert_eq!(status, 400, "{body}");
-    assert!(body.contains("listas"), "{body}");
+    assert!(body.contains(&es("ajustes-foto-error-lista")), "{body}");
     // Una instancia en un ajuste que no es lista no vale (y no habla de
     // listas).
     let (status, body) = volver(&p, c, "puertos.upnp", Some("activo"), Some("0")).await;
@@ -206,7 +206,7 @@ async fn volver_a_partida_rechaza_lo_que_no_se_restaura() {
     // vacío desde la foto.
     let (status, body) = volver(&p, c, "telefono.linea", Some("contrasena"), None).await;
     assert_eq!(status, 400, "{body}");
-    assert!(body.contains("no dejaba leer"), "{body}");
+    assert!(body.contains(&es("ajustes-foto-error-secreto")), "{body}");
     // Sin sesión, nada.
     let (status, _) = volver(&p, None, "puertos.upnp", Some("activo"), None).await;
     assert_eq!(status, 401);
@@ -224,7 +224,7 @@ async fn comparar_secreto_con_ojo() {
     tomar_foto(&p).await;
     escribir_punto(&p, "1", &[("key_phrase", CLAVE_2)]).await;
 
-    let (status, cache, body) = llamada(&p, "comparar_con_partida", json!({}), &cookie).await;
+    let (status, cache, body) = llamada(&p, "compare_with_baseline", json!({}), &cookie).await;
     assert_eq!(status, 200, "{body}");
     assert_eq!(cache, "no-store");
     let c: Value = serde_json::from_str(&body).unwrap();
@@ -253,7 +253,7 @@ async fn comparar_secreto_con_ojo() {
 
     let g = ok(
         &p,
-        "preparar_volver_a_partida",
+        "prepare_restore_baseline",
         json!({ "ajuste": "wifi.red_5", "campo": "contrasena", "instancia": null }),
         &cookie,
     )
@@ -273,7 +273,7 @@ async fn comparar_secreto_con_ojo() {
     assert_eq!(elemento(&n, "key_phrase").unwrap(), CLAVE_1);
 
     // Las demás páginas no la llevan.
-    for ruta in ["/", "/historial", "/ajustes/puertos"] {
+    for ruta in ["/", "/history", "/settings/ports"] {
         let otra = html(&p, &cookie, ruta).await;
         assert!(!otra.contains(CLAVE_1) && !otra.contains(CLAVE_2), "{ruta}");
     }
@@ -291,16 +291,16 @@ async fn comparar_secreto_con_ojo() {
 #[tokio::test]
 async fn sin_foto_no_falla() {
     let (p, cookie) = PanelPrueba::nuevo().arrancar_con_gestor().await;
-    let c = ok(&p, "comparar_con_partida", json!({}), &cookie).await;
+    let c = ok(&p, "compare_with_baseline", json!({}), &cookie).await;
     assert_eq!(c["momento"], Value::Null, "{c}");
     assert_eq!(c["diferencias"], json!([]));
     assert_eq!(c["sin_dato"], json!([]));
     let (status, _) = volver(&p, Some(&cookie), "puertos.upnp", Some("activo"), None).await;
     assert_eq!(status, 404);
     // Los temas dicen si hay foto (para su enlace).
-    let tema = ok(&p, "leer_tema", json!({ "tema": "puertos" }), &cookie).await;
+    let tema = ok(&p, "get_topic", json!({ "tema": "puertos" }), &cookie).await;
     assert_eq!(tema["foto_de_partida"], false);
     tomar_foto(&p).await;
-    let tema = ok(&p, "leer_tema", json!({ "tema": "puertos" }), &cookie).await;
+    let tema = ok(&p, "get_topic", json!({ "tema": "puertos" }), &cookie).await;
     assert_eq!(tema["foto_de_partida"], true);
 }

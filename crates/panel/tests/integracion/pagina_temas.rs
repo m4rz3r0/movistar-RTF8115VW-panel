@@ -1,7 +1,7 @@
 //! Internet, Seguridad, Teléfono y Sistema en rejilla: sus elementos, su
 //! estado, su recomendación principal y su franja de resumen.
 
-use crate::comun::{Panel, PanelPrueba, aplicar_ajuste, leer, ok, sesion};
+use crate::comun::{Panel, PanelPrueba, aplicar_ajuste, es, leer, ok, sesion};
 use serde_json::{Value, json};
 
 /// Elemento `id` de la página.
@@ -45,12 +45,7 @@ async fn pagina_seguridad_gestion_remota() {
     let pagina = leer(&p, &cookie, "seguridad").await;
     assert_eq!(
         ids(&pagina),
-        [
-            "gestion-remota",
-            "contrasena-router",
-            "usuarios",
-            "cortafuegos"
-        ]
+        ["gestion-remota", "contrasena-router", "cortafuegos"]
     );
     let e = elemento(&pagina, "gestion-remota");
     assert_eq!(e["estado"], "apagada", "{e}");
@@ -75,14 +70,10 @@ async fn pagina_seguridad_gestion_remota() {
         ),
         "{r}"
     );
-    assert_eq!(r["boton"], "Apagar la gestión remota", "{r}");
-    assert!(
-        r["problema"]
-            .as_str()
-            .unwrap()
-            .starts_with("La gestión remota está encendida"),
-        "{r}"
-    );
+    let boton = es("ajustes-accion-apagar_gestion_remota");
+    assert_eq!(r["boton"], boton, "{r}");
+    let problema = es("ajustes-problema-seguridad-activa-encendida");
+    assert_eq!(r["problema"], problema, "{r}");
     assert!(
         r["texto"].as_str().unwrap().starts_with("Recomendado si"),
         "{r}"
@@ -112,7 +103,7 @@ async fn pagina_sistema_hora() {
         "{r}"
     );
     assert_eq!(r["riesgo"], false, "{r}");
-    assert_eq!(r["boton"], "Usar un servidor de hora neutro", "{r}");
+    assert_eq!(r["boton"], es("ajustes-accion-usar_hora_neutra"), "{r}");
     let texto = r["texto"].as_str().unwrap();
     assert!(texto.starts_with("Recomendado si"), "{texto}");
     assert!(
@@ -181,29 +172,15 @@ async fn pagina_sistema_hora() {
 #[tokio::test]
 async fn interruptores_glifos_y_acciones() {
     let (p, cookie) = PanelPrueba::nuevo().arrancar_con_gestor().await;
-    let casos = [
-        (
-            "internet",
-            "dns",
-            "Relé DNS activado",
-            "Relé DNS desactivado",
-        ),
-        (
-            "sistema",
-            "hora",
-            "Hora automática activada",
-            "Hora automática desactivada",
-        ),
-        (
-            "telefono",
-            "servidores",
-            "Teléfono por internet encendido",
-            "Teléfono por internet apagado",
-        ),
-    ];
-    for (tema, id, si, no) in casos {
+    for (tema, id) in [
+        ("internet", "dns"),
+        ("sistema", "hora"),
+        ("telefono", "servidores"),
+    ] {
         let pagina = leer(&p, &cookie, tema).await;
         let i = &elemento(&pagina, id)["interruptor"];
+        let si = es(&format!("ajustes-interruptor-{id}-si"));
+        let no = es(&format!("ajustes-interruptor-{id}-no"));
         assert_eq!(i["etiquetas"], json!([si, no]), "{id}: {i}");
     }
     let telefono = leer(&p, &cookie, "telefono").await;
@@ -248,7 +225,7 @@ async fn interruptores_glifos_y_acciones() {
     assert_eq!(dns["estado"], "apagada", "{dns}");
     let g = ok(
         &p,
-        "preparar_ajuste",
+        "prepare_setting",
         json!({ "p": { "ajuste": "internet.dns", "instancia": null, "borrar": false,
                        "valores": { "rele": "true" } } }),
         &cookie,
@@ -287,63 +264,4 @@ async fn telefono_sin_atajos_que_borren_la_clave() {
     assert!(linea["recomendacion"].is_null(), "{linea}");
     // Las acciones del tema (el teléfono por internet) no valen para ella.
     assert_eq!(linea["acciones"], json!([]), "{linea}");
-}
-
-/// Los cuatro temas tienen su franja de resumen, de cuatro datos, en los
-/// dos idiomas; ninguna cifra ni explicación se queda en su clave.
-#[tokio::test]
-async fn cada_tema_tiene_resumen() {
-    let p = PanelPrueba::nuevo().arrancar().await;
-    let cookie = sesion(&p).await;
-    let en = format!("{cookie}; rp_lang=en");
-    let mut por_idioma = Vec::new();
-    for (idioma, c) in [("es", &cookie), ("en", &en)] {
-        let mut detalles = Vec::new();
-        for tema in ["internet", "seguridad", "telefono", "sistema"] {
-            let pagina = leer(&p, c, tema).await;
-            let resumen = pagina["resumen"].as_array().unwrap();
-            assert_eq!(resumen.len(), 4, "{idioma} {tema}: {resumen:?}");
-            for d in resumen {
-                for k in ["cifra", "detalle"] {
-                    let v = d[k].as_str().unwrap();
-                    assert!(
-                        !v.is_empty() && !v.starts_with("ajuste"),
-                        "{idioma} {tema} {k}: {d}"
-                    );
-                }
-                detalles.push(d["detalle"].as_str().unwrap().to_owned());
-            }
-            assert_eq!(
-                resumen[3]["clave"], "ajustes-resumen-recomendaciones",
-                "{idioma} {tema}"
-            );
-        }
-        por_idioma.push(detalles);
-    }
-    // Cada explicación, en su idioma: ninguna se repite tal cual.
-    for (es, en) in por_idioma[0].iter().zip(&por_idioma[1]) {
-        assert_ne!(es, en);
-    }
-    // Las cifras de las fixtures, en español.
-    let cifra = |pagina: &Value, clave: &str| {
-        pagina["resumen"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .find(|d| d["clave"] == clave)
-            .unwrap_or_else(|| panic!("falta {clave}: {pagina}"))["cifra"]
-            .clone()
-    };
-    let internet = leer(&p, &cookie, "internet").await;
-    assert_eq!(
-        cifra(&internet, "ajustes-resumen-internet-conexion"),
-        "Conectada"
-    );
-    let seguridad = leer(&p, &cookie, "seguridad").await;
-    let remota = &seguridad["resumen"][0];
-    assert_eq!(remota["cifra"], "Encendida", "{remota}");
-    assert_eq!(remota["atencion"], true, "{remota}");
-    assert_eq!(cifra(&seguridad, "ajustes-resumen-seguridad-cuentas"), "3");
-    let sistema = leer(&p, &cookie, "sistema").await;
-    assert_eq!(cifra(&sistema, "ajustes-resumen-recomendaciones"), "1");
 }

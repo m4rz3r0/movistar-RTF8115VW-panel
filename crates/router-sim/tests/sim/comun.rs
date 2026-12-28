@@ -28,6 +28,7 @@ pub(crate) fn client(sim: &SimHandle, timeout: Duration) -> Client {
         password: PASS.into(),
         timeout,
         min_gap: Duration::from_millis(1),
+        ..ClientConfig::new("", "", "")
     })
 }
 
@@ -81,8 +82,6 @@ pub(crate) fn valor(n: &XmlNode, campo: &str) -> Option<String> {
         .map(str::to_owned)
         .or_else(|| n.children.iter().find_map(|c| valor(c, campo)))
 }
-
-// ------------------------------------------------ ronda de corrección 1
 
 pub(crate) fn campo_de(n: &XmlNode, instancia: &str, campo: &str) -> Option<String> {
     n.get(instancia)?.text_of(campo).map(str::to_owned)

@@ -1,18 +1,25 @@
-//! Ficheros de la web (`/pkg/*`) y caché del navegador.
+//! Ficheros de la web (`/pkg/*`, `/fonts/*` y el icono) y caché del navegador.
 //!
 //! cargo-leptos compila el wasm, el JS y el CSS con un hash de su contenido
 //! en el nombre (`hash-files` en `Cargo.toml`) y deja los hashes en
 //! `<site>/hash.txt`, dentro de la web que copia el despliegue. Con
-//! `--precompress` (la compilación de `deploy/freebsd-jail/actualizar.sh`)
-//! deja además las versiones `.br` y `.gz`, que sirve el manejador de
-//! ficheros de Leptos según `Accept-Encoding`, sin gastar CPU por petición.
+//! `--precompress` (la compilación de las releases)
+//! deja además las versiones `.br` y `.gz`, que se sirven según
+//! `Accept-Encoding`, sin gastar CPU por petición.
+//!
+//! No los sirve el manejador de Leptos (`file_and_error_handler`): ese busca
+//! las cabeceras que tenga que poner en el dueño reactivo que quede en su
+//! hilo, que puede ser el de una página a medio hacer, y se las quita. La
+//! página sale entonces sin el nonce de su CSP y el navegador no ejecuta nada.
 //!
 //! - Un fichero de `/pkg` con hash en el nombre no cambia nunca: caché de un
 //!   año, `immutable`.
 //! - Uno sin hash (una compilación sin `hash.txt`), `no-cache`: se revalida.
+//! - Las fuentes, como lo que lleva hash; el icono, un día.
 //! - Las páginas HTML, `no-store`: llevan datos del router y de la sesión.
 
 use axum::{
+    Router,
     extract::Request,
     http::{HeaderValue, StatusCode, header},
     middleware::Next,
@@ -20,12 +27,20 @@ use axum::{
 };
 use leptos::prelude::LeptosOptions;
 use std::path::Path;
+use tower_http::services::ServeDir;
 
 /// Nombre del fichero de hashes dentro de la web (ver `hash-file-name` en
 /// `Cargo.toml`, relativo a `target/<perfil>`).
 const FICHERO_HASH: &str = "hash.txt";
 
+/// El icono de la pestaña.
+const ICONO: &str = "/icono.svg";
+
+/// Lo que lee el móvil al añadir el panel a la pantalla de inicio.
+const MANIFIESTO: &str = "/manifest.webmanifest";
+
 const INMUTABLE: &str = "public, max-age=31536000, immutable";
+const UN_DIA: &str = "public, max-age=86400";
 const REVALIDAR: &str = "no-cache";
 const SIN_GUARDAR: &str = "no-store";
 
@@ -36,6 +51,34 @@ pub fn configurar_hash(opciones: &mut LeptosOptions) {
     let ruta = std::path::absolute(&ruta).unwrap_or(ruta);
     opciones.hash_files = ruta.is_file();
     opciones.hash_file = ruta.to_string_lossy().as_ref().into();
+}
+
+/// Las rutas de los ficheros de la web. Públicas: `/login` los necesita.
+pub fn rutas<S: Clone + Send + Sync + 'static>(opciones: &LeptosOptions) -> Router<S> {
+    let raiz = Path::new(opciones.site_root.as_ref());
+    let carpeta = |nombre| {
+        ServeDir::new(raiz.join(nombre))
+            .append_index_html_on_directories(false)
+            .precompressed_br()
+            .precompressed_gzip()
+    };
+    Router::new()
+        .nest_service("/pkg", carpeta("pkg"))
+        .nest_service("/fonts", carpeta("fonts"))
+        .route(ICONO, axum::routing::get(icono))
+        .route(MANIFIESTO, axum::routing::get(manifiesto))
+}
+
+/// Dentro del programa y sin fecha: en un paquete todos los ficheros llevan la
+/// misma, y el navegador daría por bueno el icono de una versión anterior.
+async fn icono() -> impl axum::response::IntoResponse {
+    let tipo = (header::CONTENT_TYPE, "image/svg+xml");
+    ([tipo], include_str!("../public/icono.svg"))
+}
+
+async fn manifiesto() -> impl axum::response::IntoResponse {
+    let tipo = (header::CONTENT_TYPE, "application/manifest+json");
+    ([tipo], include_str!("manifest.webmanifest"))
 }
 
 /// ¿Lleva `nombre` un hash de cargo-leptos (`panel.<hash>.<ext>`, con la
@@ -53,14 +96,22 @@ fn con_hash(nombre: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
 }
 
-/// Middleware: `Cache-Control` de los ficheros de `/pkg` y de las páginas
-/// (si la respuesta no trae ya el suyo).
+/// Middleware: `Cache-Control` de los ficheros, de las páginas y de las
+/// server functions (si la respuesta no trae ya el suyo). Las de
+/// `/api/` van con `no-store` aunque su función no lo pida: muchas llevan
+/// datos de la red o secretos.
 pub async fn cabeceras(req: Request, next: Next) -> Response {
+    let api = req.uri().path().starts_with("/api/");
     let pkg = req
         .uri()
         .path()
         .strip_prefix("/pkg/")
         .map(|n| con_hash(n.rsplit('/').next().unwrap_or(n)));
+    let otro = match req.uri().path() {
+        ICONO | MANIFIESTO => Some(UN_DIA),
+        r if r.starts_with("/fonts/") => Some(INMUTABLE),
+        _ => None,
+    };
     let mut resp = next.run(req).await;
     let html = resp
         .headers()
@@ -73,8 +124,8 @@ pub async fn cabeceras(req: Request, next: Next) -> Response {
         Some(_) if !servido => None,
         Some(true) => Some(INMUTABLE),
         Some(false) => Some(REVALIDAR),
-        None if html => Some(SIN_GUARDAR),
-        None => None,
+        None if html || api => Some(SIN_GUARDAR),
+        None => otro.filter(|_| servido),
     };
     if let Some(v) = valor {
         resp.headers_mut()

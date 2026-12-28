@@ -1,6 +1,6 @@
 # Funciones del panel
 
-La API del router está en [api.md](api.md). El panel ofrece a su web unas
+La API del router está en [api.md](api.md). La web del panel usa
 *server functions* de Leptos: `POST /api/<nombre>` con un cuerpo JSON, la
 cookie de sesión (todas la exigen) y la protección CSRF del panel. Los errores
 llegan traducidos al idioma de la sesión, y las respuestas con secretos van
@@ -11,28 +11,42 @@ asistente, los usuarios) se documentan en su código, junto a cada
 
 | Función | Qué hace |
 |---|---|
-| `leer_tema` | La página de un tema (`wifi`, `puertos`…): resumen, elementos con su estado, datos, recomendación principal y ajustes con el valor actual, acciones sobre varios elementos y cuánto hace que se leyó. En Puertos y Red local, también la red de casa (dispositivos, IP y máscara del router, IP fijas). Cada recomendación dice a qué lotes de Mejoras pertenece. Usa la caché corta si está; si una lectura falla, solo quedan «Sin leer» los elementos que la usan. Con `fresca` («Volver a leer»), sin caché. 404 si el tema no existe. `no-store`. |
-| `preparar_accion` | Prepara una acción sobre hasta 20 elementos de un tema (quitar el WPS de dos redes, borrar tres reglas de puertos) como un solo cambio, con un paso por elemento y un solo deshacer. Lo que ya tiene el valor sale como «ya estaba así» y no se escribe. Las instancias de una lista se borran de mayor a menor id, comprobando antes de cada paso que siguen siendo las mismas. 400 si la acción no vale para alguno; 409 si ninguno cambia, si otro cambio se está escribiendo o si la cola está llena; 403 en solo lectura. |
-| `preparar_ajuste` | Prepara el guardado de un ajuste: lee el router, calcula lo que cambia en cada paso y devuelve el resumen con su token. 409 si ya está así, si otro cambio se está escribiendo o si la cola está llena; 403 en solo lectura; 400 si un valor no vale. |
-| `preparar_elemento` | Como `preparar_ajuste`, pero con varios ajustes de un elemento (lo esencial y lo avanzado de una red) en un solo cambio. |
-| `leer_mejoras` | La página Mejoras: por lote, el estado de cada paso (hecho, pendiente, sin leer con su motivo, o no aplica), «x de y pendientes» y el estado del lote, más el contador. Lo que no se pudo leer no cuenta ni como hecho ni como pendiente. Con `fresca`, sin caché. `no-store`. |
-| `contar_mejoras` | El contador de «Mejoras» de la barra lateral: los pasos pendientes de todos los lotes, sin repetir los compartidos; `null` si no se pudo leer nada. |
-| `preparar_lote` | Prepara un lote (`id`, y en `opciones` el proveedor de DNS o `mantener`) como un solo cambio, con un paso por cada paso que se pudo leer y aplica. La hora neutra sale desmarcada. 403 en solo lectura; 404 si el lote no existe; 400 si el proveedor no existe; 409 si ya está aplicado, si solo faltan pasos sin leer, si otro cambio se está escribiendo o si la cola está llena; 502 si no se pudo leer nada. |
-| `confirmar_ajuste` | Aplica lo preparado por las funciones anteriores (sin los pasos desmarcados) y devuelve el id del cambio. Si otro cambio se está vigilando, espera en la cola. 409 si la cola está llena; el token sigue valiendo. |
-| `estado_cambio` | Estado de un cambio: `Aplicando`, `Vigilando` (segundos que faltan y `terminable`), `EnCola` (`puesto` y `quitable`), `Aplicado`, `Revertido`, `Fallido` o `Cancelado`, con la nota y el error traducidos. |
-| `terminar_vigilancia` | «Todo bien, terminar»: da por buena la vigilancia del cambio `id`, que queda aplicado, y el Historial anota quién la terminó. Solo quien hizo el cambio (403 si no), mientras se vigila y si la última comprobación salió bien (409 si no). |
-| `quitar_de_la_cola` | Quita de la cola el cambio `id`, que queda `Cancelado`. Solo quien lo encoló (403 si no); 409 si ya no espera. |
-| `deshacer_ajuste` | Prepara el cambio que deshace uno aplicado desde Ajustes; se confirma con `confirmar_ajuste`. |
-| `comparar_con_partida` | Lo que ha cambiado desde la foto de partida que tomó el asistente. Solo viajan los secretos que difieren. `no-store`. |
-| `preparar_volver_a_partida` | Prepara volver un ajuste (o uno de sus campos) al valor de la foto de partida; se confirma con `confirmar_ajuste`. |
-| `historial` | Una página del Historial: cambios y secretos revelados, del más reciente al más antiguo. |
-| `deshacer` | Prepara el cambio inverso de uno aplicado; se confirma con `confirmar_cambio`. |
-| `secretos_del_cambio` | El valor anterior y el nuevo de los secretos de un cambio. `no-store`. |
-| `comprobar_contrasena_router` | Comprueba, sin escribir nada, que se puede cambiar la contraseña del router a la nueva. Exige reautenticación. |
-| `cambiar_contrasena_router` | Cambia la contraseña del router; el panel pasa a usarla si entra con ella. Exige reautenticación; 409 con otro cambio en curso. |
-| `leer_registro_router` | El registro del sistema del router: `texto`, `recortado` y `apagado` (vacío porque el registro está apagado). 503 sin router configurado; 502 si el router no lo da. `no-store`. |
-| `estado_copia_router` | Por qué no se puede hacer ahora la copia de la configuración (`funcion-sin-comprobar` o `panel-solo-lectura`), o `null` si se puede. |
-| `descargar_copia_router` | Guarda la configuración del router y descarga la copia: `nombre` (`config_<fecha>.tar`) y `datos` (en base64). 403 en solo lectura; 409 sin comprobar o con un cambio en curso; 503 sin router configurado; 502 si el router no la da. `no-store`. |
+| `current_status` | La portada: si hay internet y desde cuándo, la fibra, lo que se está usando y los dispositivos, con el nombre y el dibujo que les has puesto, por dónde llegan, con qué señal y si son nuevos. Sin contraseñas. |
+| `save_device` | Pone nombre y dibujo a un dispositivo, por su MAC. Se guarda en el panel, no en el router; sin nombre, vuelve al que da el dispositivo. |
+| `get_shareable_wifi` | Las tres redes con su contraseña, para el código QR de «Pasar la wifi», que se dibuja en el navegador. `no-store`. |
+| `get_router_connection` | Datos de conexión, modelo y estado del firmware. No incluye la contraseña guardada. |
+| `reveal_router_password` | Devuelve la contraseña al pulsar el ojo. Requiere reautenticación reciente y responde con `no-store`. |
+| `get_topic` | La página de un tema (`wifi`, `puertos`…): elementos con su estado, datos, recomendación principal y ajustes con el valor actual, acciones sobre varios elementos y cuánto hace que se leyó. En Puertos y Red local, también la red de casa (dispositivos, IP y máscara del router, IP fijas). Cada recomendación dice a qué lotes de Mejoras pertenece. Usa la caché corta si está; si una lectura falla, solo quedan «Sin leer» los elementos que la usan. Con `fresca` («Volver a leer»), sin caché. 404 si el tema no existe. `no-store`. |
+| `prepare_action` | Prepara una acción sobre hasta 20 elementos de un tema (quitar el WPS de dos redes, borrar tres reglas de puertos) como un solo cambio, con un paso por elemento y un solo deshacer. Lo que ya tiene el valor sale como «ya estaba así» y no se escribe. Las instancias de una lista se borran de mayor a menor id, comprobando antes de cada paso que siguen siendo las mismas. 400 si la acción no vale para alguno; 409 si ninguno cambia, si otro cambio se está escribiendo o si la cola está llena; 403 en solo lectura. |
+| `prepare_setting` | Prepara el guardado de un ajuste: lee el router, calcula lo que cambia en cada paso y devuelve el resumen con su token. 409 si ya está así, si otro cambio se está escribiendo o si la cola está llena; 403 en solo lectura; 400 si un valor no vale. |
+| `prepare_item` | Como `prepare_setting`, pero con varios ajustes de un elemento (lo esencial y lo avanzado de una red) en un solo cambio. |
+| `get_improvements` | La página Mejoras: por lote, el estado de cada paso (hecho, pendiente, sin leer con su motivo, o no aplica), «x de y pendientes» y el estado del lote, más el contador. Lo que no se pudo leer no cuenta ni como hecho ni como pendiente. Con `fresca`, sin caché. `no-store`. |
+| `count_improvements` | El contador de «Mejoras» en Ajustes: los pasos pendientes de todos los lotes, sin repetir los compartidos; `null` si no se pudo leer nada. |
+| `prepare_batch` | Prepara un lote (`id`, y en `opciones` el proveedor de DNS o `mantener`) como un solo cambio, con un paso por cada paso que se pudo leer y aplica. La hora neutra sale desmarcada. 403 en solo lectura; 404 si el lote no existe; 400 si el proveedor no existe; 409 si ya está aplicado, si solo faltan pasos sin leer, si otro cambio se está escribiendo o si la cola está llena; 502 si no se pudo leer nada. |
+| `confirm_setting` | Aplica lo preparado por las funciones anteriores (sin los pasos desmarcados) y devuelve el id del cambio. Si otro cambio se está vigilando, espera en la cola. 409 si la cola está llena; el token sigue valiendo. |
+| `change_status` | Estado de un cambio: `Aplicando`, `Vigilando` (segundos que faltan y `terminable`), `EnCola` (`puesto` y `quitable`), `Aplicado`, `Revertido`, `Fallido` o `Cancelado`, con la nota y el error traducidos. |
+| `end_monitoring` | «Todo bien, terminar»: da por buena la vigilancia del cambio `id`, que queda aplicado, y el Historial anota quién la terminó. Solo quien hizo el cambio (403 si no), mientras se vigila y si la última comprobación salió bien (409 si no). |
+| `remove_from_queue` | Quita de la cola el cambio `id`, que queda `Cancelado`. Solo quien lo encoló (403 si no); 409 si ya no espera. |
+| `undo_setting` | Prepara el cambio que deshace uno aplicado desde Ajustes; se confirma con `confirm_setting`. |
+| `compare_with_baseline` | Lo que ha cambiado desde la foto de partida que tomó el asistente. Solo viajan los secretos que difieren. `no-store`. |
+| `prepare_restore_baseline` | Prepara volver un ajuste (o uno de sus campos) al valor de la foto de partida; se confirma con `confirm_setting`. |
+| `history` | Una página del Historial: cambios y secretos revelados, del más reciente al más antiguo. |
+| `undo_change` | Prepara el cambio inverso de uno aplicado; se confirma con `confirm_change`. |
+| `change_secrets` | El valor anterior y el nuevo de los secretos de un cambio. `no-store`. |
+| `check_router_password` | Comprueba, sin escribir nada, que se puede cambiar la contraseña del router a la nueva. Exige reautenticación. Desactivada en ambos modelos. |
+| `change_router_password` | Cambia la contraseña del router; el panel pasa a usarla si entra con ella. Requiere reautenticación. Desactivada en ambos modelos. |
+| `get_router_log` | El registro del sistema del router: `texto`, `recortado` y `apagado` (vacío porque el registro está apagado). 503 sin router configurado; 502 si el router no lo da. `no-store`. |
+| `router_backup_status` | Por qué no se puede hacer ahora la copia de la configuración (`funcion-sin-comprobar` o `panel-solo-lectura`), o `null` si se puede. |
+| `download_router_backup` | Guarda la configuración del router y descarga la copia: `nombre` (`config_<fecha>.tar`) y `datos` (en base64). Pide la contraseña del panel reciente (401 sin ella). 403 en solo lectura; 409 sin comprobar o con un cambio en curso; 503 sin router configurado; 502 si el router no la da. `no-store`. |
+
+`GET /measure?n=…` devuelve `n` octetos (4 MB como mucho) con sesión: con
+ellos, «¿Va lento?» mide la conexión del dispositivo con el panel.
+
+## Los nombres de los dispositivos
+
+Van en la tabla `dispositivos`, que crea el arranque (`crates/panel/src/dispositivos.rs`)
+y no una migración: una versión anterior no arranca con una base que lleve
+migraciones que no conoce, y así se puede volver atrás sin perderlos.
 
 ## Qué escribe el panel
 
@@ -41,16 +55,22 @@ Cada escritura o acción de `crates/catalogo/funciones.toml` lleva
 `"ida y vuelta"`) o `false`. Sin el campo cuenta como `false`, y un test exige
 que toda escritura lo lleve. Otro test fija la lista de las comprobadas
 (`crates/catalogo/src/comprobadas.rs`): para marcar una función como
-comprobada se cambia su línea y se añade allí.
+comprobada, se cambia su línea y se añade allí.
 
-Comprobadas:
+### Askey RTF8316VW
+
+El panel puede cambiar las reglas de puertos, UPnP, ALG, relé DNS, hora
+por NTP, registro y espejo del tráfico. Los demás ajustes solo se pueden
+consultar si el router proporciona sus datos.
+
+### Askey RTF8115VW
 
 - **Seguridad y sistema:** gestión remota y aviso al operador
   (`cbSetTr69Config`), hora (`cbSetTimeNtp`; `cbSetLocalTime` para fijarla a
   mano), registro (`cbSetSyslog`), espejo de la WAN (`cbSetDiagConfig`),
-  reiniciar (`cbReboot`), copia de la configuración (`cbSaveConfig`,
-  `cbDownloadConfig`) y cuentas de la web del router (`cbAddUser`,
-  `cbDeleteUser`).
+  reiniciar (`cbReboot`) y copia de la configuración (`cbSaveConfig`,
+  `cbDownloadConfig`). También las cuentas de la web del router
+  (`cbAddUser`, `cbDeleteUser`), pero el panel ya no las gestiona.
 - **Cortafuegos:** filtros y reglas (`scbidirectionalflt.cmd` con
   `action=add`, `add.regla`, `modify`, `remove`, `add.filtro`,
   `modify.filtro` y `remove.filtro`).
@@ -78,6 +98,41 @@ cierra la sesión), las opciones DHCP del grupo (`cbDhcpV4SvrPoolSetOpt`, en la
 Biblioteca, con el valor siempre en hexadecimal) y la DMZ
 (`cbSetNatPortMapping.dmz`).
 
+### Por modelo
+
+`comprobada` es la del RTF8115VW. En otro modelo, cada función se escribe
+solo si lleva su propia prueba en `comprobada_en`
+(`comprobada_en = { RTF8316VW = "qué se probó (fecha)" }`); sin ella, en ese
+modelo solo se lee. La página de Ajustes y «Conexión con el router» dicen
+cuánto cambia el panel en el router que hay.
+
+La web de otro modelo puede mandar un parámetro con otro nombre, con otros
+valores o no mandarlo. Va en el propio parámetro, con `en`
+(`en = { RTF8316VW = "remote_svr" }`,
+`{ nombre = "mirror_port", valores = [["4", "3"]] }` o `false`), o con
+`solo_en` si solo lo manda ese modelo. El panel trabaja siempre con los
+nombres del catálogo y traduce al leer y al enviar.
+
+En el **RTF8316VW** (firmware `GL_g1.18_R8316_V2.19`):
+
+- Comprobadas: los ALG (`cbSetNatConfig`), UPnP (`cbSetUpnpCfg`), las
+  reglas de puertos (`cbSetNatPortMapping`, sin la descripción), la hora
+  (`cbSetTimeNtp`, que en ese modelo lleva además `ntp_type`), el relé DNS
+  (`cbSetDnsRelay`), el espejo de la WAN (`cbSetDiagConfig`, con
+  `mirror_port` y el número del puerto) y el registro (`cbSetSyslog`, con
+  `remote_svr`). Su servidor del registro no se
+  puede dejar vacío: su web no lo deja y el router, aunque responde que sí,
+  se queda con el que tenía. El panel no lo pide y, al deshacer, no lo toca.
+- El router cambia por su cuenta la IP de destino de una regla de puertos
+  (la lleva por la MAC del dispositivo): en ese modelo el panel reconoce una
+  regla por su protocolo y su puerto externo, no por su destino.
+- Lo demás, sin comprobar: solo se lee.
+
+Este modelo bloquea el inicio de sesión tras varios intentos fallidos
+seguidos (`cbCheckLogin` responde `Result` 21). El panel no reintenta un
+inicio de sesión rechazado hasta pasado un minuto, y hasta pasados diez si el
+router dice que lo tiene bloqueado.
+
 ### Lo que no está comprobado
 
 Lo que no está comprobado solo se ve:
@@ -91,27 +146,18 @@ Lo que no está comprobado solo se ve:
 - **El gestor** responde 409 sin escribir (`funcion-sin-comprobar`), venga la
   petición de donde venga. Deshacer y revertir lo ya hecho siguen
   funcionando.
+- **La contraseña del propio router** (`cbModifyPwd`) no se puede cambiar: su
+  tarjeta sale desactivada y dice que se cambie en la web del router.
 
-La contraseña del propio router (`cbModifyPwd`) está sin comprobar y aun así
-sigue activa: su flujo no pasa por el gestor y está protegido (prueba la
-nueva, vuelve a la anterior si no entra y avisa). La prueba en el router real
-se hará con él (TODO en el catálogo y en `contrasena_router.rs`).
-
-Dos funciones están desactivadas en este router
+«No responder al ping desde internet» está desactivada en este router
 (`crates/panel/src/validacion_real.rs`) aunque sus escrituras estén
-comprobadas. La tarjeta solo enseña sus valores y una nota con el motivo, y
-`cambiar_usuario_router` y `preparar_sin_ping` responden 409 sin escribir:
-
-- **Cambiar la contraseña o el grupo de otra cuenta** de la web del router.
-  Solo la cuenta `1234` entra en la web (`cbCheckLogin` responde `Result=4` a
-  las demás), así que el panel no puede comprobar que la contraseña nueva
-  funciona. Para cambiarla, borra la cuenta y créala de nuevo.
-- **«No responder al ping desde internet»**: la regla se pone y se quita
-  bien, pero el router sigue respondiendo porque otra regla del operador lo
-  permite.
+comprobadas: la regla se pone y se quita bien, pero el router sigue
+respondiendo porque otra regla del operador lo permite. La tarjeta solo enseña
+sus valores y una nota con el motivo, y `prepare_no_ping` responde 409 sin
+escribir.
 
 Las pruebas contra el simulador (router-sim) lo habilitan todo con
-`RP_E2E_HABILITAR_TODO=1` (`e2e/arrancar.sh`, `Config::habilitar_todo`). Solo
+`RP_E2E_HABILITAR_TODO=1` (`Config::habilitar_todo`). Solo
 lo atiende un binario de depuración; `deploy/pruebas/release-local.sh`
 comprueba que el de release no lo hace.
 
@@ -122,14 +168,23 @@ la web manda `on` si está marcada y nada si no lo está, y el router la da por
 activa si el campo llega, valga lo que valga. El catálogo las marca con
 `casilla` y el panel hace como la web. Pasa en el grupo DHCP, las ALG de NAT,
 la clasificación QoS, el filtrado y el marcado L2, la WAN (`trigger`,
-`dns_override`) y la línea directa del teléfono. No todas las CGI van así: la
-de la WiFi guarda `ssid_hide=0` como «no».
+`dns_override`), la línea directa del teléfono, el prefijo ULA de la red
+local y «Red visible» de la WiFi (`ssid_hide`).
 
-En el grupo DHCP esto importa mucho. Mandar `dhcpv4_opt60=0` dejaba activas,
-con el valor vacío, las condiciones del grupo (opción 60, 61, 77 y MAC), y
-tras reiniciar el router dejaba de dar IP a los dispositivos nuevos. El panel
-nunca deja activa una condición sin valor (o con una MAC todo ceros): si ya lo
-estaba, la desactiva y el diff lo dice. Activar una sin valor da error.
+En la WiFi, `ssid_hide=0` dejó las redes visibles en las primeras pruebas y
+parecía ir por valor, pero con WPS apagado oculta la red (probablemente el
+router deja visible una red con WPS encendido; sin comprobar). Mandar
+`ssid_hide` con lo leído ocultaba sin decirlo una red al guardarla apagando
+WPS, y «Mostrar el nombre» fallaba con «El router no ha podido hacer el
+cambio». Por eso una red visible no lleva `ssid_hide` y una oculta lo lleva como
+`on`. La web apaga WPS al ocultar una red; si ocultarla desde el panel no
+surte efecto, apaga también WPS.
+
+En el grupo DHCP, mandar `dhcpv4_opt60=0` dejaba activas, con el valor
+vacío, las condiciones del grupo (opción 60, 61, 77 y MAC), y tras reiniciar
+el router dejaba de dar IP a los dispositivos nuevos. El panel nunca deja
+activa una condición sin valor (o con una MAC todo ceros): si ya lo estaba,
+la desactiva y el diff lo dice. Activar una sin valor da error.
 
 Otros marcadores:
 
@@ -163,7 +218,7 @@ catálogo no carga si falta) y el gestor decide en
   (su IP en la lista de dispositivos del router y su MAC en ninguna red WiFi).
 - `no_corta` (queda aplicado en cuanto la relectura muestra lo nuevo): UPnP,
   reglas de puertos, TR-069, hora y NTP, registro del sistema, DDNS, voz,
-  multicast y las cuentas de la web del router.
+  multicast.
 
 Un cambio de varios pasos se vigila si alguno lo pide. Mientras se vigila:
 
@@ -205,7 +260,8 @@ Los dos ajustes que los lotes necesitan:
   `ipv4_dns_addr_1`). Nunca toca los de la WAN, el relé de DNS ni los demás
   grupos, que pueden afectar a la televisión, al teléfono o a otros
   dispositivos del operador. Los dispositivos preguntan a esos servidores sin
-  cifrar.
+  cifrar. El secundario es opcional: vacío se manda vacío
+  (`ipv4_dns_addr_1=`, marcado `vacio` en el catálogo).
 
   Un DNS principal que no es el router (su IP de casa, vacío o `0.0.0.0`) ni
   del operador (`del_operador` en el catálogo) es **propio**: la tarjeta no
@@ -217,8 +273,8 @@ Los dos ajustes que los lotes necesitan:
 **El grupo DHCP se busca por su id.** `cbGetDhcpv4ServerPool` elige el grupo
 por su posición y `cbSetDhcpv4ServerPool`, por su id, y en el router real no
 coinciden: el grupo de casa (id 0) está en la posición 1. Los ajustes que leen
-por posición y escriben por id lo declaran con `buscar` en su `leer` (los del
-grupo DHCP de casa y los de cada radio WiFi): el panel busca la instancia con
+por posición y escriben por id lo declaran con `buscar` en su `leer` (los
+del grupo DHCP de casa y los de cada radio WiFi): el panel busca la instancia con
 ese id y, si no la encuentra, el ajuste queda «sin leer». El gestor de cambios
 hace lo mismo con toda lectura pareada que pasa el id como posición
 (`X_0i = {X_id}`).
@@ -265,7 +321,7 @@ panel no lo anota en el registro, no lo guarda en ningún sitio y no enseña su
 contenido. Como guarda la configuración, se trata como una escritura: no se
 hace en solo lectura (403), con un cambio en curso (409) ni si las dos
 funciones dejan de estar comprobadas; entonces el botón sale desactivado con
-el motivo (`estado_copia_router`). No pasa por el gestor de cambios ni queda
+el motivo (`router_backup_status`). No pasa por el gestor de cambios ni queda
 en el Historial.
 
 ## Registro del router (ver y descargar)
@@ -292,7 +348,7 @@ exportación (el simulador da 404).
 
 En Ajustes → Seguridad, el detalle del cortafuegos enseña los filtros con sus
 reglas en el orden en que el router las mira. Como el editor oculto de la web
-(`scbidirectionalflt_ed.asp`), permite:
+(`scbidirectionalflt_ed.asp`), deja:
 
 - **Reglas:** añadir una al final de un filtro, cambiarla entera o borrarla.
   La carga es la de la web: el alta lleva `escape=true` y lo que la web

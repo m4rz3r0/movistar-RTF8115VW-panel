@@ -19,7 +19,6 @@ pub enum XmlError {
 /// Nodo XML simplificado.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct XmlNode {
-    /// Nombre de la etiqueta.
     pub tag: String,
     /// Texto directo del nodo, sin espacios en los extremos.
     pub text: String,
@@ -97,8 +96,42 @@ impl XmlNode {
     }
 }
 
+/// Niveles de etiquetas que se aceptan. Los del router no pasan de unos pocos, y
+/// con miles `roxmltree` desborda la pila y tumba el panel entero.
+const MAX_NIVELES: usize = 100;
+
+/// ¿Pasa `raw` de [`MAX_NIVELES`]? Lo que hay dentro de un comentario, de un
+/// CDATA o de una instrucción no cuenta.
+fn demasiado_anidado(mut raw: &str) -> bool {
+    let mut nivel = 0usize;
+    while let Some((_, r)) = raw.split_once('<') {
+        let salta = [("!--", "-->"), ("![CDATA[", "]]>"), ("?", "?>")]
+            .into_iter()
+            .find_map(|(abre, cierra)| Some((r.strip_prefix(abre)?, cierra)));
+        if let Some((dentro, cierra)) = salta {
+            raw = dentro.split_once(cierra).map_or("", |(_, despues)| despues);
+            continue;
+        }
+        raw = r;
+        let etiqueta = r.split('>').next().unwrap_or_default();
+        if etiqueta.starts_with('/') {
+            nivel = nivel.saturating_sub(1);
+        // Con comillas, la barra puede ser de un atributo: se cuenta.
+        } else if !etiqueta.ends_with('/') || etiqueta.contains(['"', '\'']) {
+            nivel += 1;
+        }
+        if nivel > MAX_NIVELES {
+            return true;
+        }
+    }
+    false
+}
+
 /// Interpreta `<Response><name>...</name></Response>` y devuelve el nodo `<name>`.
 pub fn parse_response(name: &str, raw: &str) -> Result<XmlNode, XmlError> {
+    if demasiado_anidado(raw) {
+        return Err(XmlError::Parse("demasiadas etiquetas anidadas".into()));
+    }
     let doc = roxmltree::Document::parse(raw).map_err(|e| XmlError::Parse(e.to_string()))?;
     let root = doc.root_element();
     if root.tag_name().name() != "Response" {
@@ -145,6 +178,35 @@ mod tests {
     fn sesion_caducada_no_es_respuesta() {
         let r = parse_response("cbX", "<script>location = 'te_acceso_router.asp'</script>");
         assert!(matches!(r, Err(XmlError::NotResponse)));
+    }
+
+    /// Miles de etiquetas anidadas dan un error, también si un comentario, un
+    /// CDATA, una instrucción o un atributo disimulan los cierres.
+    #[test]
+    fn muy_anidado_no_desborda_la_pila() {
+        for relleno in [
+            "",
+            "<!--></b></b>-->",
+            "<![CDATA[</b></b>]]>",
+            "<?x ></b></b>?>",
+        ] {
+            let raw = format!("<a>{relleno}").repeat(20_000);
+            assert!(matches!(
+                parse_response("cbX", &raw),
+                Err(XmlError::Parse(_))
+            ));
+        }
+        let raw = r#"<a x="/>">"#.repeat(20_000);
+        assert!(matches!(
+            parse_response("cbX", &raw),
+            Err(XmlError::Parse(_))
+        ));
+        // Muchas, pero una detrás de otra, sí.
+        let raw = format!(
+            "<Response><cbX>{}</cbX></Response>",
+            "<s><b/>1</s>".repeat(20_000)
+        );
+        assert_eq!(parse_response("cbX", &raw).unwrap().children.len(), 20_000);
     }
 
     #[test]

@@ -14,13 +14,7 @@ fn escribir(raiz: &Path, ruta: &str, texto: &str) {
 }
 
 fn obligatorios(raiz: &Path) {
-    for f in [
-        "LICENSE",
-        "AVISO-LEGAL.md",
-        "README.md",
-        "README.en.md",
-        "deploy/config.example",
-    ] {
+    for f in ["LICENSE", "AVISO-LEGAL.md", "README.md", "README.en.md"] {
         escribir(raiz, f, "texto neutro\n");
     }
 }
@@ -52,15 +46,7 @@ fn rutas_prohibidas_y_obligatorias() {
         .filter(|h| h.regla == Regla::FaltaFichero)
         .map(|h| h.ruta.as_str())
         .collect();
-    assert_eq!(
-        faltan,
-        [
-            "AVISO-LEGAL.md",
-            "LICENSE",
-            "README.en.md",
-            "deploy/config.example"
-        ]
-    );
+    assert_eq!(faltan, ["AVISO-LEGAL.md", "LICENSE", "README.en.md"]);
 }
 
 #[test]
@@ -183,8 +169,6 @@ fn salidas_del_binario() {
         .unwrap();
     assert_eq!(roto.status.code(), Some(2));
 }
-
-// --- Ronda de correcciones 1 ------------------------------------------------
 
 #[test]
 fn nombre_de_fixture_sin_sanear_no_se_imprime() {

@@ -6,6 +6,7 @@
 //! guarda y devuelve el router (así la relectura lo puede comparar).
 
 use super::super::plan::{Operacion, buscar, sin_espacios};
+use crate::changes::Motivo;
 use catalogo::Funcion;
 use std::collections::BTreeMap;
 
@@ -13,6 +14,8 @@ const FUNCION: &str = "cbDhcpV4SvrPoolSetOpt";
 const CODIGO: &str = "opt_code";
 const LONGITUD: &str = "opt_len";
 const VALOR: &str = "opt_value";
+/// Motivo de un código de opción fuera de rango (clave i18n).
+const CODIGO_NO_VALE: &str = "motivo-opcion-dhcp-codigo";
 /// El código más alto (la web exige menos de 255).
 const CODIGO_MAX: i64 = 254;
 
@@ -23,7 +26,7 @@ pub(in crate::changes) fn preparar(
     op: Operacion,
     actual: &BTreeMap<String, String>,
     valores: &mut BTreeMap<String, String>,
-) -> Result<(), String> {
+) -> Result<(), Motivo> {
     if f.name != FUNCION || !matches!(op, Operacion::Crear | Operacion::Editar) {
         return Ok(());
     }
@@ -33,9 +36,10 @@ pub(in crate::changes) fn preparar(
             .parse::<i64>()
             .is_ok_and(|n| (0..=CODIGO_MAX).contains(&n))
     {
-        return Err(format!(
-            "{CODIGO}: «{c}» no es un código de opción (de 0 a {CODIGO_MAX})"
-        ));
+        return Err(Motivo::new(CODIGO_NO_VALE)
+            .con("valor", c)
+            .con("max", CODIGO_MAX)
+            .tecnico(CODIGO));
     }
     if valores.get(LONGITUD).is_some_and(|v| v.trim().is_empty()) {
         let valor = valores

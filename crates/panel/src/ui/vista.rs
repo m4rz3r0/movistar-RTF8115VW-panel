@@ -1,6 +1,6 @@
 //! Modo de visualización en la interfaz ([`ModoVista`]): contexto de la
-//! página, selector rápido de la cabecera de Estado ([`SelectorVista`]) y
-//! bloque «Visualización» de «Ajustes del panel» ([`SeccionVista`]).
+//! página y bloque «Visualización» de «Ajustes del panel»
+//! ([`SeccionVista`]).
 //!
 //! El servidor pone el modo del usuario en `<html data-vista>` y en el
 //! contexto; al hidratar, el navegador lo lee de `<html data-vista>`: los dos
@@ -8,7 +8,8 @@
 //! lo que depende del modo se repinta y `<html data-vista>` se actualiza.
 
 use crate::t;
-use crate::ui::panel_ajustes::{mensajes, texto_error};
+use crate::ui::panel_ajustes::mensajes;
+use crate::ui::texto_error;
 use crate::vista::{ModoVista, guardar_vista};
 use leptos::{ev::SubmitEvent, prelude::*, task::spawn_local};
 
@@ -79,61 +80,6 @@ fn ayuda(m: ModoVista) -> String {
         ModoVista::Texto => t!("panel-vista-texto-ayuda"),
         ModoVista::Grafica => t!("panel-vista-grafica-ayuda"),
         ModoVista::Mixto => t!("panel-vista-mixto-ayuda"),
-    }
-}
-
-/// Tras no poder guardar `fallido`, vuelve a `antes` solo si la página sigue
-/// en `fallido`: si entretanto se eligió otro modo, se queda en ese.
-fn deshacer_si_sigue(vista: RwSignal<ModoVista>, fallido: ModoVista, antes: ModoVista) {
-    if vista.get_untracked() == fallido {
-        vista.set(antes);
-    }
-}
-
-/// Selector rápido de la cabecera de Estado: cambia el modo de la página al
-/// momento y lo guarda; si no se puede guardar, vuelve al anterior y lo dice.
-#[component]
-pub fn SelectorVista() -> impl IntoView {
-    let vista = use_vista();
-    let error = RwSignal::new(None::<String>);
-    let elegir = move |m: ModoVista| {
-        let antes = vista.get_untracked();
-        if m == antes {
-            return;
-        }
-        vista.set(m);
-        error.set(None);
-        spawn_local(async move {
-            if let Err(e) = guardar_vista(m).await {
-                deshacer_si_sigue(vista, m, antes);
-                error.set(Some(t!("estado-vista-error", error = texto_error(&e))));
-            }
-        });
-    };
-    let botones = ModoVista::TODOS
-        .into_iter()
-        .map(|m| {
-            view! {
-                <button
-                    type="button"
-                    class="b-sec"
-                    value=m.codigo()
-                    title=ayuda(m)
-                    aria-pressed=move || (vista.get() == m).to_string()
-                    on:click=move |_| elegir(m)
-                >
-                    {nombre(m)}
-                </button>
-            }
-        })
-        .collect_view();
-    view! {
-        <div class="selector-vista">
-            <div class="selector" role="group" aria-label=t!("estado-vista")>
-                {botones}
-            </div>
-            <p class="error-formulario selector-vista-error" role="alert">{move || error.get()}</p>
-        </div>
     }
 }
 
@@ -209,25 +155,5 @@ pub fn SeccionVista() -> impl IntoView {
                 </div>
             </form>
         </section>
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn un_fallo_no_pisa_un_modo_elegido_despues() {
-        Owner::new().with(|| {
-            // Mixto → Texto (falla): vuelve a Mixto.
-            let vista = RwSignal::new(ModoVista::Texto);
-            deshacer_si_sigue(vista, ModoVista::Texto, ModoVista::Mixto);
-            assert_eq!(vista.get_untracked(), ModoVista::Mixto);
-            // Mixto → Texto → Gráfica, y falla el guardado de Texto: se
-            // queda en Gráfica.
-            let vista = RwSignal::new(ModoVista::Grafica);
-            deshacer_si_sigue(vista, ModoVista::Texto, ModoVista::Mixto);
-            assert_eq!(vista.get_untracked(), ModoVista::Grafica);
-        });
     }
 }

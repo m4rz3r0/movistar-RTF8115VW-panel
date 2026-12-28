@@ -1,21 +1,15 @@
 //! «Quién entra en este panel»: los usuarios del panel, con sus acciones y
 //! el formulario de uno nuevo ([`SeccionUsuarios`]).
 //!
-//! No son las cuentas del router (Ajustes → Seguridad → «Cuentas de la web
-//! del router»): la sección lo dice y enlaza allí, porque las dos listas se
-//! confundían. Lo que no se deshace avisa antes: cambiar una contraseña
-//! (cierra las sesiones de ese usuario) lo dice junto al campo; borrar pide
-//! confirmación en un diálogo.
+//! Lo que no se deshace avisa antes: cambiar una contraseña (cierra las
+//! sesiones de ese usuario) lo dice junto al campo; borrar pide confirmación
+//! en un diálogo.
 
 use super::{MIN_CONTRASENA, Reautenticacion, mensajes, repetible};
 use crate::panel_ajustes::{borrar_usuario, cambiar_contrasena, crear_usuario};
 use crate::t;
 use crate::ui::contrasena_campo::CampoContrasena;
 use leptos::{ev::SubmitEvent, html, prelude::*, task::spawn_local};
-use leptos_router::components::A;
-
-/// Dónde están las cuentas del router.
-const USUARIOS_ROUTER: &str = "/ajustes/seguridad/usuarios";
 
 /// Por qué no se puede borrar `usuario`, si no se puede: es el tuyo, o el
 /// único que queda.
@@ -218,13 +212,6 @@ pub(super) fn SeccionUsuarios(usuarios: Vec<String>, yo: String) -> impl IntoVie
         <section class="tarjeta" aria-labelledby="panel-usuarios">
             <h2 id="panel-usuarios">{t!("panel-usuarios")}</h2>
             <p class="nota">{t!("panel-usuarios-texto")}</p>
-            <p class="aviso estado-neutro panel-usuarios-no-router">
-                <span>
-                    {t!("panel-usuarios-no-router")} " "
-                    <A href=USUARIOS_ROUTER>{t!("panel-usuarios-no-router-enlace")}</A>
-                    "."
-                </span>
-            </p>
             <ul class="lista-limpia ajustes-usuarios">
                 <For each=move || usuarios.get() key=|u| u.clone() children=fila />
             </ul>

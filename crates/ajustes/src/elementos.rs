@@ -1,4 +1,4 @@
-//! Reglas de los elementos y las acciones de cada pestaña (spec §5.1 y §5.5).
+//! Reglas de los elementos y las acciones de cada pestaña.
 
 use std::collections::{HashMap, HashSet};
 
@@ -12,7 +12,6 @@ pub const DERIVADOS_DATO: &[&str] = &[
     "canal_y_ancho",
     "conectados",
     "nombres_ddns",
-    "cuentas",
     "abierto_redes",
     "otras_invitadas",
 ];
@@ -38,15 +37,13 @@ pub const DERIVADOS_ESTADO: &[&str] = &[
 /// Prefijo de las referencias a un dato o una regla calculados.
 pub const PREFIJO_DERIVADO: &str = "derivado:";
 
-/// Como mucho, datos en la tarjeta de un elemento.
+/// Máximo de datos en la tarjeta de un elemento.
 pub const MAX_DATOS: usize = 6;
 
-/// Clave de traducción del papel de un elemento.
 pub fn clave_papel(papel: &str) -> String {
     format!("ajustes-papel-{papel}")
 }
 
-/// Clave de traducción del botón de una acción.
 pub fn clave_accion(id: &str) -> String {
     format!("ajustes-accion-{id}")
 }
@@ -114,7 +111,7 @@ pub(crate) fn comprobar_elementos(c: &CatalogoAjustes, fallos: &mut Vec<String>)
     }
 }
 
-/// ¿Existe la columna `col` en la lista `a`? Un campo suyo o un rango
+/// La columna `col` existe en la lista `a` si es un campo suyo o un rango
 /// (`<col>_desde` y `<col>_hasta`).
 fn existe_columna(a: &Ajuste, col: &str) -> bool {
     a.campo(col).is_some()

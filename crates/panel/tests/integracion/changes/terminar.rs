@@ -25,17 +25,11 @@ pub(super) fn tiempos(intervalo: Duration, fallos: u32) -> Tiempos {
 pub(super) async fn aplicar_reserva(p: &Panel, cookie: &str) -> i64 {
     let peticion = json!({ "funcion": LEASES, "instancia": "0",
         "valores": [[POOL, "0"], ["ipv4_addr", "192.168.1.80"]], "borrar": false });
-    let prep = ok(
-        p,
-        "preparar_cambio",
-        json!({ "peticion": peticion }),
-        cookie,
-    )
-    .await;
+    let prep = ok(p, "prepare_change", json!({ "peticion": peticion }), cookie).await;
     assert!(prep["vigilancia_s"].as_u64().unwrap() > 0, "{prep}");
     let id = ok(
         p,
-        "confirmar_cambio",
+        "confirm_change",
         json!({ "token": prep["token"], "palabra": null }),
         cookie,
     )
@@ -48,11 +42,11 @@ pub(super) async fn aplicar_reserva(p: &Panel, cookie: &str) -> i64 {
 }
 
 pub(super) async fn estado(p: &Panel, cookie: &str, id: i64) -> Value {
-    ok(p, "estado_cambio", json!({ "id": id }), cookie).await
+    ok(p, "change_status", json!({ "id": id }), cookie).await
 }
 
 async fn terminar(p: &Panel, cookie: &str, id: i64) -> (u16, String) {
-    llamar(p, "terminar_vigilancia", json!({ "id": id }), Some(cookie)).await
+    llamar(p, "end_monitoring", json!({ "id": id }), Some(cookie)).await
 }
 
 /// Otro usuario del panel con su sesión.
@@ -134,10 +128,10 @@ async fn exige_sesion_y_mismo_origen() {
         .arrancar_con_gestor()
         .await;
     let id = aplicar_reserva(&p, &cookie).await;
-    let (status, _) = llamar(&p, "terminar_vigilancia", json!({ "id": id }), None).await;
+    let (status, _) = llamar(&p, "end_monitoring", json!({ "id": id }), None).await;
     assert_eq!(status, 401);
     let mut req = post_json(
-        "/api/terminar_vigilancia",
+        "/api/end_monitoring",
         &json!({ "id": id }).to_string(),
         "127.0.0.1",
     );
@@ -165,14 +159,14 @@ async fn no_se_termina_lo_que_no_se_vigila() {
                            "valores": [["adm_state", "1"]], "borrar": false });
     let prep = ok(
         &p,
-        "preparar_cambio",
+        "prepare_change",
         json!({ "peticion": peticion }),
         &cookie,
     )
     .await;
     let id = ok(
         &p,
-        "confirmar_cambio",
+        "confirm_change",
         json!({ "token": prep["token"], "palabra": null }),
         &cookie,
     )

@@ -10,7 +10,7 @@
 //! ([`valor_en_foto`]). Una foto tomada con una versión anterior del panel
 //! solo tiene la lectura de partida: lo que no trae sale «sin dato».
 
-use super::lectura::{campo, hojas, instancias_con_id, tapado, valor_secreto};
+use super::lectura::{campo, hojas, instancias_con_id, normalizar, tapado, valor_secreto};
 use super::*;
 use crate::fotos::{self, TipoFoto};
 use crate::ui::explorador::servidor::sin_guardar;
@@ -66,11 +66,12 @@ fn casa(leidos: &Leidos, k: &str, v: &str) -> bool {
 /// Elementos de la instancia de `a` (que no es lista) en la respuesta `n` de
 /// la foto: la que casa con sus [`filtros`] o, sin filtros, todos (como al
 /// leerlo ahora). `None` si ninguna casa o no trae ninguno de sus campos.
-fn instancia_en_foto(a: &Ajuste, n: &XmlNode) -> Option<Leidos> {
+fn instancia_en_foto(f: &Catalogo, a: &Ajuste, n: &XmlNode) -> Option<Leidos> {
     let filtros = filtros(a);
     let todas = |n: &XmlNode| {
         let mut l = Leidos::new();
         hojas(n, &mut l);
+        normalizar(f, a, &mut l);
         l
     };
     let leidos = if filtros.is_empty() {
@@ -111,7 +112,7 @@ fn valor_en_foto(
             .find(|(i, _)| i == id)?
             .1
     } else {
-        instancia_en_foto(a, &n)?
+        instancia_en_foto(f, a, &n)?
     };
     leido(&leidos, &campo.lee).map(str::to_owned)
 }
@@ -144,7 +145,7 @@ fn diferencia_de_campo(
         .escribe
         .as_ref()
         .and_then(|e| f.funcion(&e.funcion))
-        .is_some_and(|x| x.comprobada());
+        .is_some_and(|x| f.escribible(x));
     let restaurable = !en_lista
         && c.escribible().is_some()
         && comprobada
@@ -231,9 +232,10 @@ fn diferencias(
         cambio,
     };
     if !a.lista {
-        let antes = instancia_en_foto(a, foto)?;
+        let antes = instancia_en_foto(f, a, foto)?;
         let mut ahora_l = Leidos::new();
         hojas(ahora, &mut ahora_l);
+        normalizar(f, a, &mut ahora_l);
         return Some(
             a.campos
                 .iter()
@@ -392,7 +394,7 @@ pub(in crate::ajustes_router) async fn preparar_volver_a_partida(
         .ok_or_else(|| fallo(StatusCode::NOT_FOUND, t!("ajustes-foto-error-sin-foto")))?;
     let xml = foto.get(&a.leer.funcion).ok_or_else(sin_dato)?;
     let leidos = nodo(a, xml)
-        .and_then(|n| instancia_en_foto(a, &n))
+        .and_then(|n| instancia_en_foto(&state.catalogo, a, &n))
         .ok_or_else(sin_dato)?;
     let mut valores = BTreeMap::new();
     match campo {

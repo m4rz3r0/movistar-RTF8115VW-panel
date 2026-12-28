@@ -94,6 +94,7 @@ fn cliente_con(sim: &SimHandle, password: &str) -> Client {
         password: password.into(),
         timeout: Duration::from_secs(5),
         min_gap: Duration::from_millis(1),
+        ..ClientConfig::new("", "", "")
     })
 }
 
@@ -355,7 +356,7 @@ async fn retardo_de_cada_respuesta() {
         "{:?}",
         t.elapsed()
     );
-    // …y con el de HTTP (el del e2e).
+    // …y con el de HTTP.
     let addr = sim.base_url.trim_start_matches("http://").to_owned();
     let resp = tokio::task::spawn_blocking(move || {
         use std::io::{Read, Write};

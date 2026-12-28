@@ -18,7 +18,7 @@ async fn login_mal_incrementa_retardo() {
     // un fallo más.
     let (status, body) = login_desde(&p, PANEL_USER, PANEL_PASS, "127.0.0.1").await;
     assert_eq!(status, 429, "{body}");
-    assert!(body.contains("Demasiados intentos, espera 1 s"), "{body}");
+    assert!(body.contains("Demasiados intentos. Espera 1 s"), "{body}");
     assert_eq!(fallos(&p, "ip", "127.0.0.1").await, Some(1));
 
     retrasar_fallos(&p, 1).await;
@@ -27,7 +27,7 @@ async fn login_mal_incrementa_retardo() {
     assert_eq!(fallos(&p, "ip", "127.0.0.1").await, Some(2));
     let (status, body) = login_desde(&p, PANEL_USER, PANEL_PASS, "127.0.0.1").await;
     assert_eq!(status, 429);
-    assert!(body.contains("espera 2 s"), "{body}");
+    assert!(body.contains("Espera 2 s"), "{body}");
 
     // Tras esperar, el login correcto entra y limpia los contadores.
     retrasar_fallos(&p, 2).await;
@@ -89,7 +89,7 @@ async fn retardo_maximo_60_s() {
     // 40 fallos esperan lo máximo, 60 s, menos lo que haya tardado la
     // petición: nunca más de 60.
     let segundos: i64 = body
-        .split("espera ")
+        .split("Espera ")
         .nth(1)
         .and_then(|r| r.split(' ').next())
         .and_then(|n| n.parse().ok())

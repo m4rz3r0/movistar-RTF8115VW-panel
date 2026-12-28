@@ -1,12 +1,12 @@
 //! Router Askey RTF8115VW simulado.
 //!
 //! Sirve las fixtures saneadas con el mismo protocolo que el router real
-//! (login básico y avanzado, cookies, `sessionKey` en las páginas `.asp`) y
-//! refleja en memoria cualquier escritura avanzada en su lectura pareada del
-//! catálogo (`catalogo`), con listas (crear, editar y borrar), `cbModifyPwd`,
-//! los usuarios de su web (`usuarios`: alta, baja, cambio de otro y lista) y
-//! el cortafuegos (`cortafuegos`: sus dos páginas y el alta y la baja de
-//! reglas) y el registro del sistema (`registro`: exportarlo y servirlo).
+//! (login básico y avanzado, cookies, `sessionKey` en las páginas `.asp`).
+//! Cada escritura avanzada se refleja en memoria en su lectura pareada del
+//! catálogo (`catalogo`), listas incluidas (crear, editar y borrar). Aparte
+//! simula `cbModifyPwd`, los usuarios de su web (`usuarios`), el cortafuegos
+//! (`cortafuegos`: sus dos páginas y el alta y la baja de reglas) y el
+//! registro del sistema (`registro`: exportarlo y servirlo).
 
 mod conexiones;
 mod control;
@@ -101,7 +101,6 @@ impl SimConfig {
 pub struct SimHandle {
     /// URL base, p. ej. `http://127.0.0.1:8081`.
     pub base_url: String,
-    /// Control del estado del simulador.
     pub control: SimControl,
 }
 

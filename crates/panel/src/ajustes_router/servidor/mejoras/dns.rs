@@ -1,4 +1,5 @@
-//! El paso de los DNS de casa: el proveedor que ya está puesto y los DNS propios.
+//! El paso de los DNS de casa: el proveedor que ya está puesto y los DNS
+//! propios.
 
 use super::calculo::{Leido, coincide, estado_paso, sin_leer};
 use crate::ajustes_router::EstadoPaso;
@@ -175,7 +176,7 @@ mod tests {
         Leido::Fallo
     }
 
-    /// Vigilancia 5: el DNS solo está hecho con el par entero de un proveedor.
+    /// El DNS solo está hecho con el par entero de un proveedor.
     #[test]
     fn dns_por_pares_de_proveedor() {
         let opcion = |id: &str, principal: &str, secundario: &str| OpcionEleccion {

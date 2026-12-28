@@ -1,4 +1,5 @@
-/* Nombres técnicos de un paso del historial, botones de las filas y lectura de la biblioteca (respuesta cruda, resultado). */
+/* Nombres técnicos de un paso del historial, botones de las filas y
+   lectura de la Biblioteca (respuesta cruda, resultado). */
 /* Historial: los nombres técnicos de un paso, plegados. */
 .hist-tecnico {
   margin: 0;
@@ -37,7 +38,6 @@
   margin: var(--esp-2) 0 0;
   padding: var(--esp-3);
   overflow: auto;
-  border: 1px solid var(--borde);
   border-radius: var(--radio);
   background: var(--sup);
   font-size: 12.5px;

@@ -61,7 +61,6 @@
   flex-direction: column;
   margin: 0;
   padding: 0;
-  border: 1px solid var(--borde);
   border-radius: 10px;
   list-style: none;
 }
@@ -71,7 +70,6 @@
   align-items: flex-start;
   gap: var(--esp-3);
   padding: 10px var(--esp-3);
-  border-top: 1px solid var(--borde);
 }
 
 .paso:first-child {
@@ -136,9 +134,7 @@
 }
 
 /* «Más consejos»: plegados, sin botón. */
-/* Con el triángulo de los demás desplegables: sin él, parecía texto. */
 .lote-consejos summary {
-  display: list-item;
   padding: 6px 0;
   color: var(--suave);
   font-weight: 500;
@@ -167,7 +163,6 @@
   gap: var(--esp-2);
   margin-top: auto;
   padding-top: var(--esp-3);
-  border-top: 1px solid var(--borde);
 }
 
 /* Por qué no se pudo preparar la revisión, encima del botón. */
@@ -180,4 +175,14 @@
   .lote-pie .b-pri {
     width: 100%;
   }
+}
+
+/* Lo que este modelo no deja hacer desde el panel. */
+.lote-fuera {
+  color: var(--suave);
+}
+
+.lote-fuera ul {
+  margin: var(--esp-2) 0 0;
+  padding-left: 20px;
 }

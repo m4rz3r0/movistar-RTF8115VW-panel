@@ -55,11 +55,9 @@
   flex-direction: column;
   gap: var(--esp-3);
   padding: var(--esp-3) 0;
-  border-top: 1px solid var(--borde);
 }
 
 .ajustes-usuario:last-child {
-  border-bottom: 1px solid var(--borde);
 }
 
 .ajustes-usuario-fila {
@@ -87,10 +85,4 @@
 /* La insignia de un usuario que cambia, junto a su nombre. */
 .ajustes-usuario-fila > .ins {
   margin-right: auto;
-}
-
-/* El aviso que separa las cuentas del router de los usuarios del panel. */
-.panel-usuarios-no-router,
-.usuarios-router-no-panel {
-  margin: 0;
 }

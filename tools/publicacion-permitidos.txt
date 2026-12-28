@@ -29,6 +29,7 @@ valor 80.58.61.254 — DNS público de Movistar, documentado por el operador: el
 valor 192.168.144.1 — puerta de enlace WAN de fábrica del operador
 
 # Servidor de hora público y neutro que recomienda el panel (Sistema).
+dominio w3.org — espacio de nombres de SVG, obligatorio en public/icono.svg
 dominio hora.roa.es — servidor de hora oficial de España (ROA), público y neutro: el recomendado
 dominio pool.ntp.org — proyecto público NTP Pool: servidores de hora neutros que el panel también acepta
 
@@ -47,6 +48,8 @@ dominio quad9.net — proveedor de DNS de ejemplo en las pruebas
 dominio mullvad.net — proveedor de DNS de ejemplo en las pruebas
 dominio cloudflare.com — proveedor de DNS de ejemplo en las pruebas y fuente de sus recomendaciones
 dominio playwright.dev — documentación de las pruebas e2e
+dominio raw.githubusercontent.com — auditorías públicas de dependencias que importa cargo vet (supply-chain/config.toml)
+dominio ghcr.io — registro de la imagen de cross para FreeBSD (Cross.toml)
 # Fuentes de las recomendaciones (crates/ajustes/fuentes.toml).
 dominio media.defense.gov — fuente de las recomendaciones: guía de la NSA para la red de casa
 dominio ikarussecurity.com — fuente de las recomendaciones: resumen de la guía de la NSA
@@ -83,6 +86,7 @@ binario crates/panel/public/fonts/chakra-petch-600.woff2 b73f412be378a9c3ed47af1
 binario crates/panel/public/fonts/inter-var.woff2 3608d227888eef8316fe6a8bd2a9932ae1d9639a1cfbe73225d812fa08043cdd — tipografía Inter (OFL)
 binario crates/panel/public/fonts/jetbrains-mono-var.woff2 dcd6beb73c8ef3a35048ec30dca6209e662957e64507b7c7529788b072796dd2 — tipografía JetBrains Mono (OFL)
 ruta tools/publicacion-permitidos.txt clave — las sumas sha256 de los binarios revisados
+ruta Cross.toml clave — el digest (sha256) de la imagen de cross, público
 
 # Pruebas de split_mac: una MAC sintética de siete grupos cuya cola parece una MAC.
 ruta crates/hgu/src/fmt.rs mac — solo MACs sintéticas en las pruebas de split_mac
@@ -121,14 +125,14 @@ valor 3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c — actions/download-artifact v8.
 valor 4acc9acc76d5079515b46346a485974457b5a79893cfb01112423c89aeb5aa10 — sha256 de rustup-init 1.29.0 x86_64 (release.yml)
 valor 9732d6c5e2a098d3521fca8145d826ae0aaa067ef2385ead08e6feac88fa5792 — sha256 de rustup-init 1.29.0 aarch64 (release.yml)
 
-# Capturas del README (e2e/capturas-readme.spec.ts, router-sim con las fixtures
-# neutras; revisadas a mano, sin metadatos). Al regenerarlas cambia el sha256.
-binario docs/capturas/estado-escritorio.png 4a841d359e679a10c631f39bb802a2f1cf05d2128231c1e87f827cd181ba1b42 — captura del README (estado-escritorio), del simulador con datos inventados
-binario docs/capturas/estado-movil.png 8982bbb85f1cccd30561e00693dd611b88eb21b6cba2d70930151a6756165abf — captura del README (estado-movil), del simulador con datos inventados
-binario docs/capturas/configuracion-escritorio.png 1583344aa01e9f6b461d285794db15030121fee07ea67de665e1418d13248b42 — captura del README (configuracion-escritorio), del simulador con datos inventados
-binario docs/capturas/ajustes-wifi-escritorio.png 2619e06cd6c5f683967317f90dffbdb0a1ae6ef36be5f4ff78637cc349d0b013 — captura del README (ajustes-wifi-escritorio), del simulador con datos inventados
-binario docs/capturas/ajustes-puertos-claro.png b362522e3409434944c36476e2d3d38e8d7e5cab30b95f363804bd1986d603b8 — captura del README (ajustes-puertos-claro), del simulador con datos inventados
-binario docs/capturas/mejoras-escritorio.png afcaeb2fe63abd80026383afdc8cc3de296ed8a73ac7ee22946588443259bd89 — captura del README (mejoras-escritorio), del simulador con datos inventados
+# Capturas del README: router-sim con una casa inventada (nombres, redes y
+# contraseñas de prueba). Al rehacerlas, su nuevo sha256.
+binario docs/capturas/abrir-puerto.png 502a68a48ff265d31d541f90d4967d21395cc33bbfb425961a16e0cc38c37541 — captura del README, del simulador con una casa inventada
+binario docs/capturas/casa-escritorio.png 10b21b1f484050981d9e42dd7c520c83e3e8242b1b6d01371db23d7b2b046c68 — captura del README, del simulador con una casa inventada
+binario docs/capturas/casa-movil.png ee40703be6648c3f29bde0ddc7cdb9936bc4a655d4f60ee45988720bf44f9b8b — captura del README, del simulador con una casa inventada
+binario docs/capturas/graficas-escritorio.png 0fb9bdf69786092e0a9c2c185e5fb4a975a0a7b22a73022d8c4090f69952b63c — captura del README, del simulador con una casa inventada
+binario docs/capturas/va-lento.png 9e9faf72d7e5af3c1817262530158b42a1942974b832196835b44fd049a3292e — captura del README, del simulador con una casa inventada
+
 ruta crates/router-sim/src/registro.rs dominio — prioridades de syslog (facilidad punto nivel) en el registro inventado del simulador, no dominios
 valor 5488ac5a951645ce95062214902ac4b6bc1a1037 — taiki-e/install-action v2.87.32 fijada por SHA en release.yml
 valor 4d101475d8b20a2381f78447822ac1eab6504dd8 — actions/attest-build-provenance v4.2.2 fijada por SHA en release.yml

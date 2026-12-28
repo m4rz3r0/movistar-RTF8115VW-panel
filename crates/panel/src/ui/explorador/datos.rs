@@ -23,7 +23,7 @@ use std::net::Ipv4Addr;
 /// gestor de cambios para "sin tocar").
 pub const MASCARA: &str = "••••••";
 
-/// ListaInstancias que se muestran como mucho de cada lista.
+/// Instancias que se muestran como mucho de cada lista.
 pub const MAX_INSTANCIAS: usize = 50;
 
 /// Qué hace una función.
@@ -147,7 +147,7 @@ pub struct FuncionResumen {
     pub tipo: TipoFuncion,
     pub origen: OrigenFuncion,
     pub riesgo: RiesgoCambio,
-    /// Motivo por el que el panel no la usa (catálogo o bloqueos de la v1).
+    /// Motivo por el que el panel no la usa (catálogo o bloqueos del gestor).
     pub bloqueada: Option<String>,
 }
 
@@ -243,13 +243,13 @@ pub struct Fila {
     pub valores: Vec<Valor>,
 }
 
-/// ListaInstancias de un mismo elemento de la respuesta.
+/// Instancias de un mismo elemento de la respuesta.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Grupo {
     pub nombre: String,
     pub columnas: Vec<String>,
     pub filas: Vec<Fila>,
-    /// ListaInstancias en la respuesta (puede haber más que filas).
+    /// Instancias en la respuesta (puede haber más que filas).
     pub total: usize,
 }
 
@@ -331,7 +331,7 @@ pub struct FormVista {
     pub omitidos: Vec<String>,
 }
 
-/// ListaInstancias de una lista con sus valores, para editar o borrar.
+/// Instancias de una lista con sus valores, para editar o borrar.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ListaInstancias {
     pub columnas: Vec<String>,
@@ -519,13 +519,13 @@ pub fn codificar(s: &str) -> String {
 
 /// Ruta de la página de una función.
 pub fn ruta_funcion(area: &str, nombre: &str) -> String {
-    format!("/explorador/{area}/{}", codificar(nombre))
+    format!("{}/{}", crate::ui::rutas::area(area), codificar(nombre))
 }
 
 // ------------------------------------------------------------ server functions
 
 /// Áreas del explorador con sus funciones (para el lateral y la búsqueda).
-#[server(endpoint = "explorador_catalogo", input = Json)]
+#[server(endpoint = "explorer_catalog", input = Json)]
 pub async fn catalogo_explorador() -> Result<Vec<AreaVista>, ServerFnError> {
     crate::auth::require_user().await?;
     let state = super::servidor::app_state()?;
@@ -533,7 +533,7 @@ pub async fn catalogo_explorador() -> Result<Vec<AreaVista>, ServerFnError> {
 }
 
 /// Ficha de una función.
-#[server(endpoint = "explorador_funcion", input = Json)]
+#[server(endpoint = "explorer_function", input = Json)]
 pub async fn detalle_funcion(nombre: String) -> Result<FuncionDetalle, ServerFnError> {
     crate::auth::require_user().await?;
     let state = super::servidor::app_state()?;
@@ -541,7 +541,7 @@ pub async fn detalle_funcion(nombre: String) -> Result<FuncionDetalle, ServerFnE
 }
 
 /// Ejecuta la lectura `funcion` con `params` y la devuelve enmascarada.
-#[server(endpoint = "leer", input = Json)]
+#[server(endpoint = "explorer_read", input = Json)]
 pub async fn leer(funcion: String, params: Vec<(String, String)>) -> Result<Vista, ServerFnError> {
     // Lleva los valores de los secretos (para el ojo).
     super::servidor::sin_guardar();
@@ -552,7 +552,7 @@ pub async fn leer(funcion: String, params: Vec<(String, String)>) -> Result<Vist
 
 /// Formulario de `funcion` para la instancia (`None` en una lista: crear),
 /// rellenado con los valores actuales.
-#[server(endpoint = "formulario", input = Json)]
+#[server(endpoint = "explorer_form", input = Json)]
 pub async fn formulario(
     funcion: String,
     instancia: Option<String>,
@@ -564,8 +564,8 @@ pub async fn formulario(
     super::servidor::formulario(&state, &funcion, instancia, claves).await
 }
 
-/// ListaInstancias de una función con lista, para editarlas o borrarlas.
-#[server(endpoint = "instancias", input = Json)]
+/// Instancias de una función con lista, para editarlas o borrarlas.
+#[server(endpoint = "explorer_instances", input = Json)]
 pub async fn instancias(
     funcion: String,
     claves: Vec<(String, String)>,
@@ -576,17 +576,12 @@ pub async fn instancias(
     super::servidor::instancias(&state, &funcion, claves).await
 }
 
-/// Paso 1 del gestor de cambios: diff y token. Crear o borrar usuarios del
-/// router exige reautenticación, como en su tarjeta.
-#[server(endpoint = "preparar_cambio", input = Json)]
+/// Paso 1 del gestor de cambios: diff y token.
+#[server(endpoint = "prepare_change", input = Json)]
 pub async fn preparar_cambio(peticion: Peticion) -> Result<PreparadoVista, ServerFnError> {
     // Lleva los datos sensibles del diff en claro.
     super::servidor::sin_guardar();
-    if crate::changes::es_de_usuarios(&peticion.funcion) {
-        crate::auth::require_reauth().await?;
-    } else {
-        crate::auth::require_user().await?;
-    }
+    crate::auth::require_user().await?;
     let state = super::servidor::app_state()?;
     let v = super::servidor::preparar(&state, peticion).await?;
     super::servidor::ligar_a_la_sesion(&v.token).await?;
@@ -594,7 +589,7 @@ pub async fn preparar_cambio(peticion: Peticion) -> Result<PreparadoVista, Serve
 }
 
 /// Paso 2: aplica el cambio preparado. Devuelve su id para seguirlo.
-#[server(endpoint = "confirmar_cambio", input = Json)]
+#[server(endpoint = "confirm_change", input = Json)]
 pub async fn confirmar_cambio(
     token: String,
     palabra: Option<String>,
@@ -605,7 +600,7 @@ pub async fn confirmar_cambio(
 }
 
 /// Estado de un cambio.
-#[server(endpoint = "estado_cambio", input = Json)]
+#[server(endpoint = "change_status", input = Json)]
 pub async fn estado_cambio(id: i64) -> Result<CambioVista, ServerFnError> {
     let user = crate::auth::require_user().await?;
     let state = super::servidor::app_state()?;
@@ -679,7 +674,7 @@ mod tests {
         assert_eq!(codificar("ñ"), "%C3%B1");
         assert_eq!(
             ruta_funcion("nat", "te_ppp_pm.cmd?action=create"),
-            "/explorador/nat/te_ppp_pm.cmd%3Faction%3Dcreate"
+            "/explorer/nat/te_ppp_pm.cmd%3Faction%3Dcreate"
         );
     }
 

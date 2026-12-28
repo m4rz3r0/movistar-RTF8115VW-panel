@@ -141,6 +141,7 @@ impl ListasLocales {
                 for linea in texto.lines() {
                     if let Some((clave, valor)) = asignacion(linea)
                         && !CLAVES_DE_AJUSTE.contains(&clave)
+                        && !(clave == "PRECOMPILADAS_ESPERA" && valor.parse::<u32>().is_ok())
                     {
                         c.anadir(Regla::ConfigLocal, format!("config:{clave}"), valor);
                     }

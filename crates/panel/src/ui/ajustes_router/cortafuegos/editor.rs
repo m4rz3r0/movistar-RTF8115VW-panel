@@ -1,4 +1,5 @@
-//! El editor completo del cortafuegos: los filtros con sus reglas en orden, y alta, cambio y baja de cada regla y cada filtro ([`Editor`]).
+//! Editor del cortafuegos ([`Editor`]): los filtros con sus reglas en orden,
+//! y alta, cambio y baja de cada regla y cada filtro.
 //!
 //! Lee los filtros con [`leer_cortafuegos`] y prepara cada cambio con
 //! [`preparar_cortafuegos`]: se revisa en el diálogo de siempre, se aplica
@@ -16,8 +17,8 @@ use crate::ajustes_router::{
     ValoresCortafuegos, leer_cortafuegos, preparar_cortafuegos,
 };
 use crate::t;
-use crate::ui::explorador::texto_error;
 use crate::ui::i18n::traducir;
+use crate::ui::texto_error;
 use leptos::{prelude::*, task::spawn_local};
 
 /// Prefijo de las claves de los campos.

@@ -1,8 +1,8 @@
 //! La 1.0 tal cual (sin `habilitar_todo`): lo no comprobado en el router real y las funciones desactivadas solo se ven, y el servidor no las escribe.
 
 use crate::comun::{
-    ConfirmarLigado, Panel, PanelPrueba, aplicar_ajuste, esperar_estado, esperar_final,
-    esperar_libre_gestor, leer, llamar, ok, reautenticar, tiempos_rapidos,
+    ConfirmarLigado, Panel, PanelPrueba, esperar_estado, esperar_final, esperar_libre_gestor, leer,
+    llamar, ok, reautenticar, tiempos_rapidos,
 };
 use panel::changes::{ChangeManager, ChangeRequest, Estado};
 use serde_json::{Value, json};
@@ -45,12 +45,12 @@ fn upnp(activo: bool) -> Value {
 #[tokio::test]
 async fn lo_no_comprobado_no_se_escribe() {
     let (p, cookie) = como_la_1_0().await;
-    let (status, body) = llamar(&p, "preparar_ajuste", upnp(true), Some(&cookie)).await;
+    let (status, body) = llamar(&p, "prepare_setting", upnp(true), Some(&cookie)).await;
     assert_eq!(status, 409, "{body}");
     assert!(body.contains(SIN_COMPROBAR), "{body}");
     let (status, body) = llamar(
         &p,
-        "preparar_cambio",
+        "prepare_change",
         json!({ "peticion": { "funcion": "cbSetUpnpCfg", "instancia": null,
             "valores": [["adm_state", "1"]], "borrar": false } }),
         Some(&cookie),
@@ -92,7 +92,7 @@ async fn lo_no_comprobado_solo_se_ve() {
 #[tokio::test]
 async fn mejoras_sin_lo_no_comprobado() {
     let (p, cookie) = como_la_1_0().await;
-    let m = ok(&p, "leer_mejoras", json!({ "fresca": true }), &cookie).await;
+    let m = ok(&p, "get_improvements", json!({ "fresca": true }), &cookie).await;
     let claves: Vec<&str> = m["lotes"]
         .as_array()
         .unwrap()
@@ -129,10 +129,10 @@ async fn lo_hecho_se_deshace() {
         .unwrap();
     esperar_estado(&otro, id, Estado::Aplicado).await;
     esperar_libre_gestor(&otro).await;
-    let d = ok(&p, "deshacer", json!({ "change_id": id }), &cookie).await;
+    let d = ok(&p, "undo_change", json!({ "change_id": id }), &cookie).await;
     let deshecho = ok(
         &p,
-        "confirmar_cambio",
+        "confirm_change",
         json!({ "token": d["token"], "palabra": null }),
         &cookie,
     )
@@ -141,9 +141,8 @@ async fn lo_hecho_se_deshace() {
     assert_eq!(c["estado"], "Aplicado", "{c}");
 }
 
-/// «Sin ping» y cambiar otra cuenta, desactivadas: la página no las ofrece
-/// (sin acción propia, con su motivo en `desactivadas`) y el servidor
-/// responde 409 sin escribir. Crear una cuenta sigue.
+/// «Sin ping», desactivada: la página no la ofrece (sin acción propia, con
+/// su motivo en `desactivadas`) y el servidor responde 409 sin escribir.
 #[tokio::test]
 async fn funciones_desactivadas_de_la_1_0() {
     let (p, cookie) = como_la_1_0().await;
@@ -151,31 +150,8 @@ async fn funciones_desactivadas_de_la_1_0() {
     let cf = elemento(&pagina, "cortafuegos");
     assert!(cf["accion_propia"].is_null(), "{cf}");
     assert_eq!(cf["desactivadas"]["sin_ping"], true, "{cf}");
-    let u = elemento(&pagina, "usuarios");
-    assert_eq!(
-        u["desactivadas"],
-        json!({ "usuarios": false, "contrasena_otro": true, "sin_ping": true })
-    );
-    let (status, body) = llamar(&p, "preparar_sin_ping", json!({}), Some(&cookie)).await;
+    let (status, body) = llamar(&p, "prepare_no_ping", json!({}), Some(&cookie)).await;
     assert_eq!(status, 409, "{body}");
     assert!(body.contains("otra regla del operador"), "{body}");
-    let (status, body) = llamar(
-        &p,
-        "cambiar_usuario_router",
-        json!({ "usuario": "invitado1", "nueva": "clave-nueva-1", "grupo": "user" }),
-        Some(&cookie),
-    )
-    .await;
-    assert_eq!(status, 409, "{body}");
-    assert!(body.contains("solo la cuenta 1234"), "{body}");
     assert!(p.sim.control.writes().is_empty());
-    let g = ok(
-        &p,
-        "preparar_usuario_router",
-        json!({ "op": { "Crear": { "usuario": "prueba1", "contrasena": "clave-prueba-1",
-            "grupo": "user" } } }),
-        &cookie,
-    )
-    .await;
-    aplicar_ajuste(&p, &cookie, &g).await;
 }

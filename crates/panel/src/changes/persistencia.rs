@@ -54,9 +54,10 @@ impl ChangeManager {
         }
     }
 
-    /// Guarda un grupo nuevo (`aplicando`; si esperó en la cola, en su fila) con todos sus pasos: el principal
-    /// con su plan (`aplicando`), y los demás `omitido` o `pendiente` (sin
-    /// valores: se guardan al llegar a ellos).
+    /// Guarda un grupo nuevo (`aplicando`; si esperó en la cola, en su fila)
+    /// con todos sus pasos: el principal con su plan (`aplicando`) y los
+    /// demás `omitido` o `pendiente` (sin valores: se guardan al llegar a
+    /// ellos).
     pub(super) async fn insertar(&self, g: &NuevoGrupo<'_>) -> Result<i64, sqlx::Error> {
         let (i0, plan) = g.principal;
         let d = self.datos_plan(plan);

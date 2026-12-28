@@ -79,15 +79,17 @@ fn borrador(dir: &Path, salida: &Path, forzar: bool) -> Result<(), String> {
 
 /// Lleva al borrador las marcas que solo se ponen a mano en el catálogo
 /// revisado y que los datos brutos no pueden dar: `tapado` (el router no deja
-/// leer ese secreto), por función y parámetro.
+/// leer ese secreto) y `vacio` (la web lo deja mandar vacío), por función y
+/// parámetro.
 fn conservar_marcas(borrador: &mut [catalogo::Funcion], revisado: &catalogo::Catalogo) {
     for f in borrador {
         let Some(r) = revisado.funcion(&f.name) else {
             continue;
         };
         for p in &mut f.parametros {
-            if r.parametro(&p.nombre).is_some_and(|rp| rp.tapado) {
-                p.tapado = true;
+            if let Some(rp) = r.parametro(&p.nombre) {
+                p.tapado |= rp.tapado;
+                p.vacio |= rp.vacio;
             }
         }
     }
@@ -137,6 +139,19 @@ mod tests {
         assert!(!borrador[0].parametro("auth_username").unwrap().tapado);
         let toml = extraer::a_toml(&borrador).unwrap();
         assert_eq!(toml.matches("tapado = true").count(), 1, "{toml}");
+    }
+
+    /// También `vacio` (la web deja mandar vacío el DNS secundario).
+    #[test]
+    fn el_borrador_conserva_la_marca_vacio() {
+        let revisado = catalogo::Catalogo::load().unwrap();
+        let mut borrador = vec![revisado.funcion("cbSetDhcpv4ServerPool").unwrap().clone()];
+        for p in &mut borrador[0].parametros {
+            p.vacio = false;
+        }
+        conservar_marcas(&mut borrador, &revisado);
+        assert!(borrador[0].parametro("ipv4_dns_addr_1").unwrap().vacio);
+        assert!(!borrador[0].parametro("ipv4_dns_addr_0").unwrap().vacio);
     }
 
     /// Directorio de los datos brutos del análisis, obligatorio en

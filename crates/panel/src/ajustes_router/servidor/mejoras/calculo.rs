@@ -1,4 +1,5 @@
-//! Cálculo puro del estado de cada paso y de cada lote de mejoras, y del contador.
+//! Cálculo puro del estado de cada paso y de cada lote de mejoras, y del
+//! contador.
 
 use super::dns::opcion_de;
 use crate::ajustes_router::{EstadoLote, EstadoPaso};

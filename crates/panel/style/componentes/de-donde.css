@@ -26,7 +26,6 @@
   gap: var(--esp-1);
   margin: var(--esp-1) 0 0;
   padding-left: var(--esp-3);
-  border-left: 2px solid var(--borde);
   list-style: none;
 }
 

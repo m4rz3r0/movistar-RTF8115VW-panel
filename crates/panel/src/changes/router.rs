@@ -13,7 +13,7 @@ impl ChangeManager {
         self.state
             .catalogo
             .funcion(nombre)
-            .ok_or_else(|| CambioError::Invalida(format!("función desconocida: {nombre}")))
+            .ok_or_else(|| CambioError::Invalida(Motivo::new(FUNCION_DESCONOCIDA).tecnico(nombre)))
     }
 
     /// `explicito`: valores exactos (reversión/deshacer; ver [`componer`]).
@@ -26,61 +26,89 @@ impl ChangeManager {
         // La lista blanca: solo lo comprobado en el router real (el
         // catálogo). El deshacer y la reversión (`explicito`) vuelven a lo
         // que ya había y siguen.
-        if !explicito && !f.comprobada() {
-            return Err(CambioError::Bloqueada(
-                crate::validacion_real::SIN_COMPROBAR.into(),
-            ));
+        if !explicito && !self.state.catalogo.escribible(f) {
+            return Err(CambioError::Bloqueada(Motivo::new(
+                crate::validacion_real::SIN_COMPROBAR,
+            )));
         }
         if let Some(e) = Especial::de(f) {
             return self.planificar_especial(e, f, req, explicito).await;
         }
         for k in req.valores.keys() {
             if f.parametro(k).is_none() {
-                return Err(CambioError::Invalida(format!(
-                    "{}: parámetro desconocido {k}",
-                    f.name
-                )));
+                return Err(CambioError::Invalida(
+                    Motivo::new(PARAMETRO_DESCONOCIDO).tecnico(format!("{}: {k}", f.name)),
+                ));
             }
         }
         let op = match (f.tipo, &f.lista, req.borrar, &req.instancia) {
             (Tipo::Accion, _, false, _) => Operacion::Accion,
             (Tipo::Escritura, Some(l), true, Some(_)) if l.del => Operacion::Borrar,
             (_, _, true, _) => {
-                return Err(CambioError::Invalida(format!(
-                    "{}: no se pueden borrar instancias así",
-                    f.name
-                )));
+                return Err(CambioError::Invalida(
+                    Motivo::new(NO_SE_BORRA).tecnico(f.name.clone()),
+                ));
             }
             (_, Some(_), false, None) => Operacion::Crear,
             _ => Operacion::Editar,
         };
         let mut valores = req.valores.clone();
+        // Lo que la web del modelo del router no manda (`en`, `solo_en`
+        // del catálogo) no entra en el cambio: ni se envía ni se comprueba
+        // después. El deshacer vuelve con lo que se guardó, que tampoco va.
+        let modelo = self.state.catalogo.modelo();
+        // Vacío donde ese modelo no lo deja (`vacio = false` en su `en`): el
+        // router respondería que sí y se quedaría con lo que tenía. Pedido
+        // a propósito, es un error; al deshacer (volver a un vacío de
+        // antes), ese campo no se toca.
+        let vacio_no_admitido = |k: &str, v: &str| {
+            v.trim().is_empty()
+                && f.parametro(k)
+                    .is_some_and(|p| p.vacio && !p.vacio_en(&modelo))
+        };
+        if !explicito
+            && let Some(k) = valores
+                .iter()
+                .find(|(k, v)| vacio_no_admitido(k, v))
+                .map(|(k, _)| k)
+        {
+            return Err(CambioError::Invalida(
+                Motivo::new(VACIO_NO_ADMITIDO)
+                    .con("campo", k)
+                    .con("modelo", &modelo),
+            ));
+        }
+        valores.retain(|k, v| {
+            f.parametro(k)
+                .is_none_or(|p| p.nombre_en(&modelo).is_some())
+                && !vacio_no_admitido(k, v)
+        });
         if let Some(l) = &f.lista
             && op != Operacion::Accion
             && f.parametro(&l.id_param).is_some()
         {
             let id = req.instancia.as_deref().unwrap_or("-1");
             if valores.get(&l.id_param).is_some_and(|v| v != id) {
-                return Err(CambioError::Invalida(format!(
-                    "{} no coincide con la instancia",
-                    l.id_param
-                )));
+                return Err(CambioError::Invalida(
+                    Motivo::new(ID_NO_COINCIDE).tecnico(l.id_param.clone()),
+                ));
             }
             valores.insert(l.id_param.clone(), id.to_owned());
         }
         let lectura = lectura_de(f, &valores, req.instancia.as_deref())?;
         let actual = match op {
             Operacion::Crear | Operacion::Accion => BTreeMap::new(),
-            Operacion::Editar | Operacion::Borrar => self.leer(&lectura).await.map_err(|e| {
-                CambioError::Router(format!("no se puede leer el estado actual: {e}"))
-            })?,
+            Operacion::Editar | Operacion::Borrar => self
+                .leer(&lectura)
+                .await
+                .map_err(|e| CambioError::router(&e))?,
         };
         if let Some(k) = identidad_cambiada(&req.identidad, &actual) {
-            return Err(CambioError::InstanciaCambiada(format!(
-                "la instancia {} ya no es la misma que al preparar el cambio ({k} es otro): \
-                 no se escribe, para no tocar otra",
-                req.instancia.as_deref().unwrap_or("-")
-            )));
+            return Err(CambioError::InstanciaCambiada(
+                Motivo::new(INSTANCIA_CAMBIADA)
+                    .con("instancia", req.instancia.as_deref().unwrap_or("-"))
+                    .tecnico(k),
+            ));
         }
         // Activar una condición sin valor deja sin IP nueva a todos.
         if !explicito {
@@ -110,15 +138,14 @@ impl ChangeManager {
                 "el router da vacíos o tapados unos secretos que la escritura reenviaría: \
                  no se escribe"
             );
-            return Err(CambioError::Bloqueada(BLOQUEO_SECRETO_TAPADO.into()));
+            return Err(CambioError::Bloqueada(Motivo::new(BLOQUEO_SECRETO_TAPADO)));
         }
         if op == Operacion::Editar
             && let Some(c) = campos.iter().find(|c| !c.leido)
         {
-            return Err(CambioError::Invalida(format!(
-                "no se puede leer el valor actual de {}; sin valor anterior no se podría deshacer",
-                c.nombre
-            )));
+            return Err(CambioError::Invalida(
+                Motivo::new(SIN_VALOR_ANTERIOR).tecnico(c.nombre.clone()),
+            ));
         }
         // Lo que viene del router (reversión/deshacer) no se valida: puede
         // estar fuera de las opciones que conoce el catálogo.
@@ -133,9 +160,7 @@ impl ChangeManager {
             return Err(CambioError::SinCambios);
         }
         if payload.iter().any(|(_, v)| v == MASCARA) {
-            return Err(CambioError::Invalida(
-                "un valor enmascarado no se puede escribir en el router".into(),
-            ));
+            return Err(CambioError::Invalida(Motivo::new(VALOR_ENMASCARADO)));
         }
         Ok(Plan {
             funcion: f.clone(),
@@ -186,7 +211,13 @@ impl ChangeManager {
                         c.call_por_id(funcion, &p, &b.posicion, &ident).await?
                     }
                 };
-                Ok(elementos(&n).into_iter().next().unwrap_or_default())
+                let mut leidos = elementos(&n).into_iter().next().unwrap_or_default();
+                // Con los nombres del catálogo, los dé como los dé el
+                // modelo del router.
+                self.state
+                    .catalogo
+                    .con_nombres_del_catalogo(funcion, &mut leidos);
+                Ok(leidos)
             }
             Lectura::Pagina(page) => {
                 let mut vars = page_vars(&c.basic_page(page).await?);
@@ -194,7 +225,7 @@ impl ChangeManager {
                 Ok(vars)
             }
             // Una lista sin instancia que leer sola: se lista.
-            Lectura::Ninguna | Lectura::Usuarios | Lectura::Cortafuegos => Ok(BTreeMap::new()),
+            Lectura::Ninguna | Lectura::Cortafuegos => Ok(BTreeMap::new()),
         }
     }
 
@@ -203,14 +234,6 @@ impl ChangeManager {
         &self,
         l: &Lectura,
     ) -> Result<Vec<BTreeMap<String, String>>, hgu::Error> {
-        if *l == Lectura::Usuarios {
-            let n = self
-                .state
-                .hgu
-                .call(especiales::LECTURA_USUARIOS, &[])
-                .await?;
-            return Ok(especiales::usuarios_de(&n));
-        }
         if *l == Lectura::Cortafuegos {
             let filtros = hgu::cortafuegos::leer(&self.state.hgu).await?;
             return Ok(especiales::filas_del_cortafuegos(&filtros)
@@ -239,23 +262,36 @@ impl ChangeManager {
         Ok(n.children
             .iter()
             .filter(|c| !c.children.is_empty())
-            .map(hojas)
+            .map(|c| {
+                let mut leidos = hojas(c);
+                self.state
+                    .catalogo
+                    .con_nombres_del_catalogo(funcion, &mut leidos);
+                leidos
+            })
             .collect())
     }
 
     /// Zona del router en minutos (UTC menos la hora local), de su resumen.
     async fn zona_del_router(&self) -> Result<i64, CambioError> {
         use especiales::hora_local::{RESUMEN, ZONA};
-        let n = self.state.hgu.call(RESUMEN, &[]).await.map_err(|e| {
-            CambioError::Router(format!("no se puede leer la zona del router: {e}"))
-        })?;
+        let n = self
+            .state
+            .hgu
+            .call(RESUMEN, &[])
+            .await
+            .map_err(|e| CambioError::router(&e))?;
         fn buscar_zona(n: &hgu::xml::XmlNode) -> Option<&str> {
             n.text_of(ZONA)
                 .or_else(|| n.children.iter().find_map(buscar_zona))
         }
         buscar_zona(&n)
             .and_then(|z| z.trim().parse().ok())
-            .ok_or_else(|| CambioError::Router(format!("{RESUMEN} no da {ZONA}")))
+            .ok_or_else(|| {
+                CambioError::Router(
+                    Motivo::new(motivo::ROUTER_INESPERADA).tecnico(format!("{RESUMEN}: {ZONA}?")),
+                )
+            })
     }
 
     /// Envía la carga del plan (las claves de la UI básica, ofuscadas con
@@ -263,10 +299,9 @@ impl ChangeManager {
     pub(super) async fn enviar(&self, plan: &Plan) -> Result<(), hgu::Error> {
         let f = &plan.funcion;
         let pagina = f.pagina.as_deref().unwrap_or_default();
-        // Borrar una instancia especial es otra escritura (un usuario:
-        // `cbDeleteUser` con su nombre; una regla del cortafuegos, la baja
-        // de la UI básica con `item=<FID>|<RID>`, y un filtro vacío, con
-        // `item=<FID>`, desde su lista).
+        // Borrar una instancia especial es otra escritura (una regla del
+        // cortafuegos, la baja de la UI básica con `item=<FID>|<RID>`, y un
+        // filtro vacío, con `item=<FID>`, desde su lista).
         if plan.operacion == Operacion::Borrar
             && let Some(e) = Especial::de(f)
         {
@@ -276,18 +311,12 @@ impl ChangeManager {
                 .iter()
                 .map(|(k, v)| (k.as_str(), v.as_str()))
                 .collect();
-            let c = &self.state.hgu;
-            return match e {
-                Especial::Cortafuegos | Especial::FiltroCortafuegos => c
-                    .basic_write(hgu::cortafuegos::PAGINA_LISTA, funcion, &p)
-                    .await
-                    .map(drop),
-                Especial::Usuarios => c
-                    .write(pagina, funcion, &p)
-                    .await
-                    .map(drop)
-                    .map_err(super::especiales::sin_texto_del_router),
-            };
+            return self
+                .state
+                .hgu
+                .basic_write(hgu::cortafuegos::PAGINA_LISTA, funcion, &p)
+                .await
+                .map(drop);
         }
         let basica = !f.name.starts_with("cb");
         let m = &self.state.mascara;
@@ -302,19 +331,18 @@ impl ChangeManager {
                 }
             })
             .collect();
+        // La carga se planifica con los nombres del catálogo y viaja como
+        // la manda la web del modelo del router (`en` y `solo_en`).
+        let params = f.carga_para(&self.state.catalogo.modelo(), params);
         let p: Vec<(&str, &str)> = params
             .iter()
             .map(|(k, v)| (k.as_str(), v.as_str()))
             .collect();
         let c = &self.state.hgu;
-        let r = if basica {
+        if basica {
             c.basic_write(pagina, f.cgi(), &p).await.map(drop)
         } else {
             c.write(pagina, f.cgi(), &p).await.map(drop)
-        };
-        match Especial::de(f) {
-            Some(Especial::Usuarios) => r.map_err(super::especiales::sin_texto_del_router),
-            _ => r,
         }
     }
 
@@ -328,20 +356,22 @@ impl ChangeManager {
     }
 
     async fn comprobar_en_el_router(&self, plan: &Plan, lado: Lado) -> Comprobacion {
-        if plan.lectura == Lectura::Usuarios {
-            return self.comprobar_usuarios(plan, lado).await;
-        }
         if plan.lectura == Lectura::Cortafuegos {
             return self.comprobar_cortafuegos(plan, lado).await;
         }
         let f = &plan.funcion;
-        let no_leido =
-            |e: hgu::Error| Comprobacion::SinLectura(format!("no se puede releer el estado: {e}"));
+        let no_leido = |e: hgu::Error| Comprobacion::SinLectura(Motivo::de_router(&e));
         match (plan.operacion, &plan.lectura) {
             (Operacion::Accion, _) => Comprobacion::Coincide(None),
             (_, Lectura::Ninguna) => Comprobacion::Limitada,
             (Operacion::Editar, l) => match self.leer(l).await {
-                Ok(actual) => comparar(f, &plan.campos, &actual, lado),
+                Ok(actual) => match comparar(f, &plan.campos, &actual, lado) {
+                    Comprobacion::Coincide(id) => match no_aplicada(f, &actual, lado) {
+                        Some(m) => Comprobacion::Difiere(vec![m]),
+                        None => Comprobacion::Coincide(id),
+                    },
+                    c => c,
+                },
                 Err(e) => no_leido(e),
             },
             (Operacion::Crear, l @ Lectura::Xml { .. }) => {
@@ -371,28 +401,26 @@ impl ChangeManager {
                         _ => lista.iter().filter(|e| con_valores(e)).collect(),
                     };
                 match (lado, candidatas.as_slice()) {
-                    (Lado::Nuevo, []) => {
-                        Comprobacion::Difiere(vec!["no aparece la instancia nueva".into()])
+                    (Lado::Nuevo, []) => Comprobacion::Difiere(vec![Motivo::new(NUEVA_NO_APARECE)]),
+                    (Lado::Nuevo, [e]) if con_valores(e) => match no_aplicada(f, e, lado) {
+                        Some(m) => Comprobacion::Difiere(vec![m]),
+                        None => Comprobacion::Coincide(
+                            plan.instancia.is_none().then(|| id_de(e)).flatten(),
+                        ),
+                    },
+                    (Lado::Nuevo, [_]) => {
+                        Comprobacion::Difiere(vec![Motivo::new(NUEVA_SIN_VALORES)])
                     }
-                    (Lado::Nuevo, [e]) if con_valores(e) => {
-                        Comprobacion::Coincide(plan.instancia.is_none().then(|| id_de(e)).flatten())
-                    }
-                    (Lado::Nuevo, [_]) => Comprobacion::Difiere(vec![
-                        "la instancia nueva no tiene los valores escritos".into(),
-                    ]),
                     (Lado::Nuevo, varias) => {
                         let ids: Vec<String> = varias.iter().filter_map(|e| id_de(e)).collect();
-                        Comprobacion::Difiere(vec![format!(
-                            "aparecen {} instancias nuevas ({}): no se sabe cuál es la de este \
-                             cambio; no se borra nada",
-                            varias.len(),
-                            ids.join(", ")
-                        )])
+                        Comprobacion::Difiere(vec![
+                            Motivo::new(NUEVAS_VARIAS)
+                                .con("n", varias.len())
+                                .tecnico(ids.join(", ")),
+                        ])
                     }
                     (Lado::Anterior, []) => Comprobacion::Coincide(None),
-                    (Lado::Anterior, _) => {
-                        Comprobacion::Difiere(vec!["la instancia nueva existe".into()])
-                    }
+                    (Lado::Anterior, _) => Comprobacion::Difiere(vec![Motivo::new(NUEVA_EXISTE)]),
                 }
             }
             (Operacion::Crear, _) => Comprobacion::Limitada,
@@ -409,15 +437,29 @@ impl ChangeManager {
                 match (lado, existe) {
                     (Lado::Nuevo, false) | (Lado::Anterior, true) => Comprobacion::Coincide(None),
                     (Lado::Nuevo, true) => {
-                        Comprobacion::Difiere(vec!["la instancia sigue existiendo".into()])
+                        Comprobacion::Difiere(vec![Motivo::new(SIGUE_EXISTIENDO)])
                     }
                     (Lado::Anterior, false) => {
-                        Comprobacion::Difiere(vec!["la instancia ya no existe".into()])
+                        Comprobacion::Difiere(vec![Motivo::new(YA_NO_EXISTE)])
                     }
                 }
             }
         }
     }
+}
+
+/// Una regla de puertos activada (`adm_state` 1) que el router guarda pero
+/// no aplica (`opr_status` distinto de 1: sin interfaz de internet, por
+/// ejemplo) no está hecha: el puerto no se abre. Solo al comprobar el lado
+/// nuevo y si la lectura trae `opr_status`; el motivo, o `None`.
+fn no_aplicada(f: &Funcion, e: &BTreeMap<String, String>, lado: Lado) -> Option<Motivo> {
+    if lado != Lado::Nuevo || f.name != "cbSetNatPortMapping" {
+        return None;
+    }
+    let activa = buscar(e, "adm_state").is_some_and(|v| v.trim() == "1");
+    let estado = buscar(e, "opr_status")?.trim();
+    (activa && estado != "1")
+        .then(|| Motivo::new(REGLA_NO_APLICADA).tecnico(format!("opr_status {estado}")))
 }
 
 /// Primer elemento de `identidad` que la instancia leída (`actual`) ya no
@@ -442,16 +484,22 @@ pub(super) fn identidad_cambiada<'a>(
 pub(super) fn guardas(f: &Funcion, exento: bool) -> Result<&Funcion, CambioError> {
     let nombre = &f.name;
     if let Some(m) = f.bloqueada.as_ref().filter(|_| !exento) {
-        return Err(CambioError::Bloqueada(m.clone()));
+        return Err(CambioError::Bloqueada(
+            Motivo::new(BLOQUEADA_CATALOGO).tecnico(m.clone()),
+        ));
     }
     if f.tipo == Tipo::Lectura {
-        return Err(CambioError::Invalida(format!("{nombre} es una lectura")));
+        return Err(CambioError::Invalida(
+            Motivo::new(ES_LECTURA).tecnico(nombre.clone()),
+        ));
     }
     if f.pagina.is_none() {
-        return Err(CambioError::Invalida(format!("{nombre}: sin página")));
+        return Err(CambioError::Invalida(
+            Motivo::new(SIN_PAGINA).tecnico(nombre.clone()),
+        ));
     }
     if CAMBIAN_IP_LAN.contains(&f.name.as_str()) {
-        return Err(CambioError::Bloqueada(BLOQUEO_IP_LAN.into()));
+        return Err(CambioError::Bloqueada(Motivo::new(BLOQUEO_IP_LAN)));
     }
     let basica = f.origen == catalogo::Origen::Basica || !f.name.starts_with("cb");
     if basica
@@ -459,10 +507,31 @@ pub(super) fn guardas(f: &Funcion, exento: bool) -> Result<&Funcion, CambioError
             .iter()
             .any(|p| p.tipo == catalogo::TipoParam::Secret)
     {
-        return Err(CambioError::Bloqueada(BLOQUEO_SECRETOS_BASICA.into()));
+        return Err(CambioError::Bloqueada(Motivo::new(BLOQUEO_SECRETOS_BASICA)));
     }
     Ok(f)
 }
+
+// Motivos de este módulo (claves i18n).
+const FUNCION_DESCONOCIDA: &str = "motivo-funcion-desconocida";
+const PARAMETRO_DESCONOCIDO: &str = "motivo-parametro-desconocido";
+const NO_SE_BORRA: &str = "motivo-no-se-borra";
+const VACIO_NO_ADMITIDO: &str = "motivo-vacio-no-admitido";
+const ID_NO_COINCIDE: &str = "motivo-id-no-coincide";
+const INSTANCIA_CAMBIADA: &str = "motivo-instancia-cambiada";
+const SIN_VALOR_ANTERIOR: &str = "motivo-sin-valor-anterior";
+const VALOR_ENMASCARADO: &str = "motivo-valor-enmascarado";
+const NUEVA_NO_APARECE: &str = "motivo-nueva-no-aparece";
+const NUEVA_SIN_VALORES: &str = "motivo-nueva-sin-valores";
+const NUEVAS_VARIAS: &str = "motivo-nuevas-varias";
+const NUEVA_EXISTE: &str = "motivo-nueva-existe";
+const SIGUE_EXISTIENDO: &str = "motivo-sigue-existiendo";
+const YA_NO_EXISTE: &str = "motivo-ya-no-existe";
+const REGLA_NO_APLICADA: &str = "motivo-regla-no-aplicada";
+/// La función está bloqueada en el catálogo (su motivo, en lo técnico).
+pub(crate) const BLOQUEADA_CATALOGO: &str = "motivo-bloqueada-catalogo";
+const ES_LECTURA: &str = "motivo-es-lectura";
+const SIN_PAGINA: &str = "motivo-sin-pagina";
 
 #[cfg(test)]
 mod tests_identidad;

@@ -71,6 +71,19 @@ tipo = "booleano"
 recomendado = "true"
 respaldo = "criterio"
 
+# Si el router aplica la regla (`opr_status`): 1 sí. Una regla activada sin
+# interfaz de internet (`ip_intf_id` -1, como las que creaba antes el
+# panel) queda en 3: guardada, pero sin reenviar nada.
+[[ajuste.campo]]
+id = "en_marcha"
+lee = "opr_status"
+tipo = "opcion"
+solo_lectura = "ajuste-puertos-reglas-en_marcha-motivo"
+opciones = [
+  { valor = "1", clave = "aplicada" },
+  { valor = "3", clave = "no_aplicada" },
+]
+
 [[ajuste]]
 id = "puertos.upnp"
 tema = "puertos"
@@ -158,8 +171,8 @@ escribe = { funcion = "cbSetNatConfig.loopback", parametro = "adm_state" }
 lee = "adm_state"
 tipo = "booleano"
 
-# Encima de la lista de reglas, una tarjeta por ajuste que no es lista
-# (spec §4.2); las reglas son los elementos de la lista.
+# Encima de la lista de reglas, una tarjeta por ajuste que no es lista; las
+# reglas son los elementos de la lista.
 [[elemento]]
 id = "upnp"
 tema = "puertos"
@@ -191,7 +204,7 @@ ajustes = ["puertos.alg"]
 icono = "puerta"
 datos = ["puertos.alg.ftp", "puertos.alg.sip", "puertos.alg.pptp", "puertos.alg.h323"]
 
-# Acciones sobre las reglas marcadas (spec §5.5).
+# Acciones sobre las reglas marcadas.
 [[accion]]
 id = "activar_regla"
 tema = "puertos"

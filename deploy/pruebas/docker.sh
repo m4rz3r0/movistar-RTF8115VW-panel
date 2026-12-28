@@ -9,8 +9,8 @@
 # 3. comprueba que existe /data/instalar.token en el contenedor del panel;
 # 4. una petición directa al panel desde la puerta de enlace de la red de
 #    Compose (no es el proxy de confianza), aunque diga en X-Forwarded-For
-#    venir de la red local, no puede crear el administrador; a través de
-#    el proxy tampoco sin el token;
+#    venir de la red local, no puede crear el administrador; a través del
+#    proxy tampoco sin el token;
 # 5. down -v, solo de ese proyecto (también si algo falla).
 #
 # Las imágenes que compila (<proyecto>_panel y <proyecto>_router-sim) se
@@ -141,7 +141,7 @@ else
 	# el token.)
 	if [ -n "$SIN_ROOT" ]; then RED="podman unshare --rootless-netns"; fi
 	directo=$(crear_admin "$TMP/directo" -H 'X-Forwarded-For: 10.255.0.1' \
-		"http://$ip:3000/api/crear_admin")
+		"http://$ip:3000/api/setup_create_admin")
 	RED=
 	[ "$directo" = 403 ] || fallo "petición directa desde la puerta de enlace: $directo, no 403"
 	grep -q 'red local' "$TMP/directo" 2>/dev/null ||
@@ -149,7 +149,7 @@ else
 fi
 # A través del proxy, desde la red local (o PROXY_REDES_EXTRA): sin token, no.
 via_proxy=$(crear_admin "$TMP/via-proxy" --resolve "$DOMINIO:$PUERTO:127.0.0.1" -k \
-	-H "Origin: https://$DOMINIO:$PUERTO" "https://$DOMINIO:$PUERTO/api/crear_admin")
+	-H "Origin: https://$DOMINIO:$PUERTO" "https://$DOMINIO:$PUERTO/api/setup_create_admin")
 [ "$via_proxy" = 403 ] || fallo "a través del proxy sin token: $via_proxy, no 403"
 if [ -n "$SIN_ROOT" ] && ! grep -q 'Token de instalación no válido' "$TMP/via-proxy"; then
 	fallo "a través del proxy sin token, el 403 no es por el token"

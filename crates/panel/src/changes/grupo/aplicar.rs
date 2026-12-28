@@ -22,19 +22,17 @@ impl ChangeManager {
         deshace: Option<i64>,
     ) -> Result<PreparadoGrupo, CambioError> {
         if crate::instancia::solo_lectura(&self.state.db).await {
-            return Err(CambioError::Bloqueada(BLOQUEO_SOLO_LECTURA.into()));
+            return Err(CambioError::Bloqueada(Motivo::new(BLOQUEO_SOLO_LECTURA)));
         }
         if g.pasos.is_empty() {
-            return Err(CambioError::Invalida("el cambio no tiene pasos".into()));
+            return Err(CambioError::Invalida(Motivo::new(SIN_PASOS)));
         }
         if g.pasos.len() > 1 {
             for p in &g.pasos {
                 if self.funcion_escribible_para(&p.req)?.tipo == Tipo::Accion {
-                    return Err(CambioError::Invalida(format!(
-                        "{}: una acción solo puede ir sola (no se podría revertir si falla otro \
-                         paso)",
-                        p.req.funcion
-                    )));
+                    return Err(CambioError::Invalida(
+                        Motivo::new(ACCION_SOLA).tecnico(p.req.funcion.clone()),
+                    ));
                 }
             }
         }
@@ -155,9 +153,7 @@ impl ChangeManager {
             .await
             .is_err()
         {
-            return Err(CambioError::Router(
-                "el gestor aún está retomando cambios pendientes; inténtalo de nuevo".into(),
-            ));
+            return Err(CambioError::Router(Motivo::new(RETOMANDO)));
         }
         // El hueco o, con otro cambio en curso, un sitio en la cola.
         let entrada = self.entrar()?;
@@ -179,20 +175,15 @@ impl ChangeManager {
         };
         let (tx, rx) = oneshot::channel();
         self.lanzar(reserva, turno, Some(tx));
-        rx.await.unwrap_or_else(|_| {
-            Err(CambioError::Router(
-                "la aplicación del cambio se interrumpió".into(),
-            ))
-        })
+        rx.await
+            .unwrap_or_else(|_| Err(CambioError::Router(Motivo::new(INTERRUMPIDA))))
     }
 
     /// Pausa el sondeo (como mucho `pausa_max`).
     async fn pausar(&self) -> Result<PauseGuard, CambioError> {
         tokio::time::timeout(self.tiempos.pausa_max, self.state.poller.pause())
             .await
-            .map_err(|_| {
-                CambioError::Router("el sondeo no se detuvo a tiempo; no se ha escrito nada".into())
-            })
+            .map_err(|_| CambioError::Router(Motivo::new(SONDEO_OCUPADO)))
     }
 
     /// Escribe y verifica los pasos en orden (con el sondeo en pausa).
@@ -247,8 +238,7 @@ impl ChangeManager {
             }
         }
         let c = &self.state.hgu;
-        let no_responde =
-            |e: hgu::Error| CambioError::Router(format!("el router no responde: {e}"));
+        let no_responde = |e: hgu::Error| CambioError::router(&e);
         let base = if plan0.funcion.name == REBOOT {
             Base::Uptime(read::summary(c).await.map_err(no_responde)?.uptime_s)
         } else {
@@ -285,13 +275,15 @@ impl ChangeManager {
                 fila,
             })
             .await
-            .map_err(|e| CambioError::Router(format!("no se puede guardar el cambio: {e}")))?;
+            .map_err(|e| {
+                CambioError::Router(Motivo::new(motivo::INTERNO).tecnico(e.to_string()))
+            })?;
         reserva.fijar(id);
         tracing::info!(
             cambio = id,
             pasos = n,
             funcion = %crate::changes::especiales::funcion_enviada(&plan0),
-            instancia = crate::changes::especiales::instancia_en_registro(&plan0),
+            instancia = plan0.instancia.as_deref().unwrap_or("-"),
             usuario,
             diff = %resumen(&plan0.campos),
             "cambio aplicándose"
@@ -407,21 +399,22 @@ impl ChangeManager {
             Err(e) => return Err(FalloPaso::no_aplicado(e)),
         };
         if plan.operacion == Operacion::Crear && matches!(plan.lectura, Lectura::Xml { .. }) {
-            let ids = self.ids_de_la_lista(&plan).await.map_err(|e| {
-                FalloPaso::no_aplicado(CambioError::Router(format!("el router no responde: {e}")))
-            })?;
+            let ids = self
+                .ids_de_la_lista(&plan)
+                .await
+                .map_err(|e| FalloPaso::no_aplicado(CambioError::router(&e)))?;
             plan.ids_antes = Some(ids);
         }
         self.guardar_paso(id, i, &plan).await.map_err(|e| {
-            FalloPaso::no_aplicado(CambioError::Router(format!(
-                "no se puede guardar el paso: {e}"
-            )))
+            FalloPaso::no_aplicado(CambioError::Router(
+                Motivo::new(motivo::INTERNO).tecnico(e.to_string()),
+            ))
         })?;
         tracing::info!(
             cambio = id,
             paso = i + 1,
             funcion = %crate::changes::especiales::funcion_enviada(&plan),
-            instancia = crate::changes::especiales::instancia_en_registro(&plan),
+            instancia = plan.instancia.as_deref().unwrap_or("-"),
             diff = %resumen(&plan.campos),
             "paso aplicándose"
         );
@@ -443,10 +436,11 @@ impl ChangeManager {
             Ok(()) => self.releer_tras_escribir(plan, pausa).await,
             // El router rechazó la escritura: no se aplicó nada.
             Err(e @ hgu::Error::CallFailed { .. }) => {
-                return Err(FalloPaso::no_aplicado(CambioError::Router(e.to_string())));
+                return Err(FalloPaso::no_aplicado(CambioError::router(&e)));
             }
             Err(e) if plan.funcion.name == REBOOT => {
-                nota = Some(Nota::clave(nota::REINICIO_SIN_RESPUESTA).tecnico(e.to_string()));
+                nota =
+                    Some(Nota::clave(nota::REINICIO_SIN_RESPUESTA).tecnico(Motivo::tecnico_de(&e)));
                 self.comprobar(plan, Lado::Nuevo).await
             }
             // Sin respuesta (tiempo agotado, conexión cortada, respuesta
@@ -457,20 +451,22 @@ impl ChangeManager {
                     c
                 }
                 SinRespuesta::Fallido(e) => {
-                    return Err(FalloPaso::no_aplicado(CambioError::Router(e)));
+                    return Err(FalloPaso::no_aplicado(CambioError::Router(
+                        Motivo::de_nota(e),
+                    )));
                 }
                 // En un grupo, lo que pudo crearse se intenta revertir: si no
                 // se sabe qué instancia es, el grupo no puede darse por
                 // revertido entero.
                 SinRespuesta::CreacionIncierta(e) => {
                     return Err(FalloPaso {
-                        error: CambioError::Router(e),
+                        error: CambioError::Router(Motivo::de_nota(e)),
                         revertir: multi,
                     });
                 }
                 SinRespuesta::OtrosValores(e) => {
                     return Err(FalloPaso {
-                        error: CambioError::Router(e),
+                        error: CambioError::Router(Motivo::de_nota(e)),
                         revertir: true,
                     });
                 }
@@ -501,3 +497,10 @@ impl ChangeManager {
         Ok((nota, confirmado))
     }
 }
+
+// Motivos de la aplicación de un grupo (claves i18n).
+const SIN_PASOS: &str = "motivo-sin-pasos";
+const ACCION_SOLA: &str = "motivo-accion-sola";
+const RETOMANDO: &str = "motivo-retomando";
+pub(in crate::changes) const INTERRUMPIDA: &str = "motivo-interrumpida";
+const SONDEO_OCUPADO: &str = "motivo-sondeo-ocupado";

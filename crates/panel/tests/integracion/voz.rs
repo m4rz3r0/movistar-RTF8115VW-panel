@@ -153,7 +153,7 @@ async fn apagar_voz_recomendado_con_aviso() {
 
     let (status, body) = llamar(
         &p,
-        "preparar_accion",
+        "prepare_action",
         json!({ "tema": "telefono", "accion": "apagar_voz", "elementos": ["servidores"] }),
         Some(&cookie),
     )
@@ -164,7 +164,7 @@ async fn apagar_voz_recomendado_con_aviso() {
     // El botón de la recomendación prepara el ajuste: mismo aviso.
     let (status, body) = llamar(
         &p,
-        "preparar_ajuste",
+        "prepare_setting",
         json!({ "p": { "ajuste": "telefono.sip_oculto", "instancia": null, "borrar": false,
                        "valores": { "activo": "false" } } }),
         Some(&cookie),
@@ -175,7 +175,7 @@ async fn apagar_voz_recomendado_con_aviso() {
     assert_eq!(b["efecto"], "efecto-telefono_corte", "{b}");
     let id = aplicar_ajuste(&p, &cookie, &g).await;
     assert_eq!(sip_encendido(&p).await, "0");
-    let inverso = ok(&p, "deshacer_ajuste", json!({ "cambio": id }), &cookie).await;
+    let inverso = ok(&p, "undo_setting", json!({ "cambio": id }), &cookie).await;
     aplicar_ajuste(&p, &cookie, &inverso).await;
     assert_eq!(sip_encendido(&p).await, "1");
 }

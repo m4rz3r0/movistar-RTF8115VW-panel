@@ -387,8 +387,6 @@ fn display_sin_valor() {
     }
 }
 
-// --- Ronda de correcciones 1 ------------------------------------------------
-
 /// IPv6 global sintética (no de documentación).
 fn v6_global() -> String {
     format!("{}:{}:1:2::3", "2a01", "4f8")
@@ -482,8 +480,6 @@ fn ruta_no_desactiva_reglas_de_seguridad() {
     assert!(Permitidos::leer("ruta docs/** ipv4 — ejemplos").is_ok());
 }
 
-// --- Ronda de correcciones 2 ------------------------------------------------
-
 #[test]
 fn mac_tras_palabra_hexadecimal() {
     for forma in [
@@ -525,8 +521,6 @@ fn gpon_sin_falso_positivo_de_fecha() {
     let serie = format!("{}{}", "HWTC", "12345678");
     assert_eq!(reglas("a", &serie), [Regla::Identificador]);
 }
-
-// --- Ronda de correcciones 3 ------------------------------------------------
 
 #[test]
 fn mac_permitida_no_tapa_una_real_que_la_solapa() {

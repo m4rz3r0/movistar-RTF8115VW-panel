@@ -1,4 +1,6 @@
-//! Conexión a internet en el detalle de su elemento: un bloque por conexión, la de internet primero, la fibra y «Cómo pasar a monopuesto» ([`Conexion`]).
+//! Conexión a internet en el detalle de su elemento ([`Conexion`]): un
+//! bloque por conexión, la de internet primero, la fibra y «Cómo pasar a
+//! monopuesto».
 //!
 //! Todo es de solo lectura. El servidor ya pone primero la conexión de
 //! internet y marca las demás con su nota («del operador», o «sin

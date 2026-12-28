@@ -218,7 +218,7 @@ impl Trazo {
     }
 }
 
-/// Geometría completa de un gráfico temporal a un tamaño dado.
+/// Geometría de un gráfico temporal a un tamaño dado.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Geometria {
     pub ancho: f64,

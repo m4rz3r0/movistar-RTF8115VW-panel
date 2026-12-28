@@ -74,8 +74,9 @@ impl ChangeManager {
     /// está arriba.
     async fn salud(&self, wan: bool) -> Result<(), Nota> {
         let c = &self.state.hgu;
-        let no_responde =
-            |e: hgu::Error| Nota::clave(nota::ERROR_ROUTER_NO_RESPONDE).tecnico(e.to_string());
+        let no_responde = |e: hgu::Error| {
+            Nota::clave(nota::ERROR_ROUTER_NO_RESPONDE).tecnico(Motivo::tecnico_de(&e))
+        };
         read::summary(c).await.map_err(no_responde)?;
         if !wan {
             return Ok(());
@@ -83,8 +84,8 @@ impl ChangeManager {
         let (vigilada, arriba) = self.state.wan_vigilada().await.map_err(no_responde)?;
         if !arriba {
             let detalle = match vigilada {
-                Some(n) => format!("la WAN ({n}) está caída"),
-                None => "la WAN está caída (ninguna conexión de datos arriba)".to_owned(),
+                Some(n) => format!("WAN {n}: down"),
+                None => "WAN: down".to_owned(),
             };
             return Err(Nota::clave(nota::ERROR_INTERNET_CAIDA).tecnico(detalle));
         }
@@ -123,8 +124,14 @@ impl ChangeManager {
         enviado: &mut Option<Plan>,
     ) -> Result<(), FalloReversion> {
         use FalloReversion::{Definitivo, Reintentar};
-        let no_verificada =
-            |v: Vec<String>| Definitivo(format!("reversión no verificada: {}", v.join("; ")));
+        let no_verificada = |v: Vec<Motivo>| {
+            let otra = Nota::juntar(v.iter().map(Motivo::nota));
+            let n = Nota::clave(REVERSION_NO_VERIFICADA);
+            Definitivo(Motivo::de_nota(match otra {
+                Some(o) => n.y(o),
+                None => n,
+            }))
+        };
         // El sondeo se pausa si se puede; si no, se revierte igualmente (las
         // peticiones al router van serializadas de todos modos).
         let _pausa = tokio::time::timeout(self.tiempos.pausa_max, self.state.poller.pause())
@@ -153,13 +160,13 @@ impl ChangeManager {
                 };
             }
             Err(CambioError::Router(e)) => return Err(Reintentar(e)),
-            Err(e) => return Err(Definitivo(e.to_string())),
+            Err(e) => return Err(Definitivo(e.motivo())),
         };
         let mut plan = plan;
         if plan.operacion == Operacion::Crear && matches!(plan.lectura, Lectura::Xml { .. }) {
             match self.ids_de_la_lista(&plan).await {
                 Ok(ids) => plan.ids_antes = Some(ids),
-                Err(e) => return Err(Reintentar(e.to_string())),
+                Err(e) => return Err(Reintentar(Motivo::de_router(&e))),
             }
         }
         // Desde aquí la escritura puede haber llegado aunque falle la respuesta.
@@ -168,9 +175,11 @@ impl ChangeManager {
             Ok(()) => {}
             // El router rechazó los valores: reintentar no cambiaría nada.
             Err(e @ hgu::Error::CallFailed { .. }) => {
-                return Err(Definitivo(format!("el router rechazó la reversión: {e}")));
+                return Err(Definitivo(
+                    Motivo::new(REVERSION_RECHAZADA).tecnico(Motivo::tecnico_de(&e)),
+                ));
             }
-            Err(e) => return Err(Reintentar(e.to_string())),
+            Err(e) => return Err(Reintentar(Motivo::de_router(&e))),
         }
         match self.comprobar(&plan, Lado::Nuevo).await {
             Comprobacion::Coincide(_) | Comprobacion::Limitada => Ok(()),
@@ -179,3 +188,7 @@ impl ChangeManager {
         }
     }
 }
+
+// Motivos de la reversión (claves i18n).
+const REVERSION_NO_VERIFICADA: &str = "motivo-reversion-no-verificada";
+const REVERSION_RECHAZADA: &str = "motivo-reversion-rechazada";

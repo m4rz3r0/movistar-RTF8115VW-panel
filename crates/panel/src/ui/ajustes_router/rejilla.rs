@@ -1,6 +1,6 @@
 //! La rejilla de un tema: resumen, barra, tarjetas y el detalle bajo su fila.
 //!
-//! Cada elemento abierto tiene su dirección (`/ajustes/<tema>/<elemento>`):
+//! Cada elemento abierto tiene su dirección (`/settings/<tema>/<elemento>`):
 //! se puede compartir y «Atrás» cierra el detalle. El detalle se pinta a
 //! todo el ancho justo debajo de la fila de su tarjeta (en el móvil, a
 //! pantalla completa). Con el teclado, las flechas recorren las tarjetas,
@@ -13,17 +13,16 @@
 //! marcan y recorren igual, con su propia dirección.
 
 use super::aviso::Seguimiento;
+use super::cabecera::Lectura;
 use super::detalle::{Borradores, Detalle, sin_guardar};
 use super::lista::{Lista, es_lista, filas_de_la_pagina};
-use super::pestanas::Lectura;
 use super::piezas::enfocar;
-use super::resumen::ResumenTema;
 use super::seleccion::{BarraSeleccion, Seleccion, marcables, nombre};
 use super::sin_guardar::SinGuardar;
 use super::tarjeta::{Tarjeta, id_tarjeta};
 use crate::ajustes_router::{ElementoVista, PaginaTema, preparar_accion};
 use crate::t;
-use crate::ui::explorador::texto_error;
+use crate::ui::texto_error;
 use crate::ui::{Estado, IconoEstado};
 use leptos::{ev, prelude::*, task::spawn_local};
 use leptos_router::{NavigateOptions, hooks::use_navigate};
@@ -226,9 +225,12 @@ pub(crate) fn ContenidoRejilla(
     let ir = {
         let navegar = navegar.clone();
         move |id: Option<String>, sustituir: bool| {
-            let ruta = tema.with_value(|t| match &id {
-                Some(id) => format!("/ajustes/{t}/{id}"),
-                None => format!("/ajustes/{t}"),
+            let ruta = tema.with_value(|t| {
+                let t = ajustes::Tema::from_slug(t).unwrap_or(ajustes::Tema::Internet);
+                match &id {
+                    Some(id) => crate::ui::rutas::elemento(t, id),
+                    None => crate::ui::rutas::tema(t),
+                }
             });
             let options = NavigateOptions {
                 replace: sustituir,
@@ -340,10 +342,16 @@ pub(crate) fn ContenidoRejilla(
         // Sin escribir las IP fijas, la IP de un dispositivo no se fija.
         .filter(|a| crate::validacion_real::escribible(a))
         .map(|a| super::reservas::existentes(&a.instancias));
-    let listas = p
-        .elementos
-        .iter()
-        .filter(|e| es_lista(e))
+    let mut con_lista: Vec<&ElementoVista> = p.elementos.iter().filter(|e| es_lista(e)).collect();
+    // En Red local, las IP fijas antes que los dispositivos: quién está ya lo
+    // dice la portada.
+    con_lista.sort_by_key(|e| {
+        e.ajustes
+            .iter()
+            .any(|a| a.componente.as_deref() == Some(super::DISPOSITIVOS))
+    });
+    let listas = con_lista
+        .into_iter()
         .map(|e| {
             view! {
                 <Lista
@@ -395,7 +403,6 @@ pub(crate) fn ContenidoRejilla(
     };
     view! {
         {desconocido}
-        <ResumenTema datos=p.resumen.clone() />
         {pagina.con_seleccion().then(|| view! {
             <BarraSeleccion
                 acciones=p.acciones.clone()
@@ -404,8 +411,8 @@ pub(crate) fn ContenidoRejilla(
                 al_pulsar=accion
             />
         })}
-        <div class="rejilla-elementos" class:hay-marcadas=move || { sel.cuantas() > 0 }>{tarjetas}</div>
         {listas}
+        <div class="rejilla-elementos" class:hay-marcadas=move || { sel.cuantas() > 0 }>{tarjetas}</div>
         {move || salida.with(Option::is_some).then(|| {
             let seguir = seguir.clone();
             let descartar = descartar.clone();

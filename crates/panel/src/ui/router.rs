@@ -1,7 +1,7 @@
 //! Sección «Configuración del router» (`/router/*`): todo lo que necesita el
 //! panel para conectar con el router, cada cosa en su página (los ajustes
 //! del propio router van en «Ajustes»). La primera es «Conexión con el
-//! router» (`/router/conexion`): dirección, usuario y contraseña con los que
+//! router» (`/router/connection`): dirección, usuario y contraseña con los que
 //! entra el panel, prueba de la conexión y confirmación del firmware.
 //! `/router` lleva a ella.
 //!
@@ -11,8 +11,8 @@
 //!
 //! Junto a las credenciales, «Cambiar la contraseña del router»
 //! ([`contrasena::CambiarContrasena`]) cambia la del propio router. La
-//! contraseña guardada llega con la página (con `no-store`) y se ve con el
-//! ojo; sin tocarla, no se envía y el servidor se queda con la guardada.
+//! contraseña guardada se pide al pulsar el ojo. Si el campo queda vacío,
+//! el servidor conserva la guardada para el mismo usuario y dirección.
 //!
 //! Cambiar las credenciales o la contraseña del router, confirmar el
 //! firmware, elegir la conexión a internet y volver a detectar piden la
@@ -24,16 +24,15 @@ mod contrasena;
 pub use contrasena::ID_TARJETA as ID_CAMBIAR_CONTRASENA;
 
 use super::comun::{EstadoVisual, Insignia};
-use super::panel_ajustes::{
-    DialogoReautenticar, Reautenticacion, campo, mensajes, repetible, texto_error,
-};
+use super::panel_ajustes::{DialogoReautenticar, Reautenticacion, campo, mensajes, repetible};
 use super::secreto::Secreto;
 use crate::instalar::{ResumenRed, TipoRed};
 use crate::panel_ajustes::{
-    InfoRouter, confirmar_firmware, guardar_router, guardar_wan, leer_conexion_router,
-    probar_router, redetectar,
+    InfoRouter, confirmar_firmware, guardar_router, guardar_router_sin_comprobar, guardar_wan,
+    leer_conexion_router, probar_router, redetectar,
 };
 use crate::t;
+use crate::ui::texto_error;
 use leptos::{ev::SubmitEvent, prelude::*, task::spawn_local};
 use leptos_router::{
     NavigateOptions,
@@ -41,7 +40,7 @@ use leptos_router::{
 };
 
 /// Primera página de la sección.
-pub const RUTA_CONEXION: &str = "/router/conexion";
+pub const RUTA_CONEXION: &str = crate::ui::rutas::ROUTER_CONNECTION;
 
 /// Marco de la sección: la página de la ruta hija.
 #[component]
@@ -67,12 +66,7 @@ pub fn PaginaConexion() -> impl IntoView {
     let datos = Resource::new(|| (), |_| leer_conexion_router());
     let reauth = Reautenticacion::proveer();
     view! {
-        <header class="pagina-cabecera">
-            <div>
-                <h1>{t!("router-conexion")}</h1>
-                <p class="pagina-sub">{t!("router-conexion-sub")}</p>
-            </div>
-        </header>
+        <crate::ui::indice::Cabecera titulo=t!("router-conexion") />
         <Suspense fallback=|| view! { <p>{t!("comun-cargando")}</p> }>
             {move || Suspend::new(async move {
                 match datos.await {
@@ -82,8 +76,8 @@ pub fn PaginaConexion() -> impl IntoView {
                         // La contraseña guardada y la del campo de las
                         // credenciales: las comparte la tarjeta que cambia la
                         // del router.
-                        let guardada = RwSignal::new(c.contrasena.clone());
-                        let contrasena = RwSignal::new(c.contrasena);
+                        let guardada = RwSignal::new(String::new());
+                        let contrasena = RwSignal::new(String::new());
                         // Lo comparten el firmware (al confirmarlo) y la
                         // tarjeta que cambia la contraseña.
                         let solo_lectura = RwSignal::new(a.solo_lectura);
@@ -95,7 +89,9 @@ pub fn PaginaConexion() -> impl IntoView {
                                     contrasena
                                     guardada
                                     solo_lectura
+                                    modelo_probado=c.modelo_probado
                                     firmware=a.firmware
+                                    parcial=a.modelo_parcial
                                 >
                                     {configurado
                                         .then(|| {
@@ -104,6 +100,7 @@ pub fn PaginaConexion() -> impl IntoView {
                                                     contrasena_panel=contrasena
                                                     guardada
                                                     solo_lectura
+                                                    comprobada=c.cambio_comprobado
                                                 />
                                             }
                                         })}
@@ -130,9 +127,8 @@ pub fn PaginaConexion() -> impl IntoView {
 
 /// Credenciales del router y firmware, con `children` entre las dos (la
 /// tarjeta que cambia la contraseña del router, al lado de las
-/// credenciales). `contrasena` es el campo de la contraseña (empieza con la
-/// guardada) y `guardada`, la que tiene guardada el panel: si el campo no ha
-/// cambiado, no se envía.
+/// credenciales). El campo empieza vacío. Solo se carga la contraseña
+/// guardada si se pide expresamente y el servidor autoriza la lectura.
 #[component]
 fn Conexion(
     url: String,
@@ -140,14 +136,16 @@ fn Conexion(
     contrasena: RwSignal<String>,
     guardada: RwSignal<String>,
     solo_lectura: RwSignal<bool>,
+    modelo_probado: bool,
     firmware: Option<String>,
+    parcial: Option<crate::validacion_real::ModeloParcial>,
     children: Children,
 ) -> impl IntoView {
     let reauth = expect_context::<Reautenticacion>();
     let configurado = !url.is_empty();
     // Las guardadas (para saber qué se ha cambiado) y las del formulario.
     let url_guardada = RwSignal::new(url.clone());
-    let usuario_guardado = RwSignal::new(usuario.clone());
+
     let url = RwSignal::new(url);
     let usuario = RwSignal::new(usuario);
     let info = RwSignal::new(None::<InfoRouter>);
@@ -155,20 +153,36 @@ fn Conexion(
     let aviso = RwSignal::new(None::<String>);
     let pendiente = RwSignal::new(false);
     let error_firmware = RwSignal::new(None::<String>);
+    // Tras un intento de guardar que falla (el router bloquea el inicio de
+    // sesión, no responde…), se ofrece guardarlas sin comprobar: el panel
+    // las usará en cuanto el router le deje entrar.
+    let fallo_al_guardar = RwSignal::new(false);
     let datos = move || {
         let (u, us) = (url.get_untracked(), usuario.get_untracked());
-        let c = contrasena_a_enviar(
-            contrasena.get_untracked(),
-            &guardada.get_untracked(),
-            (&u, &us),
-            (
-                &url_guardada.get_untracked(),
-                &usuario_guardado.get_untracked(),
-            ),
-        );
+        let c = contrasena_a_enviar(contrasena.get_untracked(), &guardada.get_untracked());
         (u, us, c)
     };
 
+    let visible = RwSignal::new(false);
+    let revelar = repetible(move |yo| {
+        if !contrasena.get_untracked().is_empty() || url_guardada.get_untracked().is_empty() {
+            return;
+        }
+        error.set(None);
+        pendiente.set(true);
+        spawn_local(async move {
+            match crate::panel_ajustes::ver_contrasena_router().await {
+                Ok(valor) if contrasena.get_untracked().is_empty() => {
+                    guardada.set(valor.clone());
+                    contrasena.set(valor);
+                    visible.set(true);
+                }
+                Ok(_) => {}
+                Err(e) => reauth.tratar(&e, error, yo),
+            }
+            pendiente.set(false);
+        });
+    });
     let probar = move |_| {
         error.set(None);
         aviso.set(None);
@@ -188,7 +202,7 @@ fn Conexion(
         pendiente.set(true);
         let (u, us, c) = datos();
         spawn_local(async move {
-            match guardar_router(u.clone(), us.clone(), c.clone()).await {
+            match guardar_router(u.clone(), us, c.clone()).await {
                 Ok(i) => {
                     // Con un firmware probado se quita el solo lectura; con
                     // uno sin probar, queda como estaba (o confirmado).
@@ -200,8 +214,30 @@ fn Conexion(
                         guardada.set(c);
                     }
                     url_guardada.set(u);
-                    usuario_guardado.set(us);
+
+                    fallo_al_guardar.set(false);
                     aviso.set(Some(t!("router-guardadas")));
+                }
+                Err(e) => reauth.tratar(&e, error, yo),
+            }
+            pendiente.set(false);
+        });
+    });
+    let sin_comprobar = repetible(move |yo| {
+        error.set(None);
+        aviso.set(None);
+        pendiente.set(true);
+        let (u, us, c) = datos();
+        spawn_local(async move {
+            match guardar_router_sin_comprobar(u.clone(), us, c.clone()).await {
+                Ok(()) => {
+                    if let Some(c) = c {
+                        guardada.set(c);
+                    }
+                    url_guardada.set(u);
+
+                    fallo_al_guardar.set(false);
+                    aviso.set(Some(t!("router-guardadas-sin-comprobar")));
                 }
                 Err(e) => reauth.tratar(&e, error, yo),
             }
@@ -210,6 +246,7 @@ fn Conexion(
     });
     let enviar = move |ev: SubmitEvent| {
         ev.prevent_default();
+        fallo_al_guardar.set(true);
         guardar.run(());
     };
     let confirmar = repetible(move |yo| {
@@ -222,12 +259,15 @@ fn Conexion(
         });
     });
 
+    let confirmable = modelo_probado && firmware.is_some();
     let firmware_texto = match firmware {
         Some(f) => t!("router-firmware", firmware = f),
         None => t!("router-firmware-desconocido"),
     };
     let modo = move || {
-        if solo_lectura.get() {
+        if solo_lectura.get() && !confirmable {
+            view! { <Insignia estado=EstadoVisual::Atencion texto=t!("router-modo-solo-lectura") /> }.into_any()
+        } else if solo_lectura.get() {
             view! {
                 <Insignia estado=EstadoVisual::Atencion texto=t!("router-modo-solo-lectura") />
                 <p class="nota">{t!("router-confirmar-texto")}</p>
@@ -237,6 +277,12 @@ fn Conexion(
                         {t!("router-confirmar")}
                     </button>
                 </div>
+            }
+            .into_any()
+        } else if let Some(m) = &parcial {
+            view! {
+                <Insignia estado=EstadoVisual::Atencion texto=t!("router-modo-parcial") />
+                <p class="nota">{crate::ui::ajustes_router::texto_modelo_parcial(m)}</p>
             }
             .into_any()
         } else {
@@ -278,6 +324,9 @@ fn Conexion(
                         editable=true
                         id="panel-router-contrasena"
                         descrito="panel-router-contrasena-ayuda"
+                        pedir=revelar
+                        mostrar=visible
+                        bloqueado=pendiente
                     />
                     <span class="nota" id="panel-router-contrasena-ayuda">
                         {t!("router-contrasena-ayuda")}
@@ -298,6 +347,24 @@ fn Conexion(
                         {t!("router-guardar")}
                     </button>
                 </div>
+                {move || (fallo_al_guardar.get() && error.get().is_some()).then(|| view! {
+                    <div class="sin-comprobar">
+                        <p class="nota" id="panel-router-sin-comprobar-nota">
+                            {t!("router-sin-comprobar-nota")}
+                        </p>
+                        <div class="botones">
+                            <button
+                                class="b-sec"
+                                type="button"
+                                aria-describedby="panel-router-sin-comprobar-nota"
+                                disabled=move || pendiente.get()
+                                on:click=move |_| sin_comprobar.run(())
+                            >
+                                {t!("router-guardar-sin-comprobar")}
+                            </button>
+                        </div>
+                    </div>
+                })}
             </form>
         </section>
         {children()}
@@ -311,18 +378,10 @@ fn Conexion(
     }
 }
 
-/// La contraseña que manda la tarjeta de las credenciales: `None` (el
-/// servidor se queda con la guardada) si el campo sigue con la guardada y la
-/// dirección y el usuario son los guardados; si no, la del campo. El
-/// servidor solo usa la guardada con su dirección y su usuario.
-fn contrasena_a_enviar(
-    campo: String,
-    guardada: &str,
-    (url, usuario): (&str, &str),
-    (url_guardada, usuario_guardado): (&str, &str),
-) -> Option<String> {
-    let mismos = url == url_guardada && usuario == usuario_guardado;
-    (campo != guardada || !mismos).then_some(campo)
+/// No reenviar la contraseña revelada, ni siquiera si cambia el destino.
+/// Con otro usuario o dirección el servidor exige una contraseña explícita.
+fn contrasena_a_enviar(campo: String, guardada: &str) -> Option<String> {
+    (!campo.is_empty() && campo != guardada).then_some(campo)
 }
 
 fn nombre_tipo(t: TipoRed) -> String {
@@ -519,23 +578,9 @@ mod tests {
 
     #[test]
     fn contrasena_que_se_envia() {
-        let guardados = ("http://192.168.1.1", "1234");
-        let enviar = |campo: &str, datos| {
-            contrasena_a_enviar(campo.into(), "clave-de-prueba-1", datos, guardados)
-        };
-        // Sin tocar nada, no viaja.
-        assert_eq!(enviar("clave-de-prueba-1", guardados), None);
-        // Otra contraseña, sí.
-        assert_eq!(
-            enviar("clave-nueva-de-prueba", guardados).as_deref(),
-            Some("clave-nueva-de-prueba")
-        );
-        // Con otra dirección u otro usuario, la del campo aunque sea la misma.
-        for datos in [("http://192.0.2.1", "1234"), ("http://192.168.1.1", "otro")] {
-            assert_eq!(
-                enviar("clave-de-prueba-1", datos).as_deref(),
-                Some("clave-de-prueba-1")
-            );
-        }
+        let enviar = |campo: &str| contrasena_a_enviar(campo.into(), "clave-de-prueba-1");
+        assert_eq!(enviar(""), None);
+        assert_eq!(enviar("clave-de-prueba-1"), None);
+        assert_eq!(enviar("nueva").as_deref(), Some("nueva"));
     }
 }

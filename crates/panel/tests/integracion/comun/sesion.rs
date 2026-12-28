@@ -52,7 +52,7 @@ pub async fn sesion_de(p: &Panel) -> String {
 pub async fn reautenticar(p: &Panel, cookie: &str) {
     ok(
         p,
-        "reautenticar",
+        "reauthenticate",
         json!({ "contrasena": PANEL_PASS }),
         cookie,
     )

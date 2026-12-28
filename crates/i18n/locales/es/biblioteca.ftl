@@ -1,8 +1,7 @@
-# Biblioteca de funciones del router (ruta /explorador): la interfaz. Lo que viene
+# Biblioteca de funciones del router (ruta /explorer): la interfaz. Lo que viene
 # del catálogo (áreas, descripciones, etiquetas) no se traduce.
 biblioteca-titulo = Biblioteca
-biblioteca-inicio-texto = Las lecturas se ejecutan al abrirlas; las contraseñas y claves salen censuradas, con un ojo para verlas. Las escrituras pasan por el gestor de cambios: ves el antes y el después, el panel vigila el router tras las que pueden cortar la conexión y revierte si deja de responder.
-biblioteca-inicio-total = { $n } funciones del router, de la web básica, la avanzada y las que no enlaza ningún menú.
+biblioteca-inicio-texto = Todo lo que puede hacer el router, con los nombres que usa por dentro. Elige un área o busca. Antes de cambiar nada verás cómo está y cómo quedará.
 biblioteca-buscar = Buscar función
 biblioteca-buscar-placeholder = Nombre o descripción
 biblioteca-areas = Áreas
@@ -12,21 +11,8 @@ biblioteca-funciones = { $n ->
    *[other] { $n } funciones
 }
 biblioteca-funciones-parcial = { $n } funciones (se muestran { $mostradas })
-biblioteca-n-lecturas = { $n ->
-    [one] { $n } lectura
-   *[other] { $n } lecturas
-}
-biblioteca-n-escrituras = { $n ->
-    [one] { $n } escritura
-   *[other] { $n } escrituras
-}
-biblioteca-n-acciones = { $n ->
-    [one] { $n } acción
-   *[other] { $n } acciones
-}
 biblioteca-area-desconocida = Área desconocida
 biblioteca-elige-area = Elige un área del lateral.
-biblioteca-error-conexion = No se puede contactar con el panel; comprueba la conexión y vuelve a intentarlo.
 
 ## Etiquetas
 biblioteca-tipo-lectura = Lectura
@@ -172,7 +158,7 @@ biblioteca-error-token = El cambio preparado ha caducado o ya se usó: pulsa «R
 biblioteca-error-invalida = Petición no válida: { $detalle }. Corrige el valor y revisa de nuevo.
 biblioteca-error-no-existe-funcion = No existe la función { $nombre }
 biblioteca-error-no-existe-cambio = No existe el cambio { $id }
-biblioteca-error-pagina-accion = Esta página dispara una acción al cargarse: el panel no la carga.
+biblioteca-error-pagina-accion = Esta página hace un cambio solo con abrirla: desde aquí no se abre.
 biblioteca-error-no-lectura = { $nombre } no es una lectura.
 biblioteca-error-param-desconocido = { $funcion }: parámetro desconocido { $param }
 biblioteca-error-lectura-router = El router no ha respondido a la lectura: { $error }

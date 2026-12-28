@@ -1,9 +1,10 @@
 //! Componentes comunes del sistema visual: [`Insignia`], [`Interruptor`],
-//! [`IconoEmision`], [`Glifo`] y [`ProsContras`], y el [`EstadoVisual`] que comparten.
+//! [`IconoEmision`], [`Glifo`] y [`ProsContras`], y el [`EstadoVisual`] que
+//! comparten.
 //!
-//! Cada color tiene un único significado: verde,
-//! encendida y emite; gris, apagada; ámbar, requiere atención; rojo, errores
-//! y lo destructivo. El estado va siempre también en texto.
+//! Cada color tiene un único significado: verde, encendida y emite; gris,
+//! apagada; ámbar, requiere atención; rojo, errores y lo destructivo. El
+//! estado va siempre también en texto.
 
 mod emision;
 mod glifo;

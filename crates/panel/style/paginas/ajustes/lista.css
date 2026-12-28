@@ -1,4 +1,5 @@
-/* Lista con columnas (Puertos, reservas y dispositivos): tabla a todo el ancho, detalle a la derecha. */
+/* Lista con columnas (Puertos, reservas y dispositivos): tabla a todo el
+   ancho, detalle a la derecha. */
 /* ---------------------------------------------------------------- Lista */
 
 .lista-seccion {
@@ -6,13 +7,12 @@
   flex-direction: column;
   gap: var(--esp-3);
   min-width: 0;
-  margin-top: var(--esp-6);
 }
 
 .lista-cabecera {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-end;
+  align-items: center;
   justify-content: space-between;
   gap: var(--esp-3);
 }
@@ -22,13 +22,6 @@
   font-family: var(--fuente-titulos);
   font-size: 20px;
   font-weight: 600;
-}
-
-.lista-desc {
-  max-width: 75ch;
-  margin: var(--esp-1) 0 0;
-  color: var(--suave);
-  font-size: 13px;
 }
 
 .lista-filtro {
@@ -53,9 +46,7 @@
 .lista-tabla {
   min-width: 0;
   overflow-x: auto;
-  border: 1px solid var(--borde);
   border-radius: var(--radio-tarjeta);
-  background: var(--sup);
 }
 
 table.lista {
@@ -66,16 +57,14 @@ table.lista {
 
 .lista th,
 .lista td {
-  padding: 10px var(--esp-3);
-  border-bottom: 1px solid var(--borde);
+  padding: 12px var(--esp-3) 12px 0;
   text-align: left;
   vertical-align: middle;
 }
 
 .lista thead :is(th, td) {
-  background: var(--sup2);
-  color: var(--suave);
-  font-size: 12.5px;
+  color: var(--tenue);
+  font-size: 13px;
   font-weight: 500;
 }
 
@@ -87,7 +76,7 @@ table.lista {
   display: inline-flex;
   align-items: center;
   gap: var(--esp-1);
-  min-height: 28px;
+  min-height: 44px;
   padding: 0;
   border: 0;
   background: none;
@@ -121,8 +110,8 @@ table.lista {
   transition: background 200ms ease;
 }
 
-.lista-fila:hover {
-  background: var(--sup2);
+.lista-fila:hover .lista-nombre-texto {
+  color: var(--acento-texto);
 }
 
 .lista-fila:focus-visible {
@@ -133,7 +122,6 @@ table.lista {
 .lista-fila.marcada,
 .lista-fila.abierta {
   background: var(--sup2);
-  box-shadow: inset 3px 0 0 var(--acento);
 }
 
 /* La marca, al inicio de la fila: al pasar el ratón o con el foco en la
@@ -215,7 +203,6 @@ table.lista {
 .detalle-borrar {
   display: flex;
   padding-top: var(--esp-3);
-  border-top: 1px solid var(--borde);
 }
 
 .regla-perdida {
@@ -262,9 +249,6 @@ table.lista {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .lista-abierta :is(.lista-dato, .lista-abrir) {
-    display: revert;
-  }
 
   .lista-abierta .lista-sub {
     display: none;
@@ -279,80 +263,43 @@ table.lista {
   }
 
   table.lista,
-  .lista :is(thead, tbody, tr, th, td) {
+  .lista :is(tbody, tr, th, td) {
     display: block;
   }
 
-  /* La cabecera queda como una fila de botones para ordenar. */
-  .lista thead tr {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--esp-1) var(--esp-3);
-    padding: var(--esp-2) var(--esp-3);
-    background: var(--sup2);
-  }
-
-  .lista thead :is(th, td) {
-    width: auto;
-    padding: 0;
-    border: 0;
-    white-space: normal;
-  }
-
-  .lista thead td {
+  /* Cada fila: el nombre con lo esencial debajo, su estado y su
+     interruptor. Lo demás, al abrirla. */
+  .lista thead,
+  .lista-fila :is(.lista-dato, .lista-abrir) {
     display: none;
+  }
+
+  .lista-cuerpo:not(.lista-abierta) .lista-sub {
+    display: block;
   }
 
   .lista .lista-fila {
     display: flex;
-    flex-wrap: wrap;
     align-items: center;
-    gap: var(--esp-2) var(--esp-3);
-    padding: var(--esp-3);
-    border-bottom: 1px solid var(--borde);
-  }
-
-  .lista tbody tr:last-child {
-    border-bottom: 0;
+    gap: var(--esp-3);
+    min-height: 60px;
   }
 
   .lista-fila > :is(th, td) {
     width: auto;
     padding: 0;
-    border: 0;
   }
 
   .lista-fila .lista-nombre {
-    flex: 1 1 0;
+    flex: 1;
     min-width: 0;
+    font-size: 16px;
+    font-weight: 600;
   }
 
-  .lista-fila .lista-int {
-    order: 2;
-  }
-
-  .lista-fila .lista-estado {
-    order: 3;
-    flex-basis: 100%;
-  }
-
-  .lista-fila .lista-dato {
-    order: 4;
-    display: flex;
-    flex-basis: 100%;
-    gap: var(--esp-2);
-  }
-
-  .lista-fila .lista-dato::before {
-    content: attr(data-etiqueta);
-    flex: 0 0 42%;
-    color: var(--tenue);
-    font-size: 12.5px;
-  }
-
-  .lista-fila .lista-abrir {
-    order: 5;
-    margin-left: auto;
+  .lista-fila .ins {
+    padding: 0;
+    background: none;
   }
 
   .lista-filtro {
@@ -369,4 +316,42 @@ table.lista {
   .detalle-lateral {
     animation: none;
   }
+}
+
+/* Lo que más se abre: rellena el formulario de un toque. */
+.conocidos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--esp-2);
+}
+
+.conocidos button {
+  min-height: 44px;
+  padding: 0 var(--esp-4);
+  border: 0;
+  border-radius: 22px;
+  background: var(--sup3);
+  color: var(--texto);
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 160ms ease, color 160ms ease, scale 200ms var(--curva);
+}
+
+.conocidos button:active {
+  scale: 0.95;
+}
+
+.conocidos button[aria-pressed="true"] {
+  background: var(--acento);
+  color: var(--sobre-acento);
+}
+
+/* El protocolo y la IP fija, en su columna como los demás valores. */
+.lista-valor.chip {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font-size: inherit;
 }

@@ -4,7 +4,7 @@ use super::*;
 
 /// `deshacer_ajuste` del cambio `id`: estado y cuerpo.
 async fn deshacer(p: &Panel, cookie: &str, id: i64) -> (u16, String) {
-    llamar(p, "deshacer_ajuste", json!({ "cambio": id }), Some(cookie)).await
+    llamar(p, "undo_setting", json!({ "cambio": id }), Some(cookie)).await
 }
 
 #[tokio::test]
@@ -21,7 +21,7 @@ async fn deshacer_un_cambio_que_no_es_de_ajustes_da_404() {
     esperar_libre(&p).await;
     let (status, body) = deshacer(&p, &cookie, id).await;
     assert_eq!(status, 404, "{body}");
-    assert!(body.contains("no se hizo desde Ajustes"), "{body}");
+    assert!(body.contains(&es("ajustes-error-cambio")), "{body}");
 }
 
 #[tokio::test]
@@ -37,7 +37,7 @@ async fn deshacer_en_vigilancia_da_400() {
     let id = confirmar(&p, &cookie, &g, &[]).await;
     let (status, body) = deshacer(&p, &cookie, id).await;
     assert_eq!(status, 400, "{body}");
-    assert!(body.contains("ya no se puede deshacer"), "{body}");
+    assert!(body.contains(&es("ajustes-error-no-deshacer")), "{body}");
 }
 
 #[tokio::test]
@@ -61,7 +61,7 @@ async fn deshacer_dos_veces_da_400() {
     esperar_libre(&p).await;
     let (status, body) = deshacer(&p, &cookie, id).await;
     assert_eq!(status, 400, "{body}");
-    assert!(body.contains("ya no se puede deshacer"), "{body}");
+    assert!(body.contains(&es("ajustes-error-no-deshacer")), "{body}");
     // El deshacer sí se puede deshacer, y sigue siendo del mismo ajuste.
     let (status, body) = deshacer(&p, &cookie, otro).await;
     assert_eq!(status, 200, "{body}");
@@ -89,13 +89,11 @@ async fn espejo_sin_toma_da_400() {
     )
     .await;
     assert_eq!(status, 400, "{body}");
-    assert!(body.contains("Toma que recibe la copia"), "{body}");
-    assert!(body.contains("Copia encendida"), "{body}");
-    let en = format!("{cookie}; rp_lang=en");
-    let (status, body) =
-        preparar_ajuste(&p, &en, "sistema.diagnostico", json!({ "espejo": "true" })).await;
-    assert_eq!(status, 400, "{body}");
-    assert!(body.contains("Socket that receives the copy"), "{body}");
+    // Junto a la toma, que falta, y nombrando el campo que la pide.
+    let puerto = es("ajuste-sistema-diagnostico-puerto");
+    let espejo = es("ajuste-sistema-diagnostico-espejo");
+    let motivo = es_con("ajustes-error-requiere", &[("campo", espejo.into())]);
+    assert!(body.contains(&format!("{puerto}: {motivo}")), "{body}");
     assert!(p.sim.control.writes().is_empty());
     // Apagarlo no exige toma; encenderlo con ella, sí vale.
     let (status, body) = preparar_ajuste(

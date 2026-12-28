@@ -92,14 +92,14 @@ async fn no_se_deshace_dos_veces() {
     // Con el primero en curso, ni otro deshacer ni el segundo token.
     let r = m.deshacer(id).await;
     assert!(
-        matches!(&r, Err(CambioError::Invalida(e)) if e.contains("ya se ha deshecho")),
+        matches!(&r, Err(CambioError::Invalida(e)) if e.to_string().contains("ya se ha deshecho")),
         "{r:?}"
     );
     esperar_estado(&m, id2, Estado::Aplicado).await;
     esperar_libre_gestor(&m).await;
     let r = m.confirmar_ligado(&u2.token, None, "admin").await;
     assert!(
-        matches!(&r, Err(CambioError::Invalida(e)) if e.contains("ya se ha deshecho")),
+        matches!(&r, Err(CambioError::Invalida(e)) if e.to_string().contains("ya se ha deshecho")),
         "{r:?}"
     );
     let r = m.deshacer(id).await;

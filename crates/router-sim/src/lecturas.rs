@@ -301,6 +301,10 @@ fn patch(s: &Inner, st: &SimState, name: &str, node: &mut XmlNode) {
             if let Some(fw) = &st.firmware {
                 set_child(node, "SWVersion", fw);
             }
+            if let Some(m) = &st.modelo {
+                set_child(node, "ModelName", m);
+                set_child(node, "DeviceModel", m);
+            }
         }
         "cbGetWanIPIntf" if !st.wan_up => for_each_node(node, &mut |n| {
             if s.wan

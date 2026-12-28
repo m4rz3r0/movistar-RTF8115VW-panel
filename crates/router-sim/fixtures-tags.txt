@@ -120,6 +120,7 @@ connectionRequestPassword redact
 connectionRequestURL redact
 connectionRequestUsername redact
 country_code keep
+CpuUsage keep
 Customization keep
 default_traffic_class keep
 default_vid_value keep
@@ -279,8 +280,11 @@ marking_br_id keep
 marking_intf keep
 max_clt_count keep
 mcs keep
+MemUsage keep
 metric keep
 min_session_expires keep
+mirror_port keep
+mld_group keep
 mll_available_intf_0i keep
 mll_available_intf_id keep
 mll_br_filter_0i keep
@@ -312,6 +316,10 @@ ntp_svr_2 keep
 ntp_svr_3 keep
 ntp_svr_4 keep
 ntp_svr_5 keep
+ntp_type keep
+obss_coexistence keep
+OnuSerialNumber redact
+OnuStatus keep
 opr_app_mask keep
 opr_bandwidth keep
 opr_channel keep
@@ -374,6 +382,7 @@ reinvite_expires keep
 remote_ip keep
 remote_port keep
 remote_severity keep
+remote_svr keep
 reserved_ipv4_addr_0 keep
 reserved_ipv4_addr_1 keep
 reserved_ipv4_addr_10 keep
@@ -516,7 +525,9 @@ static_ipv4_addr keep
 static_ipv4_gw keep
 static_ipv4_mask keep
 status keep
+SWCountry keep
 SWVersion keep
+SWVersionS keep
 syslog_enable keep
 syslog_mode keep
 SysTime keep
@@ -570,6 +581,7 @@ wifi_bg_rate keep
 wifi_off_cac keep
 wifi_pmf keep
 wifi_ssid_id keep
+wifi_unique_ssid_adm_state keep
 wmm keep
 wmm_no_ack keep
 wmm_ps keep

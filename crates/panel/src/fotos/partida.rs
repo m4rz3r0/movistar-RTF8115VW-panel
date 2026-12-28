@@ -1,5 +1,5 @@
 //! Lectura de la foto de partida ([`leer_partida`]): lo que lee el asistente
-//! al instalar, y también el e2e y las pruebas, con el mismo código.
+//! al instalar, y también las pruebas, con el mismo código.
 //!
 //! Primero, cada lectura de partida del catálogo de funciones
 //! ([`lecturas_de_partida`]: sin parámetros, o con `all=ALL` si la función lo
@@ -28,6 +28,8 @@ pub struct FotoLeida {
     pub fallidas: Vec<String>,
     /// Firmware del resumen del router (vacío si no llegó).
     pub firmware: String,
+    /// Modelo del resumen del router (vacío si no llegó).
+    pub modelo: String,
 }
 
 impl std::fmt::Debug for FotoLeida {
@@ -36,6 +38,7 @@ impl std::fmt::Debug for FotoLeida {
             .field("contenido", &self.contenido.keys().collect::<Vec<_>>())
             .field("fallidas", &self.fallidas)
             .field("firmware", &self.firmware)
+            .field("modelo", &self.modelo)
             .finish()
     }
 }
@@ -152,7 +155,9 @@ pub async fn leer_partida(state: &AppState) -> FotoLeida {
         match state.hgu.call(nombre, &params).await {
             Ok(n) => {
                 if nombre == "cbGetSummary" {
-                    out.firmware = hgu::models::Summary::from_node(&n).firmware;
+                    let s = hgu::models::Summary::from_node(&n);
+                    out.firmware = s.firmware;
+                    out.modelo = s.model;
                 }
                 juntar(&mut nodos, nombre, n, id_param(state, nombre));
             }

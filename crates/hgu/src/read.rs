@@ -1,8 +1,8 @@
 //! Lecturas de estado del router: llaman al `Client` y devuelven modelos.
 
 use crate::models::{
-    DhcpLease, IfaceCounters, LanHost, StaticLease, Summary, WanConn, WifiAp, WifiAssoc, WifiRadio,
-    WifiStatus,
+    DhcpLease, Fibra, IfaceCounters, LanHost, StaticLease, Summary, WanConn, WifiAp, WifiAssoc,
+    WifiRadio, WifiStatus,
 };
 use crate::xml::XmlNode;
 use crate::{Client, Error};
@@ -16,6 +16,21 @@ pub const POOL: [(&str, &str); 2] = [("rtm_cfg_dhcpv4_svr_pool_id", "0"), ("all"
 /// `cbGetSummary`.
 pub async fn summary(c: &Client) -> Result<Summary, Error> {
     Ok(Summary::from_node(&c.call("cbGetSummary", &[]).await?))
+}
+
+/// `cbGetGPONInfo` y, solo si su respuesta es la del RTF8316VW (trae
+/// `OnuStatus`), `cbGetPonModeConfig`, cuyo fallo no cuenta: solo falta el
+/// modo PON. Al RTF8115VW no se le pide: no la tiene, y una función que no
+/// existe podría responder con la página de entrada y hacer que el cliente
+/// volviera a iniciar sesión en cada sondeo.
+pub async fn fibra(c: &Client) -> Result<Fibra, Error> {
+    let gpon = c.call("cbGetGPONInfo", &[]).await?;
+    let pon = if gpon.get("OnuStatus").is_some() {
+        c.call("cbGetPonModeConfig", &[]).await.ok()
+    } else {
+        None
+    };
+    Ok(Fibra::from_nodes(&gpon, pon.as_ref()))
 }
 
 /// `cbGetStatistic`.

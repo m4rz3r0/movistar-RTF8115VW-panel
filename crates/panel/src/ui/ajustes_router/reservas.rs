@@ -13,7 +13,7 @@ use crate::ajustes_router::{
     valida_la_reserva, validar_reserva,
 };
 use crate::t;
-use crate::ui::explorador::texto_error;
+use crate::ui::texto_error;
 use leptos::{ev::SubmitEvent, prelude::*, task::spawn_local};
 use std::collections::BTreeMap;
 use std::net::Ipv4Addr;

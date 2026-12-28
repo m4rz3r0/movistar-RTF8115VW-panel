@@ -55,8 +55,10 @@ pub fn Secreto(
     #[prop(optional, into)] bloqueado: Signal<bool>,
     #[prop(optional)] error: Option<RwSignal<Option<String>>>,
     #[prop(optional)] maxlength: Option<usize>,
+    #[prop(optional)] pedir: Option<Callback<()>>,
+    #[prop(optional)] mostrar: Option<RwSignal<bool>>,
 ) -> impl IntoView {
-    let visible = RwSignal::new(false);
+    let visible = mostrar.unwrap_or_else(|| RwSignal::new(false));
     // Sin `<label>` (una celda, una fila de la vista resumida), el nombre.
     let etiqueta = id.is_none().then(|| nombre.clone());
     let control = id.clone();
@@ -114,7 +116,14 @@ pub fn Secreto(
                         }
                     }
                 }
-                on:click=move |_| visible.update(|v| *v = !*v)
+                disabled=move || bloqueado.get()
+                on:click=move |_| {
+                    if let Some(pedir) = pedir && !visible.get_untracked() && valor.get_untracked().is_empty() {
+                        pedir.run(());
+                    } else {
+                        visible.update(|v| *v = !*v);
+                    }
+                }
             >
                 <IconoOjo visible=visible.into() />
             </button>

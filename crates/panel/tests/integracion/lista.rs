@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 async fn pagina(p: &Panel, cookie: &str, tema: &str) -> Value {
     ok(
         p,
-        "leer_tema",
+        "get_topic",
         json!({ "tema": tema, "fresca": true }),
         cookie,
     )
@@ -70,7 +70,7 @@ async fn accion(
 ) -> (u16, String) {
     llamar(
         p,
-        "preparar_accion",
+        "prepare_action",
         json!({ "tema": tema, "accion": accion, "elementos": elementos }),
         Some(cookie),
     )
@@ -81,7 +81,7 @@ async fn accion(
 async fn abrir_regla(p: &Panel, cookie: &str, nombre: &str, puerto: &str) {
     let g = ok(
         p,
-        "preparar_ajuste",
+        "prepare_setting",
         json!({ "p": {
             "ajuste": "puertos.reglas",
             "instancia": null,
@@ -135,7 +135,7 @@ async fn accion_borrar_dos_reglas_un_deshacer() {
     assert!(reglas(&p, &cookie).await.is_empty());
 
     // Un solo deshacer las recrea las dos, con sus datos.
-    let inverso = ok(&p, "deshacer_ajuste", json!({ "cambio": id }), &cookie).await;
+    let inverso = ok(&p, "undo_setting", json!({ "cambio": id }), &cookie).await;
     assert_eq!(inverso["pasos"].as_array().unwrap().len(), 2, "{inverso}");
     aplicar_ajuste(&p, &cookie, &inverso).await;
     let mut despues: Vec<(String, String)> = reglas(&p, &cookie)
@@ -272,7 +272,7 @@ async fn borrar_en_lote_no_toca_una_instancia_renumerada() {
         .unwrap();
     let (status, body) = llamar(
         &p,
-        "confirmar_ajuste",
+        "confirm_setting",
         json!({ "token": g["token"], "desmarcados": [] }),
         Some(&cookie),
     )
@@ -282,4 +282,28 @@ async fn borrar_en_lote_no_toca_una_instancia_renumerada() {
     esperar_libre(&p).await;
     // No se ha borrado ninguna.
     assert_eq!(reglas(&p, &cookie).await.len(), 2);
+}
+
+/// Una acción sobre varias reglas lee la lista del router una vez, no una
+/// por regla (cada llamada al router lleva su pausa mínima).
+#[tokio::test]
+async fn accion_sobre_varias_reglas_lee_la_lista_una_vez() {
+    let (p, cookie) = PanelPrueba::nuevo().arrancar_con_gestor().await;
+    abrir_regla(&p, &cookie, "Consola", "9090").await;
+    abrir_regla(&p, &cookie, "Juegos", "9191").await;
+    let antes = reglas(&p, &cookie).await;
+    assert_eq!(antes.len(), 3, "{antes:?}");
+    let ids: Vec<&str> = antes.iter().map(|(id, _, _)| id.as_str()).collect();
+    let lista = |p: &Panel| {
+        p.sim
+            .control
+            .reads()
+            .iter()
+            .filter(|(f, params)| f == "cbGetNatPortMapping" && params.is_empty())
+            .count()
+    };
+    let leidas = lista(&p);
+    let (status, body) = accion(&p, &cookie, "puertos", "borrar_regla", &ids).await;
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(lista(&p) - leidas, 1, "{:?}", p.sim.control.reads());
 }

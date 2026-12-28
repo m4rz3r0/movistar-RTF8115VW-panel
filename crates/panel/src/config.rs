@@ -122,7 +122,7 @@ impl Config {
     }
 }
 
-/// Variable con la que el e2e lo habilita todo (ver
+/// Variable con la que se habilita todo contra router-sim (ver
 /// [`Config::habilitar_todo`]).
 pub const HABILITAR_TODO: &str = "RP_E2E_HABILITAR_TODO";
 

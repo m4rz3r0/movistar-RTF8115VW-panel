@@ -1,8 +1,10 @@
 # Ajustes del tema Red local: dispositivos, IP fijas, reparto de direcciones, DNS para la red de casa e IPv6.
+efecto-dhcp = El panel no puede comprobar si los dispositivos siguen teniendo red: lo notan más tarde, al renovar su dirección. Si apagas el reparto y no hay otro en casa, se irán quedando sin conexión.
+efecto-dns_casa = El panel no puede comprobar si estos servidores funcionan: los dispositivos los usan más tarde, al renovar su dirección. Si no contestan, se quedarán sin poder abrir webs. Para probarlo, desconecta un dispositivo de la red, vuelve a conectarlo y abre una web.
 
 ## Dispositivos conectados
 ajuste-red_local-dispositivos-titulo = Dispositivos conectados
-ajuste-red_local-dispositivos-desc = Los dispositivos que el router conoce en tu red de casa: cómo se llaman, su dirección y por dónde se conectan. Con «Fijar esta IP», un dispositivo recibe siempre la misma dirección.
+ajuste-red_local-dispositivos-desc = Los dispositivos de tu red de casa: cómo se llaman, su dirección y por dónde se conectan. Con «Fijar esta IP», un dispositivo recibe siempre la misma dirección.
 ajuste-red_local-dispositivos-ayuda = Ver esta lista no cambia nada en el router. «Fijar esta IP» guarda la dirección que tiene ahora el dispositivo como su IP fija (la verás en «IP fijas»); antes de aplicarlo te enseña el cambio. Desde aquí no se puede bloquear un dispositivo ni ponerle control parental: el router no ofrece al panel una forma segura de hacerlo, y se está investigando.
 ajuste-red_local-dispositivos-col-ip = Dirección IP
 ajuste-red_local-dispositivos-col-mac = Dirección física (MAC)
@@ -10,9 +12,9 @@ ajuste-red_local-dispositivos-col-conexion = Conexión
 ajuste-red_local-dispositivos-col-ip_fija = IP fija
 ajuste-red_local-dispositivos-sin-nombre = Sin nombre
 ajuste-red_local-dispositivos-cable = Por cable
-ajuste-red_local-dispositivos-wifi24 = WiFi 2,4 GHz
-ajuste-red_local-dispositivos-wifi5 = WiFi 5 GHz
-ajuste-red_local-dispositivos-invitados = WiFi de invitados
+ajuste-red_local-dispositivos-wifi24 = Wifi 2,4 GHz
+ajuste-red_local-dispositivos-wifi5 = Wifi 5 GHz
+ajuste-red_local-dispositivos-invitados = Wifi de invitados
 ajuste-red_local-dispositivos-desconocida = No se sabe
 ajuste-red_local-dispositivos-desconectado = No conectado ahora
 ajuste-red_local-dispositivos-fijar = Fijar esta IP
@@ -22,12 +24,12 @@ ajuste-red_local-dispositivos-no-fijable = Esta IP no se puede fijar
 ajuste-red_local-dispositivos-fijar-desconectado = Conéctalo para fijar su IP
 ajuste-red_local-dispositivos-conexion-ninguna = —
 ajuste-red_local-dispositivos-sin-ip-fija = Sin IP fija
-ajuste-red_local-dispositivos-vacia = El router todavía no conoce ningún dispositivo en tu red.
+ajuste-red_local-dispositivos-vacia = Todavía no hay ningún dispositivo en tu red.
 
 ## IP fijas
 ajuste-red_local-reservas-titulo = IP fijas
 ajuste-red_local-reservas-desc = Dispositivos que reciben siempre la misma dirección IP en tu red, como una impresora o una consola a la que abres puertos.
-ajuste-red_local-reservas-ayuda = El router reconoce cada dispositivo por su dirección física (MAC) y le da siempre la IP que elijas. El cambio vale la próxima vez que el dispositivo pida dirección: si lo desconectas y lo vuelves a conectar, la toma enseguida. Algunos móviles y ordenadores pueden cambiar su dirección física de vez en cuando (la opción suele llamarse «dirección privada», «dirección aleatoria» o «MAC aleatoria»). Si al dispositivo no le llega su IP fija, en sus ajustes WiFi de esta red pon esa opción en «fija» o desactívala.
+ajuste-red_local-reservas-ayuda = El router reconoce cada dispositivo por su dirección física (MAC) y le da siempre la IP que elijas. El cambio vale la próxima vez que el dispositivo pida dirección: si lo desconectas y lo vuelves a conectar, la toma enseguida. Algunos móviles y ordenadores pueden cambiar su dirección física de vez en cuando (la opción suele llamarse «dirección privada», «dirección aleatoria» o «MAC aleatoria»). Si al dispositivo no le llega su IP fija, en sus ajustes wifi de esta red pon esa opción en «fija» o desactívala.
 ajuste-red_local-reservas-mac = Dirección física (MAC)
 ajuste-red_local-reservas-mac-desc = El identificador del dispositivo: seis pares de cifras y letras separados por dos puntos, como 02:00:00:00:00:01.
 ajuste-red_local-reservas-ip = Dirección IP
@@ -52,7 +54,7 @@ ajuste-red_local-reservas-error-router = Esa es la IP del router: elige otra.
 ajuste-red_local-reservas-error-ip-repetida = Esa IP ya es la IP fija de otro dispositivo: elige otra.
 ajuste-red_local-reservas-error-mac-repetida = Ese dispositivo ya tiene una IP fija: cámbiala en su fila en vez de añadir otra.
 ajuste-red_local-reservas-error-difusion = Esa IP es de toda la red (la primera y la última no se pueden dar a un dispositivo): elige otra.
-ajuste-red_local-reservas-error-cambiada = Esa IP fija ha cambiado desde que abriste la página (quizá desde otra ventana). Recarga la página y prueba de nuevo.
+ajuste-red_local-reservas-error-cambiada = Esa IP fija ha cambiado desde que abriste la página (quizá desde otra ventana). Recarga la página y prueba otra vez.
 
 ## Reparto de direcciones (DHCP)
 ajuste-red_local-dhcp-titulo = Reparto de direcciones (DHCP)
@@ -83,7 +85,7 @@ ajuste-red_local-dns_casa-desc = Los servidores que tus dispositivos usan para c
 ajuste-red_local-dns_casa-ayuda = Lo habitual es que el router reparta su propia dirección y pregunte él a los servidores del operador. Con un proveedor neutro, el router reparte esos servidores y cada dispositivo les pregunta directamente: tus consultas dejan de resolverse en el operador, pero viajan sin cifrar y el operador puede seguir viéndolas por el camino, y para ocultarlas hace falta DNS cifrado en cada dispositivo o una VPN. Solo cambia lo que reciben los dispositivos de casa: no toca la conexión a internet, la televisión ni la voz. Cada dispositivo lo nota cuando renueva su dirección.
 ajuste-red_local-dns_casa-principal = DNS principal
 ajuste-red_local-dns_casa-principal-desc = La dirección IP del primer servidor de nombres que reciben tus dispositivos, por ejemplo 192.168.1.1 si responde el propio router.
-ajuste-red_local-dns_casa-principal-recomendado = Recomendado si prefieres que tus consultas de nombres de webs no se resuelvan en el operador y aceptas que siguen viajando en claro. A favor: Quad9 está en Suiza, no guarda tu dirección IP y bloquea dominios maliciosos; otros proveedores neutros, como DNS4EU, Cloudflare o AdGuard, también valen, y Cloudflare familiar además filtra las webs para adultos. En contra: el operador las sigue viendo por el camino, pasas a confiar en otro proveedor y puedes perder alguna función del operador que dependa de su DNS.
+ajuste-red_local-dns_casa-principal-recomendado = Recomendado si prefieres que tus consultas de nombres de webs no se resuelvan en el operador y aceptas que siguen viajando sin cifrar. A favor: Quad9 está en Suiza, no guarda tu dirección IP y bloquea dominios maliciosos; otros proveedores neutros, como DNS4EU, Cloudflare o AdGuard, también valen, y Cloudflare familiar además filtra las webs para adultos. En contra: el operador las sigue viendo por el camino, pasas a confiar en otro proveedor y puedes perder alguna función del operador que dependa de su DNS.
 ajuste-red_local-dns_casa-secundario = DNS secundario
 ajuste-red_local-dns_casa-secundario-desc = Se usa si el principal no contesta. Puedes dejarlo vacío.
 

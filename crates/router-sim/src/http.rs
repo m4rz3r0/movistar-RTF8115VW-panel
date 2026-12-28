@@ -92,9 +92,8 @@ pub(crate) fn has_basic_en(st: &SimState, headers: &HeaderMap) -> bool {
 }
 
 /// Cuelga las peticiones mientras el router «no responde» o si llevan una
-/// sesión colgada (`colgar_sesiones`), y retarda cada
-/// respuesta lo fijado con [`SimControl::set_retardo`] (salvo la del propio
-/// ajuste del retardo).
+/// sesión colgada (`colgar_sesiones`), y retarda cada respuesta lo fijado
+/// con [`SimControl::set_retardo`] (salvo la del propio ajuste del retardo).
 pub(crate) async fn hang_if_unresponsive(
     State(s): State<Arc<Inner>>,
     req: Request,
@@ -375,6 +374,16 @@ fn advanced_login(
 ) -> String {
     if !has_basic(st, c) {
         return LOGGED_OUT.into();
+    }
+    st.inicios_avanzados += 1;
+    if st.inicios_bloqueados {
+        // Como el RTF8316VW tras varios intentos fallidos seguidos.
+        return response(&result_node(
+            "cbCheckLogin",
+            vec![leaf("BruteTime", "255")],
+            "21",
+            "",
+        ));
     }
     s.aplicar_contrasena_pendiente(st, false);
     let good = credenciales_validas(s, params, ("rqUsername", "rqPasswd"))
